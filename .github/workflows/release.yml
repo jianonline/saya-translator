@@ -1,0 +1,154 @@
+name: Release
+
+# 触发方式：
+#   1) 推一个 v 开头的 tag：git tag v0.2.0 && git push origin v0.2.0
+#   2) 手动跑：Actions → Release → Run workflow，填要发布的 tag（不存在会自动创建）
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag，例如 v0.2.0'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 准备 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 版本一致性检查
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./manifest.json').version")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "manifest version = $VERSION"
+
+          REF="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            REF="${{ inputs.tag }}"
+          fi
+          echo "release tag = $REF"
+
+          # tag 形如 v0.2.0 时，必须和 manifest 的 version 对得上，避免发错包
+          if [[ "$REF" == v* ]]; then
+            if [ "${REF#v}" != "$VERSION" ]; then
+              echo "::error::tag $REF 与 manifest version $VERSION 不一致"
+              exit 1
+            fi
+          fi
+          echo "TAG=$REF" >> "$GITHUB_ENV"
+
+      - name: 自检（语法 / manifest 引用 / 纯函数 / 图片链路）
+        run: |
+          node tools/verify.mjs
+          node tools/verify-image.mjs
+
+      - name: 准备打包目录
+        run: |
+          set -euo pipefail
+          mkdir -p dist /tmp/ext
+          cp -r manifest.json icons src /tmp/ext/
+          # 不把源码里的开发工具、密钥、CI 配置打进包里
+          find /tmp/ext -name '*.map' -delete
+          du -sh /tmp/ext
+
+      - name: 打包 zip
+        run: |
+          set -euo pipefail
+          cd /tmp/ext
+          zip -r -9 "$GITHUB_WORKSPACE/dist/saya-translator.zip" . -x '.*' >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          unzip -l dist/saya-translator.zip | sed -n '1,20p'
+
+      - name: 打包 crx
+        env:
+          CRX_PRIVATE_KEY: ${{ secrets.CRX_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRX_PRIVATE_KEY:-}" ]; then
+            echo "::warning::没有配置 CRX_PRIVATE_KEY 仓库密钥，跳过 crx（zip 仍会发布）"
+            exit 0
+          fi
+
+          echo "$CRX_PRIVATE_KEY" | base64 -d > /tmp/crx-key.pem
+          chmod 600 /tmp/crx-key.pem
+
+          # 无头环境里 pack 需要 X，装个最小的 xvfb
+          if ! command -v xvfb-run >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb >/dev/null
+          fi
+
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          if [ -z "$CHROME" ]; then
+            echo "::warning::runner 上没有 Chrome，跳过 crx"
+            exit 0
+          fi
+          echo "chrome = $CHROME ($($CHROME --version))"
+
+          rm -f /tmp/ext.crx
+          xvfb-run -a "$CHROME" --no-sandbox --disable-gpu \
+            --pack-extension=/tmp/ext --pack-extension-key=/tmp/crx-key.pem || true
+
+          if [ -f /tmp/ext.crx ]; then
+            cp /tmp/ext.crx dist/saya-translator.crx
+            ls -l dist/saya-translator.crx
+          else
+            echo "::warning::Chrome 没有产出 crx，继续发布 zip"
+          fi
+
+      - name: 生成校验值和说明
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          {
+            echo "## 安装"
+            echo
+            echo "**zip（推荐）**：解压后打开 \`chrome://extensions\` → 开启开发者模式 → 加载已解压的扩展程序 → 选中解压出来的目录。"
+            echo
+            echo "**crx**：下载后把文件拖进 \`chrome://extensions\` 页面；Chrome 可能提示「无法从该网站添加应用」，属于正常限制，改用 zip 方式即可。"
+            echo
+            echo "## 版本"
+            echo
+            echo "- 扩展版本：\`${VERSION}\`"
+            echo "- 清单版本：3（MV3）"
+            echo
+            echo "安装前可以核对 \`SHA256SUMS.txt\`。"
+          } > /tmp/release-body.md
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Saya 翻译 ${{ env.TAG }}
+          body_path: /tmp/release-body.md
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            dist/saya-translator.zip
+            dist/saya-translator.crx
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: false

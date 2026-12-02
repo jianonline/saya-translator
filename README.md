@@ -199,6 +199,34 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 - [Plasmo](https://docs.plasmo.com/) —— React 生态成熟
 - 手搓 Vite + `vite-plugin-web-extension`
 
+## 发布（GitHub Actions）
+
+推送 `v` 开头的 tag 就会自动编译并发布 Release：
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+也可以在 Actions → **Release** → Run workflow 手动填 tag（不存在会自动建）。
+
+流水线做五件事：
+
+1. 校验 tag 与 `manifest.json` 的 `version` 一致，不一致直接失败，防止发错包；
+2. 跑 `tools/verify.mjs` 与 `tools/verify-image.mjs`，自检不过不发布；
+3. 打出 `saya-translator.zip`（商店可直接上传，根目录就是 `manifest.json`）；
+4. 用仓库密钥 `CRX_PRIVATE_KEY` 签出 `saya-translator.crx`（没配就跳过，只发 zip）；
+5. 生成 `SHA256SUMS.txt`，一并挂到 Release，自动附上提交记录。
+
+crx 签名密钥在本地 `.keys/crx-key.pem`（已被 gitignore），上传方式：
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('.keys\crx-key.pem')) | gh secret set CRX_PRIVATE_KEY --repo jianonline/saya-translator
+```
+
+> **别丢这份 pem**：签名密钥决定扩展 ID，换了密钥 ID 就变，已安装的用户得重新加载。
+> Chrome 对「拖 crx 安装」有来源限制，普通用户建议走 zip 解压加载。
+
 ## 已知限制
 
 - 只翻译**静态文本节点**；动态加载的内容需要等页面渲染完再点一次「翻译本页」（后续可加 MutationObserver）。
