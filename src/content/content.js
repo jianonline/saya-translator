@@ -612,7 +612,7 @@
       node.style.top = `${top + box.y * rect.height}px`;
       node.style.width = `${Math.max(10, box.w * rect.width)}px`;
       node.style.height = `${Math.max(10, box.h * rect.height)}px`;
-      node.style.fontSize = `${Math.max(9, Math.min(22, box.h * rect.height * 0.62))}px`;
+      node.style.fontSize = `${Math.max(8, Math.min(22, box.h * rect.height * 0.62))}px`;
       node.style.opacity = String(state.settings.imageOverlayOpacity);
       layer.appendChild(node);
     }
