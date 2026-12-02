@@ -46,7 +46,7 @@ NOTES
 
 PRIVACY
 No browsing history, no usage analytics, no content sent back to the developer. Translated text goes only to the endpoint you configure.
-Privacy policy: <your privacy policy URL>
+Privacy policy: https://jianonline.github.io/saya-translator/privacy.html
 ```
 
 ## Category & language

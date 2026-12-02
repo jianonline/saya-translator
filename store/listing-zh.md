@@ -48,7 +48,7 @@ Saya 翻译让你用「自己的大模型」翻译网页，不绑定任何一家
 
 【隐私】
 不收集浏览记录，不统计使用行为，不向开发者回传任何内容。翻译内容只会发送到你自己配置的接口地址。
-隐私政策：<填入你的 Privacy Policy URL>
+隐私政策：https://jianonline.github.io/saya-translator/privacy.html
 ```
 
 ## 分类与语言
