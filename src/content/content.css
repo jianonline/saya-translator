@@ -1,0 +1,26 @@
+/*
+ * 注入到页面的唯一一份 CSS：只负责「译文」的排版。
+ * 其余 UI（气泡、面板、toast）全部在 Shadow DOM 内，不受这里影响。
+ */
+
+.saya-translation {
+  color: inherit !important;
+  background: none !important;
+  font-style: normal !important;
+  font-size: 1em !important;
+  border-bottom: 1px dashed rgba(124, 92, 255, 0.55) !important;
+  text-decoration: none !important;
+  cursor: auto !important;
+}
+
+.saya-translation::before {
+  content: "";
+  display: none !important;
+}
+
+/* 深色站点上让虚线下划线更明显一点 */
+@media (prefers-color-scheme: dark) {
+  .saya-translation {
+    border-bottom-color: rgba(160, 140, 255, 0.6) !important;
+  }
+}

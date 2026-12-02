@@ -1,0 +1,256 @@
+:root {
+  --accent: #7c5cff;
+  --accent-2: #38aaff;
+  --text: #1f2336;
+  --muted: #8a8fa8;
+  --line: rgba(0, 0, 0, 0.07);
+  --bg: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  width: 320px;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #faf9ff, #ffffff);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  flex: none;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.brand-text strong {
+  font-size: 13.5px;
+  letter-spacing: 0.02em;
+}
+
+.host {
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-btn {
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  color: #6b7089;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 7px;
+}
+
+.icon-btn:hover {
+  background: #f0eefc;
+  color: #4a3fc0;
+}
+
+.status {
+  padding: 8px 14px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: #fcfcff;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status.warn {
+  color: #b26a00;
+  background: #fff8ec;
+}
+
+.status a {
+  color: #5b47d6;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  padding: 12px 14px 6px;
+}
+
+button.primary,
+button.ghost {
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  font: 600 13px/1 inherit;
+  padding: 11px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.08s ease, filter 0.15s ease;
+}
+
+button.primary {
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 6px 16px rgba(90, 80, 220, 0.28);
+}
+
+button.ghost {
+  color: #4a4f66;
+  background: #f3f2fb;
+}
+
+button.primary:hover,
+button.ghost:hover {
+  filter: brightness(1.04);
+}
+
+button.primary:active,
+button.ghost:active {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ico {
+  font-size: 13px;
+}
+
+.settings {
+  padding: 6px 14px 10px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px dashed rgba(0, 0, 0, 0.05);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row span {
+  color: #4a4f66;
+}
+
+select {
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #fff;
+  border-radius: 7px;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--text);
+  outline: none;
+  max-width: 150px;
+}
+
+select:focus {
+  border-color: var(--accent);
+}
+
+input[type="checkbox"] {
+  width: 34px;
+  height: 19px;
+  appearance: none;
+  background: #e3e1f0;
+  border-radius: 999px;
+  position: relative;
+  cursor: pointer;
+  transition: background 0.18s ease;
+  flex: none;
+}
+
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s ease;
+}
+
+input[type="checkbox"]:checked {
+  background: var(--accent);
+}
+
+input[type="checkbox"]:checked::after {
+  transform: translateX(15px);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px 11px;
+  border-top: 1px solid var(--line);
+  background: #fcfcff;
+}
+
+.tip {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.link {
+  border: 0;
+  background: transparent;
+  color: #5b47d6;
+  font: 500 11.5px/1 inherit;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.link:hover {
+  background: #f0eefc;
+}

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Saya 翻译</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <span class="logo">译</span>
+      <div class="brand-text">
+        <strong>Saya 翻译</strong>
+        <span class="host" id="host">—</span>
+      </div>
+    </div>
+    <button class="icon-btn" id="openOptions" title="设置">⚙</button>
+  </header>
+
+  <div class="status" id="status"></div>
+
+  <main class="actions">
+    <button class="primary" id="translatePage">
+      <span class="ico">◧</span>
+      翻译本页
+    </button>
+    <button class="ghost" id="restorePage">
+      <span class="ico">↺</span>
+      还原
+    </button>
+  </main>
+
+  <section class="settings">
+    <label class="row">
+      <span>划词气泡</span>
+      <input type="checkbox" id="autoBubble" />
+    </label>
+
+    <label class="row">
+      <span>显示方式</span>
+      <select id="displayMode">
+        <option value="bilingual">双语对照</option>
+        <option value="replace">直接替换</option>
+      </select>
+    </label>
+
+    <label class="row">
+      <span>目标语言</span>
+      <select id="targetLang">
+        <option>简体中文</option>
+        <option>繁體中文</option>
+        <option>English</option>
+        <option>日本語</option>
+        <option>한국어</option>
+        <option>Français</option>
+        <option>Deutsch</option>
+        <option>Español</option>
+        <option>Русский</option>
+      </select>
+    </label>
+  </section>
+
+  <footer class="foot">
+    <span class="tip">划词后点「译」，或按 Alt+T</span>
+    <button class="link" id="clearCache">清缓存</button>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

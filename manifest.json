@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "Saya 翻译 · AI Translator",
+  "version": "0.1.0",
+  "description": "划词 / 整页 AI 翻译，接入任意 OpenAI 兼容大模型接口（DeepSeek、OpenAI、本地 llama.cpp 均可）。",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Saya 翻译",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/content/content.js"],
+      "css": ["src/content/content.css"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "permissions": ["storage", "contextMenus", "activeTab", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "commands": {
+    "translate-selection": {
+      "suggested_key": { "default": "Alt+T" },
+      "description": "翻译当前选中文本"
+    },
+    "toggle-page-translate": {
+      "suggested_key": { "default": "Alt+Shift+T" },
+      "description": "翻译 / 还原整页"
+    }
+  }
+}
