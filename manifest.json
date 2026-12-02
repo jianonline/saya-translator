@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Saya 翻译 · AI Translator",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "划词 / 整页 / 图片 AI 翻译，支持多供应商多模型切换（OpenAI 兼容接口）。",
   "minimum_chrome_version": "116",
   "icons": {

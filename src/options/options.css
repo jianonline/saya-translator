@@ -122,6 +122,17 @@ body {
   font-size: 11.5px;
 }
 
+/* 输入框下面那行「示例：…」，只做说明，不抢输入框的注意力
+   选择器要比上面的 .field > span 更具体，否则会被当成标签文字 */
+.field > span.field-example {
+  display: block;
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--muted);
+  word-break: break-all;
+}
+
 .field.checkbox {
   flex-direction: row;
   align-items: center;
@@ -285,7 +296,24 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
   padding: 6px 4px 0;
+}
+
+/* 页脚的「关于」入口：推到右边，跟保存按钮分开 */
+.foot-link {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: #5b47d6;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(124, 92, 255, 0.45);
+  padding-bottom: 1px;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.foot-link:hover {
+  color: var(--accent-2);
+  border-bottom-color: currentColor;
 }
 
 .saved {
@@ -506,5 +534,9 @@ button:disabled {
 
   .profile-row {
     flex-wrap: wrap;
+  }
+
+  .foot-link {
+    margin-left: 0;
   }
 }

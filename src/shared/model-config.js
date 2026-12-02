@@ -4,6 +4,7 @@
  */
 
 import { DEFAULT_PROVIDERS, DEFAULT_MODELS, DEFAULT_SETTINGS } from './defaults.js';
+import { normalizeRules } from './rules.js';
 
 let counter = 0;
 
@@ -62,6 +63,8 @@ export function migrateSettings(saved) {
   if (!settings.models.some((m) => m.id === settings.activeModelId)) {
     settings.activeModelId = settings.models[0]?.id || '';
   }
+  // rules 是对象，浅合并会把「只写过 blockSites」的旧数据变成另外三项 undefined
+  settings.rules = normalizeRules({ ...DEFAULT_SETTINGS.rules, ...(raw.rules || {}) });
   return settings;
 }
 

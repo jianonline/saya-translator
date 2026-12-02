@@ -102,8 +102,12 @@
         </div>
 
         <label class="field">
-          <span>模型名 <em>接口里的 model 字段</em></span>
-          <input id="modelModel" type="text" list="modelHints" placeholder="deepseek-chat" spellcheck="false" />
+          <span>模型名 <em>接口里的 model 字段，可以直接手填</em></span>
+          <div class="input-row">
+            <input id="modelModel" type="text" list="model-suggestions" placeholder="deepseek-chat" spellcheck="false" />
+            <button class="mini" id="model-fetch" type="button">获取列表</button>
+          </div>
+          <!-- 原来的静态候选留着当种子，options.js 启动时复制进 model-suggestions -->
           <datalist id="modelHints">
             <option value="deepseek-chat"></option>
             <option value="deepseek-reasoner"></option>
@@ -112,6 +116,7 @@
             <option value="Qwen/Qwen2.5-7B-Instruct"></option>
             <option value="qwen2.5:7b"></option>
           </datalist>
+          <datalist id="model-suggestions"></datalist>
         </label>
 
         <label class="field checkbox">
@@ -222,6 +227,37 @@
       </label>
     </section>
 
+    <section class="card" id="section-rules">
+      <h2>使用规则</h2>
+      <p class="hint">规则跟着这份设置一起存在本机。网址一行一条，语言代码可以用逗号或空格分隔。</p>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>完全不翻译的网站 <em>这些网站完全不运行</em></span>
+          <textarea id="rules-block" rows="3" spellcheck="false" placeholder="example.com&#10;*.example.com"></textarea>
+          <span class="field-example">示例：example.com、*.example.com、example.com/docs/*</span>
+        </label>
+        <label class="field">
+          <span>自动翻译整页 <em>进入这些网站自动翻译整页</em></span>
+          <textarea id="rules-auto" rows="3" spellcheck="false" placeholder="example.com"></textarea>
+          <span class="field-example">示例：example.com、*.example.com、example.com/docs/*</span>
+        </label>
+      </div>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>总是翻译这些语言 <em>语言代码</em></span>
+          <textarea id="rules-always" rows="2" spellcheck="false" placeholder="en, ja"></textarea>
+          <span class="field-example">示例：en、ja、zh-CN</span>
+        </label>
+        <label class="field">
+          <span>永不翻译这些语言 <em>语言代码</em></span>
+          <textarea id="rules-never" rows="2" spellcheck="false" placeholder="zh-CN"></textarea>
+          <span class="field-example">示例：en、ja、zh-CN</span>
+        </label>
+      </div>
+    </section>
+
     <section class="card">
       <h2>性能与缓存</h2>
 
@@ -250,6 +286,7 @@
     <footer class="foot">
       <button class="primary" id="saveBtn" type="button">保存设置</button>
       <span class="saved" id="savedTip"></span>
+      <a class="foot-link" href="about.html" target="_blank" rel="noopener">关于 Saya 翻译</a>
     </footer>
   </div>
 

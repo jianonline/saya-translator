@@ -10,6 +10,7 @@ import { getSettings, DEFAULT_SETTINGS, resolveApiConfig } from './settings.js';
 import { translateOne, translateNodes } from './translator.js';
 import { translateImage } from './vision.js';
 import { migrateSettings } from '../shared/model-config.js';
+import { decidePage } from '../shared/rules.js';
 import * as cache from './cache.js';
 
 const PORT_NAME = 'saya-translate';
@@ -214,6 +215,66 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 /* ------------------------------------------------------------------ */
+/* 供应商的模型列表 / 页面规则决策                                       */
+/* ------------------------------------------------------------------ */
+
+function modelsEndpoint(baseUrl) {
+  const base = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!base) throw new Error('还没有填写 API 地址');
+  return base.replace(/\/chat\/completions$/i, '') + '/models';
+}
+
+async function handleModelsList(msg) {
+  const settings = await getSettings();
+  const providers = Array.isArray(settings.providers) ? settings.providers : [];
+  const active = resolveApiConfig(settings);
+  const provider = msg.providerId
+    ? providers.find((p) => p.id === msg.providerId)
+    : providers.find((p) => p.id === active?.providerId) || providers[0];
+  if (!provider) return { ok: false, error: '找不到这个供应商，先在上面新建一个' };
+
+  const url = modelsEndpoint(provider.apiBaseUrl);
+  const headers = { Accept: 'application/json' };
+  if (provider.apiKey) headers.Authorization = `Bearer ${provider.apiKey}`;
+
+  let res;
+  try {
+    res = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+  } catch (err) {
+    return { ok: false, error: `连不上 ${url}：${err?.message || err}` };
+  }
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    const hint = res.status === 401 || res.status === 403
+      ? '密钥无效或没有权限'
+      : res.status === 404
+        ? '这个地址没有 /models 接口，直接手填模型名'
+        : body.slice(0, 120);
+    return { ok: false, error: `获取失败（${res.status}）：${hint}` };
+  }
+
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    return { ok: false, error: '返回的不是 JSON，直接手填模型名' };
+  }
+
+  const raw = data?.data || data?.models || [];
+  const models = [...new Set(
+    (Array.isArray(raw) ? raw : [])
+      .map((item) => (typeof item === 'string' ? item : item?.id || item?.name))
+      .filter((id) => typeof id === 'string' && id.trim())
+      .map((id) => id.trim())
+  )].sort();
+
+  return models.length
+    ? { ok: true, models }
+    : { ok: false, error: '接口没返回任何模型，直接手填模型名' };
+}
+
+/* ------------------------------------------------------------------ */
 /* 一次性消息：popup / options                                          */
 /* ------------------------------------------------------------------ */
 
@@ -253,6 +314,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'settings:get') {
     getSettings().then(sendResponse);
+    return true;
+  }
+
+  if (msg.type === 'models:list') {
+    handleModelsList(msg)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return true;
+  }
+
+  if (msg.type === 'rules:decide') {
+    // 内容脚本在注入早期就来问：这一页该不该出 UI、要不要自动翻
+    getSettings()
+      .then((settings) => decidePage(settings.rules, { url: msg.url || '', lang: msg.lang || '' }))
+      .then(sendResponse)
+      .catch(() => sendResponse({ blocked: false, autoTranslate: false, reason: '' }));
     return true;
   }
 

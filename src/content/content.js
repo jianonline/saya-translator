@@ -42,6 +42,8 @@
     imageRequestId: null,
     imageBusy: false,
     imageLayer: null,
+    blocked: false,        // 命中「不使用插件的网址」：不建 UI、不接快捷键
+    autoTranslate: false,  // 命中「按网址 / 按语言自动翻译」
     settings: {
       autoBubble: true,
       displayMode: 'bilingual',
@@ -820,7 +822,14 @@
     if (!msg || typeof msg.type !== 'string') return undefined;
 
     if (msg.type === 'ping') {
-      sendResponse({ ok: true, top: IS_TOP });
+      sendResponse({ ok: true, top: IS_TOP, blocked: state.blocked });
+      return undefined;
+    }
+
+    if (state.blocked) {
+      // 站点在禁用名单里：所有操作静默拒绝，只在顶层提示一次
+      if (IS_TOP && msg.type !== 'page:status') toast('这个网站在禁用名单里，先去设置里移除', true);
+      sendResponse({ ok: false, blocked: true });
       return undefined;
     }
 
@@ -889,13 +898,41 @@
 
   loadSettings();
 
-  document.addEventListener('mouseup', onMouseUp, true);
-  document.addEventListener('mousedown', onMouseDown, true);
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      hideBubble();
-      if (state.ui) state.ui.panel.hidden = true;
+  async function boot() {
+    let decision = { blocked: false, autoTranslate: false };
+    try {
+      decision = await chrome.runtime.sendMessage({
+        type: 'rules:decide',
+        url: location.href,
+        lang: document.documentElement.lang || '',
+      }) || decision;
+    } catch {
+      /* 后台还没醒或扩展刚更新，按「不拦、不自动」处理 */
     }
-  }, true);
-  window.addEventListener('scroll', hideBubble, true);
+
+    state.blocked = decision.blocked === true;
+    state.autoTranslate = decision.autoTranslate === true;
+
+    // 禁用站点：连 UI 都不建，用户不会被打扰
+    if (state.blocked) return;
+
+    document.addEventListener('mouseup', onMouseUp, true);
+    document.addEventListener('mousedown', onMouseDown, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        hideBubble();
+        if (state.ui) state.ui.panel.hidden = true;
+      }
+    }, true);
+    window.addEventListener('scroll', hideBubble, true);
+
+    // 命中「自动翻译」规则：等页面稍微稳一点再动手，别和站点自己的渲染抢
+    if (state.autoTranslate && IS_TOP) {
+      setTimeout(() => {
+        if (!state.applied.length && !state.busy) translatePage().catch(() => {});
+      }, 800);
+    }
+  }
+
+  boot();
 })();

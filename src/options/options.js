@@ -18,6 +18,7 @@ import {
   describeActiveModel,
   newId,
 } from '../shared/model-config.js';
+import { normalizeRules } from '../shared/rules.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -42,6 +43,7 @@ let editingProviderId = null; // null = 正在新增
 let editingModelId = null;
 
 let saveTimer = null;
+let rulesTimer = null;
 
 /* ------------------------------------------------------------------ */
 /* 存取                                                                */
@@ -55,6 +57,8 @@ async function loadSettings() {
 /** 合并补丁、落盘、顺手修正当前模型指向 */
 async function persist(patch) {
   const next = { ...settings, ...patch };
+  // 规则表单在页面上时，整份落盘也带最新规则，免得别的字段先存一次把刚存的规则盖回旧值
+  if ($('section-rules')) next.rules = collectRules();
   if (next.models.length && !next.models.some((m) => m.id === next.activeModelId)) {
     next.activeModelId = next.models[0].id;
   }
@@ -244,7 +248,9 @@ function closeProviderForm() {
 
 function clearFormMsg(id) {
   const node = $(id);
-  if (node) node.textContent = '';
+  if (!node) return;
+  node.textContent = '';
+  node.className = 'result';
 }
 
 async function saveProvider() {
@@ -295,7 +301,10 @@ async function removeProviderById(providerId) {
 }
 
 function setFormMsg(id, text) {
-  $(id).textContent = text;
+  const node = $(id);
+  if (!node) return;
+  node.textContent = text;
+  node.className = 'result err';
 }
 
 /* ------------------------------------------------------------------ */
@@ -392,6 +401,150 @@ async function removeModelById(modelId) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 模型列表：向后要候选，再回填 datalist                               */
+/* ------------------------------------------------------------------ */
+
+/** 输入框的候选列表：静态种子 + 从接口拿到的真实模型名 */
+function seedModelSuggestions() {
+  const hints = $('modelHints');
+  const target = $('model-suggestions');
+  if (!hints || !target || target.children.length) return;
+  for (const opt of hints.options) {
+    const item = document.createElement('option');
+    item.value = opt.value;
+    target.append(item);
+  }
+}
+
+function fillModelSuggestions(models) {
+  const target = $('model-suggestions');
+  if (!target) return;
+  target.textContent = '';
+  for (const name of models) {
+    const item = document.createElement('option');
+    item.value = name;
+    target.append(item);
+  }
+}
+
+/** 模型表单的消息位：沿用 #modelFormMsg，只切换颜色 */
+function setModelMsg(text, kind) {
+  const node = $('modelFormMsg');
+  if (!node) return;
+  node.textContent = text;
+  node.className = `result${kind ? ` ${kind}` : ''}`;
+}
+
+async function fetchModelList() {
+  const btn = $('model-fetch');
+  const providerId = $('modelProviderId').value;
+  if (!providerId) return setModelMsg('先新增一个供应商，再来拉列表', 'err');
+
+  btn.disabled = true;
+  btn.textContent = '获取中…';
+  setModelMsg('正在向接口要模型列表…', '');
+
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'models:list', providerId });
+
+    if (res?.ok) {
+      const models = Array.isArray(res.models)
+        ? res.models.filter((name) => typeof name === 'string' && name.trim())
+        : [];
+      if (!models.length) {
+        setModelMsg('接口没有返回模型，检查一下供应商的地址和密钥', 'err');
+        return;
+      }
+      fillModelSuggestions(models);
+      // 只填候选，不锁输入框：想手填别的模型名照样可以
+      setModelMsg(`获取到 ${models.length} 个模型，可直接选或手填`, 'ok');
+    } else {
+      setModelMsg(res?.error || '获取失败，后台没有返回原因', 'err');
+    }
+  } catch (err) {
+    // 后台还没接 models:list 时 sendMessage 会直接 reject
+    setModelMsg('获取失败：' + (err?.message || err), 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '获取列表';
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 使用规则                                                            */
+/* ------------------------------------------------------------------ */
+
+/** 去空白、去空项、去重（不区分大小写，保留第一次出现的写法） */
+function uniqueTrimmed(items) {
+  const seen = new Set();
+  const result = [];
+  for (const raw of items) {
+    const item = String(raw).trim();
+    if (!item) continue;
+    const key = item.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(item);
+  }
+  return result;
+}
+
+/** 网址规则：一行一条 */
+function parseSiteLines(text) {
+  return uniqueTrimmed(String(text ?? '').split(/\r?\n/));
+}
+
+/** 语言代码：逗号 / 空格分隔，顺带认中文逗号、顿号、分号 */
+function parseLangList(text) {
+  return uniqueTrimmed(String(text ?? '').split(/[\s,，、;；]+/));
+}
+
+function fillRules() {
+  const rules = settings.rules || {};
+  const fill = (id, text) => {
+    const node = $(id);
+    if (node) node.value = text;
+  };
+  fill('rules-block', (rules.blockSites || []).join('\n'));
+  fill('rules-auto', (rules.autoSites || []).join('\n'));
+  fill('rules-always', (rules.alwaysLangs || []).join(', '));
+  fill('rules-never', (rules.neverLangs || []).join(', '));
+}
+
+/** 表单 → 落盘用的规则对象（四个键、已 trim、去空、去重由 shared 负责） */
+function collectRules() {
+  return normalizeRules({
+    blockSites: parseSiteLines($('rules-block')?.value),
+    autoSites: parseSiteLines($('rules-auto')?.value),
+    alwaysLangs: parseLangList($('rules-always')?.value),
+    neverLangs: parseLangList($('rules-never')?.value),
+  });
+}
+
+/**
+ * 规则单独走「读 → 只改 rules → 写回」：这样别的地方刚改过的字段不会被一份旧
+ * settings 冲掉。写完顺手把内存里的那份对齐，后续整份落盘不会写回旧规则。
+ */
+async function saveRules() {
+  // 规则分区不在页面上时别动已有规则，免得把存储里的清空
+  if (!$('section-rules')) return;
+
+  const rules = collectRules();
+  const stored = await chrome.storage.local.get('settings');
+  const base = stored?.settings && typeof stored.settings === 'object' ? stored.settings : {};
+  await chrome.storage.local.set({ settings: { ...base, rules } });
+  settings = { ...settings, rules };
+}
+
+function queueRulesSave() {
+  clearTimeout(rulesTimer);
+  rulesTimer = setTimeout(() => {
+    rulesTimer = null;
+    saveRules();
+  }, 400);
+}
+
+/* ------------------------------------------------------------------ */
 /* 普通设置项                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -452,7 +605,11 @@ function queueSave() {
 async function flushSave() {
   clearTimeout(saveTimer);
   saveTimer = null;
+  clearTimeout(rulesTimer);
+  rulesTimer = null;
   await persist(collectSimpleFields());
+  // 规则再单独落一次：按「读改写」写，顺便兜住没被 input 事件记下的编辑
+  await saveRules();
 }
 
 function flashSaved() {
@@ -581,6 +738,13 @@ function bind() {
   $('addModel').addEventListener('click', () => openModelForm(null));
   $('modelSave').addEventListener('click', saveModel);
   $('modelCancel').addEventListener('click', closeModelForm);
+  $('model-fetch').addEventListener('click', fetchModelList);
+
+  // —— 使用规则 ——
+  for (const id of ['rules-block', 'rules-auto', 'rules-always', 'rules-never']) {
+    const node = $(id);
+    if (node) node.addEventListener('input', queueRulesSave);
+  }
 
   $('testBtn').addEventListener('click', testConnection);
 
@@ -602,10 +766,14 @@ function bind() {
   });
 
   window.addEventListener('beforeunload', () => {
-    if (saveTimer) {
+    if (saveTimer || rulesTimer) {
       clearTimeout(saveTimer);
+      clearTimeout(rulesTimer);
       saveTimer = null;
-      chrome.storage.local.set({ settings: { ...settings, ...collectSimpleFields() } });
+      rulesTimer = null;
+      chrome.storage.local.set({
+        settings: { ...settings, ...collectSimpleFields(), rules: collectRules() },
+      });
     }
   });
 
@@ -632,7 +800,9 @@ function bind() {
 
 async function init() {
   settings = await loadSettings();
+  seedModelSuggestions();
   fillSimpleFields();
+  fillRules();
   renderProviders();
   renderModels();
   renderActive();

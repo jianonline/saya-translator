@@ -71,6 +71,14 @@ export const DEFAULT_SETTINGS = {
   chunkSize: 1200,          // 每次请求合并的最大字符数
   concurrency: 3,           // 并发请求数
 
+  // —— 站点与语言规则 ——
+  rules: {
+    blockSites: [],         // 完全不运行
+    autoSites: [],          // 进入即自动翻译整页
+    alwaysLangs: [],        // 页面语言命中则自动翻译
+    neverLangs: [],         // 页面语言命中则永不自动翻译
+  },
+
   // —— 缓存 ——
   cacheEnabled: true,
   maxCacheEntries: 2000,

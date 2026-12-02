@@ -24,7 +24,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const CLASSIC = ['src/content/content.js'];
 const ESM_DIRS = ['src/background', 'src/shared'];
-const ESM_PAGES = ['src/popup/popup.js', 'src/options/options.js'];
+const ESM_PAGES = ['src/popup/popup.js', 'src/options/options.js', 'src/options/about.js']
+  .filter((rel) => fs.existsSync(path.join(root, rel)));
 
 let failed = 0;
 const ok = (msg) => console.log('  \u2713 ' + msg);
@@ -109,7 +110,8 @@ if (manifest) {
   check(manifest.background?.type === 'module', 'background.type = module', manifest.background?.type);
 
   // HTML 里的本地 css/js，并检查 module 脚本声明是否和文件类型一致
-  for (const page of ['src/popup/popup.html', 'src/options/options.html']) {
+  for (const page of ['src/popup/popup.html', 'src/options/options.html', 'src/options/about.html']
+    .filter((rel) => fs.existsSync(path.join(root, rel)))) {
     const html = fs.readFileSync(path.join(root, page), 'utf8');
     const refsInHtml = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map((m) => m[1]);
     const miss = refsInHtml.filter((p) => !fs.existsSync(path.join(root, path.dirname(page), p)));
@@ -238,6 +240,45 @@ try {
   bad('import model-config.mjs', err.message);
 }
 
+try {
+  const { matchSite, langMatches, decidePage, normalizePattern } = await load('src/shared/rules.js');
+
+  check(normalizePattern('  HTTPS://Example.COM/docs/  ') === 'example.com/docs', 'normalizePattern: 去协议/空白/尾斜杠', normalizePattern('  HTTPS://Example.COM/docs/  '));
+
+  check(matchSite('example.com', 'https://example.com/a') === true, 'matchSite: 精确主机');
+  check(matchSite('example.com', 'https://news.example.com/a') === true, 'matchSite: 顺带匹配子域');
+  check(matchSite('*.example.com', 'https://news.example.com/a') === true, 'matchSite: 通配子域命中');
+  check(matchSite('*.example.com', 'https://example.com/a') === false, 'matchSite: *. 不匹配裸域');
+  check(matchSite('example.com/docs/*', 'https://example.com/docs/x') === true, 'matchSite: 路径通配命中');
+  check(matchSite('example.com/docs/*', 'https://example.com/blog/x') === false, 'matchSite: 路径不符则不命中');
+  check(matchSite('http://127.0.0.1:8092', 'http://127.0.0.1:8092/chat') === true, 'matchSite: 本地带端口');
+  check(matchSite('example.com', 'not a url') === false, 'matchSite: 非法网址不命中');
+
+  check(langMatches(['en'], 'en-US') === true, 'langMatches: en 命中 en-US');
+  check(langMatches(['en'], 'ja') === false, 'langMatches: en 不命中 ja');
+  check(langMatches(['英语'], 'en-GB') === true, 'langMatches: 中文名「英语」等同 en');
+  check(langMatches(['zh-CN'], 'zh') === false, 'langMatches: zh-CN 不反向命中 zh');
+
+  const rules = {
+    blockSites: ['bank.example.com'],
+    autoSites: ['news.example.com'],
+    alwaysLangs: ['en'],
+    neverLangs: ['ja'],
+  };
+  check(decidePage(rules, { url: 'https://bank.example.com/x', lang: 'en' }).blocked === true,
+    'decidePage: 禁用站点优先于语言自动');
+  check(decidePage(rules, { url: 'https://news.example.com/', lang: 'ja' }).blocked === true,
+    'decidePage: 永不翻译的语言优先于自动站点');
+  check(decidePage(rules, { url: 'https://blog.example.com/zh', lang: 'en' }).autoTranslate === true,
+    'decidePage: 语言自动翻译命中');
+  check(decidePage(rules, { url: 'https://blog.example.com/', lang: 'ja' }).autoTranslate === false,
+    'decidePage: 永不翻译的语言不自动翻');
+  const none = decidePage({}, { url: 'https://x.test/', lang: 'en' });
+  check(none.blocked === false && none.autoTranslate === false, 'decidePage: 空规则什么都不做', none);
+} catch (err) {
+  bad('import rules.mjs', err.message);
+}
+
 // ---------------------------------------------------------------- 4. 一致性
 console.log('\n[4/4] 其他一致性');
 try {
@@ -248,6 +289,8 @@ try {
     'shared/defaults.js 导出默认模型', DEFAULT_SETTINGS?.models?.length);
   check(Number.isFinite(DEFAULT_SETTINGS?.maxCacheEntries), '默认设置包含 maxCacheEntries', DEFAULT_SETTINGS?.maxCacheEntries);
   check(DEFAULT_SETTINGS?.imageTranslate === false, '默认不翻译图片', DEFAULT_SETTINGS?.imageTranslate);
+  check(Array.isArray(DEFAULT_SETTINGS?.rules?.blockSites) && Array.isArray(DEFAULT_SETTINGS?.rules?.neverLangs),
+    '默认设置包含四类规则', Object.keys(DEFAULT_SETTINGS?.rules || {}));
 
   const css = fs.readFileSync(path.join(root, 'src/content/content.css'), 'utf8');
   check(/\.saya-translation/.test(css), 'content.css 定义了 .saya-translation 样式');
@@ -260,6 +303,8 @@ try {
 
   const sw = fs.readFileSync(path.join(root, 'src/background/service-worker.js'), 'utf8');
   check(/msg\.type === 'abort'/.test(sw), 'service-worker.js 处理 abort 消息');
+  check(/models:list/.test(sw), 'service-worker.js 提供模型列表接口');
+  check(/rules:decide/.test(sw), 'service-worker.js 提供页面规则决策');
   check(/translate-images/.test(sw), 'service-worker.js 处理图片翻译请求');
   check(/resolveApiConfig/.test(sw), 'service-worker.js 按当前选中的模型取配置');
   check(/\.saya-image-box/.test(css), 'content.css 定义了图片译文底板样式');
