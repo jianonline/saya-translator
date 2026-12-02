@@ -100,6 +100,7 @@
     });
 
     port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError; // 同上：读掉 bfcache 关闭通道产生的 lastError
       state.port = null;
       for (const [, pending] of state.pending) {
         pending.reject(new Error('与后台的连接已断开，刷新页面后再试'));

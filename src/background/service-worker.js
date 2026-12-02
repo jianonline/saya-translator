@@ -106,6 +106,8 @@ chrome.runtime.onConnect.addListener((port) => {
   const inflight = new Map();
 
   port.onDisconnect.addListener(() => {
+    // 页面进 bfcache 时通道会被关掉；不读一下 lastError 会在控制台刷 Unchecked runtime.lastError
+    void chrome.runtime.lastError;
     portController.abort(new DOMException('页面已关闭', 'AbortError'));
     controllers.delete(port);
     inflight.clear();
