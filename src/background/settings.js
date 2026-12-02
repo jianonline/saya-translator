@@ -16,9 +16,9 @@ export async function getSettings() {
   const raw = stored?.[SETTINGS_KEY] || {};
   const settings = migrateSettings(raw);
 
-  // 老结构只在内存里迁移的话，用户下次打开设置页又会看到迁移前的样子，
-  // 这里顺手写回一次（没有变化时不写，避免无谓的 storage 事件）。
-  if (!Array.isArray(raw.providers) || !raw.providers.length) {
+  // 只有「从来没有存过 settings」才写回默认值；老结构只在内存里迁移，
+  // 等用户在设置页保存时自然落盘。这样不会把用户刚删空的配置又填回去。
+  if (!stored?.[SETTINGS_KEY]) {
     try {
       await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
     } catch {

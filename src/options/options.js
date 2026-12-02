@@ -96,6 +96,7 @@ function emptyNote(text) {
 /** 读数字输入：空值 / 非数字 / 超范围都落回 fallback 或边界值 */
 function readNumber(id, fallback) {
   const input = $(id);
+  if (!input) return fallback; // 输入框被改没了也不能让自动保存整条挂掉
   const raw = input.value.trim();
   if (raw === '') return fallback;
   const value = Number(raw);

@@ -27,7 +27,9 @@ async function loadSettings() {
 }
 
 async function patchSettings(patch) {
-  const next = { ...settings, ...patch };
+  // 写前重读：弹窗开着的时候用户可能刚在设置页改了模型，用旧快照整体覆盖会把改动抹掉
+  const current = await loadSettings();
+  const next = { ...current, ...patch };
   if (next.models.length && !next.models.some((m) => m.id === next.activeModelId)) {
     next.activeModelId = next.models[0].id;
   }

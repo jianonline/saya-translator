@@ -163,7 +163,8 @@ chrome.runtime.onConnect.addListener((port) => {
         });
         post({ type: 'done' });
       } else if (msg.type === 'translate-images') {
-        const images = Array.isArray(msg.images) ? msg.images.slice(0, 24) : [];
+        const maxImages = Math.max(1, Math.min(Number(settings.imageMaxPerPage) || 12, 100));
+        const images = Array.isArray(msg.images) ? msg.images.slice(0, maxImages) : [];
         const config = resolveApiConfig(settings);
         if (!config) throw new Error('还没有选择模型，先去设置页配置');
         if (!config.vision) throw new Error('当前模型没有勾选「支持视觉」，图片已跳过');
@@ -219,11 +220,8 @@ chrome.runtime.onConnect.addListener((port) => {
 async function handleTest(settings) {
   const started = Date.now();
   try {
-    const sample = await translateOne('Hello, world. This is a connection test.', {
-      ...settings,
-      cacheEnabled: false,
-      stream: false,
-      timeoutMs: 30000,
+    const sample = await translateOne('Hello, world. This is a connection test.', settings, {
+      overrides: { cacheEnabled: false, stream: false, timeoutMs: 30000 },
     });
     return { ok: true, sample, ms: Date.now() - started };
   } catch (err) {

@@ -14,9 +14,10 @@ import * as cache from './cache.js';
  * 把「多模型设置」压平成调用层认识的形状（apiBaseUrl/apiKey/model…）。
  * 每层入口都过一遍是幂等的：已经压平过的设置再压一次结果不变。
  */
-function withApi(settings) {
+function withApi(settings, overrides = {}) {
   const config = resolveApiConfig(settings);
-  return config ? { ...settings, ...config } : settings;
+  // overrides 必须最后展开：调用方显式指定的 stream/timeoutMs 不能被模型默认值盖掉
+  return config ? { ...settings, ...config, ...overrides } : { ...settings, ...overrides };
 }
 
 /** 去掉模型偶尔加上的「译文：」前缀与包裹引号 */
@@ -38,8 +39,8 @@ function normalizeSource(text) {
 }
 
 /** 单段翻译；命中缓存时直接回调全文并返回 */
-export async function translateOne(text, settings, { onDelta, signal } = {}) {
-  settings = withApi(settings);
+export async function translateOne(text, settings, { onDelta, signal, overrides } = {}) {
+  settings = withApi(settings, overrides);
   const source = normalizeSource(text);
   if (!source) return '';
 
@@ -224,8 +225,8 @@ function toResults(map) {
  * @param {object} settings
  * @param {{onResults?:(results:Array<{index:number,text:string}>)=>void, signal?:AbortSignal}} opts
  */
-export async function translateNodes(texts, settings, { onResults, signal } = {}) {
-  settings = withApi(settings);
+export async function translateNodes(texts, settings, { onResults, signal, overrides } = {}) {
+  settings = withApi(settings, overrides);
   const batches = splitIntoBatches(texts, settings.chunkSize || 1200);
   if (!batches.length) return;
 

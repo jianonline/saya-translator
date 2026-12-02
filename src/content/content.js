@@ -95,6 +95,8 @@
       const pending = state.pending.get(msg?.requestId);
       if (!pending) return;
 
+      pending.touch?.(); // 有进度就说明后台还活着，把超时窗口往后推
+
       if (msg.type === 'delta') {
         pending.onDelta?.(msg.delta);
       } else if (msg.type === 'chunk') {
@@ -132,17 +134,37 @@
 
       // 后台彻底失联时（SW 被杀、消息丢失），不能让界面永远停在「翻译中」
       // 图片一次要跑好几张，给更宽的窗口
+      // 注意：只要还在持续收 chunk / delta，就说明后台还活着，计时器要续期，
+      // 否则长文整页翻译（几十批）必然在默认 120s 处被误判超时。
       const budget = Number(handlers.timeoutMs) || 120000;
-      const timer = setTimeout(() => {
-        if (state.pending.delete(requestId)) reject(new Error('等待后台响应超时，刷新页面后再试'));
-      }, budget);
+      let timer = null;
+      const arm = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (!state.pending.delete(requestId)) return;
+          // 通知后台真的停下，别让它在后台跑完所有批次继续计费
+          try {
+            state.port?.postMessage({ type: 'abort', requestId });
+          } catch {
+            /* port 已断开 */
+          }
+          reject(new Error('等待后台响应超时，刷新页面后再试'));
+        }, budget);
+      };
+      arm();
 
       const finish = (fn) => (value) => {
         clearTimeout(timer);
         fn(value);
       };
 
-      state.pending.set(requestId, { ...handlers, resolve: finish(resolve), reject: finish(reject), result: '' });
+      state.pending.set(requestId, {
+        ...handlers,
+        resolve: finish(resolve),
+        reject: finish(reject),
+        result: '',
+        touch: arm,
+      });
       handlers.onStart?.(requestId);
 
       try {
@@ -548,7 +570,9 @@
       if (img.naturalWidth && img.naturalWidth < minSide) continue; // 1px 占位图
 
       seen.add(src);
-      list.push({ src, rect });
+      // 只记元素，不记 rect：识别要花几十秒，期间用户可能滚动、页面可能 reflow，
+      // 渲染时必须现读位置，否则整层会错位。
+      list.push({ src, img });
     }
     return list;
   }
@@ -570,8 +594,12 @@
 
   /** 把归一化坐标乘回图片在页面上的尺寸，盖在原文字上 */
   function renderImageResult(item, msg) {
+    const img = item.img;
+    if (!img?.isConnected) return; // 图被移出 DOM 了，画了也没意义
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
     const layer = ensureImageLayer();
-    const rect = item.rect;
     const left = rect.left + window.scrollX;
     const top = rect.top + window.scrollY;
 
@@ -597,24 +625,28 @@
       return;
     }
 
-    await loadSettings();
-    if (!state.settings.imageTranslate && !force) {
-      toast('图片翻译没打开，去设置页开启', true);
-      return;
-    }
-
-    const images = collectImages();
-    if (!images.length) {
-      toast('没找到可翻译的图片');
-      return;
-    }
-
+    // 先占位再 await：否则两次快速触发都能穿过上面的检查，同一批图被翻两遍
     state.imageBusy = true;
-    let ok = 0;
-    let failed = 0;
-    toast(`正在识别 ${images.length} 张图片…`);
-
     try {
+      await loadSettings();
+      if (!state.settings.imageTranslate && !force) {
+        toast('图片翻译没打开，去设置页开启', true);
+        return;
+      }
+
+      const images = collectImages();
+      if (!images.length) {
+        toast('没找到可翻译的图片');
+        return;
+      }
+
+      // 新一轮开始前清掉上一轮的底板，否则重复跑会一层压一层
+      clearImageOverlays();
+
+      let ok = 0;
+      let failed = 0;
+      toast(`正在识别 ${images.length} 张图片…`);
+
       await request('translate-images', { images: images.map((item) => item.src), force: true }, {
         timeoutMs: 60000 * Math.min(8, images.length),
         onStart: (requestId) => {
@@ -633,6 +665,7 @@
       });
       toast(`图片翻译完成 · ${ok} 张${failed ? `，${failed} 张失败` : ''}`);
     } catch (err) {
+      if (err?.name === 'AbortError') return; // 用户还原/取消，不用报错
       toast(`图片翻译失败：${err?.message || err}`, true);
     } finally {
       state.imageBusy = false;

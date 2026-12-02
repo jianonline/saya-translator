@@ -26,7 +26,9 @@ export function migrateSettings(saved) {
   const rawModels = Array.isArray(raw.models) ? raw.models.filter((m) => m && m.id) : [];
   // 注意：不能拿合并后的 settings 判断——DEFAULT_SETTINGS 自带 providers/models，
   // 那样任何老设置都会被判成「已经有配置」，用户的地址和密钥就被默认值顶掉了。
-  const hasProfiles = rawProviders.length > 0 && rawModels.length > 0;
+  // 反过来也不能要求 models 同时非空：删掉唯一持有模型的供应商时会留下「有供应商、
+  // 暂时没有模型」的合法中间态，这时整份密钥都在，绝不能用默认值覆盖。
+  const hasProfiles = rawProviders.length > 0;
 
   if (!hasProfiles) {
     const legacyUrl = typeof raw.apiBaseUrl === 'string' ? raw.apiBaseUrl.trim() : '';

@@ -217,6 +217,17 @@ try {
   check(dropped.activeModelId && dropped.models.every((m) => m.providerId !== blank.providers[0].id),
     'removeProvider: 连带删模型并重选当前模型', dropped.activeModelId);
 
+  // 回归：删掉唯一带模型的供应商会留下「有供应商、没有模型」的中间态，
+  // 这时绝不能把整份配置（含密钥）重置成内置默认值。
+  const orphan = migrateSettings({
+    providers: [{ id: 'p-keep', label: '我的中转', apiBaseUrl: 'https://keep.test/v1', apiKey: 'secret' }],
+    models: [],
+    activeModelId: 'm-gone',
+  });
+  check(orphan.providers.length === 1 && orphan.providers[0].apiKey === 'secret',
+    'migrate: 有供应商但模型为空时保留密钥', orphan.providers[0]?.apiKey);
+  check(orphan.models.length === 0, 'migrate: 模型为空时不塞回默认模型', orphan.models.length);
+
   const afterDel = removeModel(blank, blank.activeModelId);
   check(afterDel.models.length === blank.models.length - 1 && afterDel.activeModelId !== blank.activeModelId,
     'removeModel: 顺延当前模型', afterDel.activeModelId);
