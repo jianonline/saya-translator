@@ -299,8 +299,212 @@ button:disabled {
   opacity: 1;
 }
 
+/* —— 当前模型摘要 —— */
+.active-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.active-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.active-info {
+  min-width: 0;
+}
+
+.active-label {
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.active-name {
+  font-size: 16px;
+  font-weight: 600;
+  margin-top: 3px;
+  word-break: break-all;
+}
+
+.active-detail {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+  word-break: break-all;
+}
+
+.active-detail.warn-text {
+  color: #b26a00;
+}
+
+/* —— 供应商 / 模型列表 —— */
+.profiles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 10px 12px;
+  background: #fcfcff;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.profile-row.current {
+  border-color: rgba(124, 92, 255, 0.4);
+  background: #f9f6ff;
+  box-shadow: inset 0 0 0 1px rgba(124, 92, 255, 0.12);
+}
+
+.profile-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.profile-title {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  word-break: break-all;
+}
+
+.profile-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  word-break: break-all;
+}
+
+.profile-meta .masked {
+  font-family: "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
+.profile-badge {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #5b47d6;
+  background: #efeaff;
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+.profile-badge.on {
+  color: #1a8a4a;
+  background: #e7f6ec;
+}
+
+.profile-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.profile-actions .mini {
+  height: 28px;
+}
+
+.radio {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.empty {
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 10px 2px;
+}
+
+.mini.danger {
+  color: #c0392b;
+  border-color: rgba(192, 57, 43, 0.22);
+  background: #fff7f6;
+}
+
+.mini.danger:hover {
+  background: #ffedeb;
+}
+
+/* —— 行内表单 —— */
+.form-panel {
+  margin-top: 4px;
+  padding: 16px 16px 6px;
+  border: 1px dashed rgba(124, 92, 255, 0.38);
+  border-radius: 12px;
+  background: #fbfaff;
+}
+
+.form-panel h3 {
+  font-size: 13px;
+  color: #4a3fc0;
+  margin-bottom: 12px;
+}
+
+.form-panel .presets {
+  margin-bottom: 14px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.divider {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 0 16px;
+}
+
+/* —— 提示 —— */
+.warn-bar {
+  border: 1px solid rgba(200, 140, 0, 0.32);
+  background: #fff8e6;
+  color: #8a5a00;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+
 @media (max-width: 560px) {
   .grid-2 {
     grid-template-columns: 1fr;
+  }
+
+  .active-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .profile-row {
+    flex-wrap: wrap;
   }
 }

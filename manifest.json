@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Saya 翻译 · AI Translator",
-  "version": "0.1.0",
-  "description": "划词 / 整页 AI 翻译，接入任意 OpenAI 兼容大模型接口（DeepSeek、OpenAI、本地 llama.cpp 均可）。",
+  "version": "0.2.0",
+  "description": "划词 / 整页 / 图片 AI 翻译，支持多供应商多模型切换（OpenAI 兼容接口）。",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
@@ -47,6 +47,10 @@
     "toggle-page-translate": {
       "suggested_key": { "default": "Alt+Shift+T" },
       "description": "翻译 / 还原整页"
+    },
+    "translate-images": {
+      "suggested_key": { "default": "Alt+Shift+I" },
+      "description": "翻译本页图片里的文字"
     }
   }
 }

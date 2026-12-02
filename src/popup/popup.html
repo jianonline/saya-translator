@@ -18,6 +18,11 @@
     <button class="icon-btn" id="openOptions" title="设置">⚙</button>
   </header>
 
+  <div class="model-bar">
+    <span class="model-label">模型</span>
+    <select id="modelSelect" title="切换当前模型"></select>
+  </div>
+
   <div class="status" id="status"></div>
 
   <main class="actions">
@@ -59,12 +64,24 @@
         <option>Русский</option>
       </select>
     </label>
+
+    <label class="row">
+      <span>图片文字 <em class="hint" id="imageHint"></em></span>
+      <input type="checkbox" id="imageTranslate" />
+    </label>
+
+    <label class="row">
+      <span>译文缓存</span>
+      <input type="checkbox" id="cacheEnabled" />
+    </label>
   </section>
 
   <footer class="foot">
     <span class="tip">划词后点「译」，或按 Alt+T</span>
     <button class="link" id="clearCache">清缓存</button>
   </footer>
+
+  <div class="toast" id="toast"></div>
 
   <script type="module" src="popup.js"></script>
 </body>

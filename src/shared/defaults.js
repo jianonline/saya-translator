@@ -1,16 +1,54 @@
 /**
  * 唯一的默认设置来源。
- * background / popup / options 都从这里取，避免三份默认值各自漂移
- * （以前 popup 和 options 各复制了一份，加字段时很容易漏掉）。
+ * background / popup / options 都从这里取，避免多份默认值各自漂移。
+ *
+ * 2026-12-02 起设置分成两层：
+ *   providers（供应商：地址 + 密钥）
+ *   models   （模型：供应商 + 模型名 + 是否支持视觉）
+ * 翻译时用的永远是「当前选中的模型」，它的供应商信息由此推出。
  */
 
 export const SETTINGS_KEY = 'settings';
 
+/** 内置供应商，用户可改可删 */
+export const DEFAULT_PROVIDERS = [
+  {
+    id: 'p-deepseek',
+    label: 'DeepSeek',
+    apiBaseUrl: 'https://api.deepseek.com/v1',
+    apiKey: '',
+  },
+  {
+    id: 'p-local',
+    label: '本地 (8092)',
+    apiBaseUrl: 'http://127.0.0.1:8092/v1',
+    apiKey: '',
+  },
+];
+
+/** 内置模型，用户可改可删 */
+export const DEFAULT_MODELS = [
+  {
+    id: 'm-deepseek-chat',
+    label: 'DeepSeek Chat',
+    providerId: 'p-deepseek',
+    model: 'deepseek-chat',
+    vision: false,
+  },
+  {
+    id: 'm-local-default',
+    label: '本地模型',
+    providerId: 'p-local',
+    model: 'local-model',
+    vision: true,
+  },
+];
+
 export const DEFAULT_SETTINGS = {
-  // —— 接口 ——
-  apiBaseUrl: 'https://api.deepseek.com/v1',
-  apiKey: '',
-  model: 'deepseek-chat',
+  // —— 模型配置 ——
+  providers: DEFAULT_PROVIDERS,
+  models: DEFAULT_MODELS,
+  activeModelId: 'm-deepseek-chat',
   temperature: 0.2,
   timeoutMs: 60000,
   stream: true,
@@ -22,6 +60,12 @@ export const DEFAULT_SETTINGS = {
   autoBubble: true,         // 划词后自动出现「译」气泡
   glossary: '',             // 每行一条：原文=译文
   extraPrompt: '',          // 追加到 system prompt 的自定义要求
+
+  // —— 图片翻译 ——
+  imageTranslate: false,    // 整页翻译时是否顺带翻译图片里的文字
+  imageMaxPerPage: 12,      // 每次最多处理多少张图
+  imageMinSide: 80,         // 小于这个像素的图（图标）直接跳过
+  imageOverlayOpacity: 0.92,// 覆盖译文底板的不透明度
 
   // —— 整页翻译 ——
   chunkSize: 1200,          // 每次请求合并的最大字符数

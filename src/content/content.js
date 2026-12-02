@@ -39,10 +39,17 @@
     pageEpoch: 0,          // 整页任务世代号：还原时 +1，旧任务的结果全部作废
     pageRequestId: null,
     selectionRequestId: null,
+    imageRequestId: null,
+    imageBusy: false,
+    imageLayer: null,
     settings: {
       autoBubble: true,
       displayMode: 'bilingual',
       targetLang: '简体中文',
+      imageTranslate: false,
+      imageMaxPerPage: 12,
+      imageMinSide: 80,
+      imageOverlayOpacity: 0.92,
     },
   };
 
@@ -50,14 +57,21 @@
   /* 设置                                                                */
   /* ================================================================== */
 
+  function applySharedSettings(settings) {
+    state.settings.autoBubble = settings.autoBubble !== false;
+    state.settings.displayMode = settings.displayMode === 'replace' ? 'replace' : 'bilingual';
+    state.settings.targetLang = settings.targetLang || '简体中文';
+    state.settings.imageTranslate = settings.imageTranslate === true;
+    state.settings.imageMaxPerPage = Math.max(1, Number(settings.imageMaxPerPage) || 12);
+    state.settings.imageMinSide = Math.max(16, Number(settings.imageMinSide) || 80);
+    const opacity = Number(settings.imageOverlayOpacity);
+    state.settings.imageOverlayOpacity = Number.isFinite(opacity) ? opacity : 0.92;
+  }
+
   async function loadSettings() {
     try {
       const { settings } = await chrome.storage.local.get('settings');
-      if (settings) {
-        state.settings.autoBubble = settings.autoBubble !== false;
-        state.settings.displayMode = settings.displayMode === 'replace' ? 'replace' : 'bilingual';
-        state.settings.targetLang = settings.targetLang || '简体中文';
-      }
+      if (settings) applySharedSettings(settings);
     } catch {
       /* 扩展刚更新时可能读不到，用默认值 */
     }
@@ -65,10 +79,7 @@
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.settings?.newValue) {
-      const s = changes.settings.newValue;
-      state.settings.autoBubble = s.autoBubble !== false;
-      state.settings.displayMode = s.displayMode === 'replace' ? 'replace' : 'bilingual';
-      state.settings.targetLang = s.targetLang || '简体中文';
+      applySharedSettings(changes.settings.newValue);
     }
   });
 
@@ -88,6 +99,8 @@
         pending.onDelta?.(msg.delta);
       } else if (msg.type === 'chunk') {
         pending.onChunk?.(msg.results || []);
+      } else if (msg.type === 'image') {
+        pending.onImage?.(msg);
       } else if (msg.type === 'result') {
         pending.result = msg.text || '';
       } else if (msg.type === 'done') {
@@ -118,9 +131,11 @@
       const requestId = ++state.seq;
 
       // 后台彻底失联时（SW 被杀、消息丢失），不能让界面永远停在「翻译中」
+      // 图片一次要跑好几张，给更宽的窗口
+      const budget = Number(handlers.timeoutMs) || 120000;
       const timer = setTimeout(() => {
         if (state.pending.delete(requestId)) reject(new Error('等待后台响应超时，刷新页面后再试'));
-      }, 120000);
+      }, budget);
 
       const finish = (fn) => (value) => {
         clearTimeout(timer);
@@ -506,6 +521,126 @@
   }
 
   /* ================================================================== */
+  /* 图片翻译                                                            */
+  /* ================================================================== */
+
+  function collectImages() {
+    if (!document.body) return [];
+    const minSide = state.settings.imageMinSide;
+    const maxCount = state.settings.imageMaxPerPage;
+    const seen = new Set();
+    const list = [];
+
+    for (const img of document.images) {
+      if (list.length >= maxCount) break;
+      if (img.closest('#saya-translator-root, .saya-image-layer')) continue;
+
+      const src = img.currentSrc || img.src;
+      if (!src || /^blob:/i.test(src)) continue;      // blob 属于页面源，后台拿不到
+      if (!/^(https?:|data:image\/)/i.test(src)) continue;
+      if (seen.has(src)) continue;                    // 同一个图床地址只翻一次
+
+      const rect = img.getBoundingClientRect();
+      if (rect.width < minSide || rect.height < minSide) continue;
+
+      const style = getComputedStyle(img);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
+      if (img.naturalWidth && img.naturalWidth < minSide) continue; // 1px 占位图
+
+      seen.add(src);
+      list.push({ src, rect });
+    }
+    return list;
+  }
+
+  function ensureImageLayer() {
+    if (state.imageLayer?.isConnected) return state.imageLayer;
+    const layer = document.createElement('div');
+    layer.className = 'saya-image-layer';
+    (document.documentElement || document.body).appendChild(layer);
+    state.imageLayer = layer;
+    return layer;
+  }
+
+  function clearImageOverlays() {
+    state.imageLayer?.remove();
+    state.imageLayer = null;
+    document.querySelectorAll('.saya-image-layer').forEach((node) => node.remove());
+  }
+
+  /** 把归一化坐标乘回图片在页面上的尺寸，盖在原文字上 */
+  function renderImageResult(item, msg) {
+    const layer = ensureImageLayer();
+    const rect = item.rect;
+    const left = rect.left + window.scrollX;
+    const top = rect.top + window.scrollY;
+
+    for (const entry of msg.items || []) {
+      const box = entry.box || { x: 0, y: 0, w: 1, h: 1 };
+      const node = document.createElement('div');
+      node.className = 'saya-image-box';
+      node.textContent = entry.translation;
+      node.style.left = `${left + box.x * rect.width}px`;
+      node.style.top = `${top + box.y * rect.height}px`;
+      node.style.width = `${Math.max(10, box.w * rect.width)}px`;
+      node.style.height = `${Math.max(10, box.h * rect.height)}px`;
+      node.style.fontSize = `${Math.max(9, Math.min(22, box.h * rect.height * 0.62))}px`;
+      node.style.opacity = String(state.settings.imageOverlayOpacity);
+      layer.appendChild(node);
+    }
+  }
+
+  async function translateImages({ force = false } = {}) {
+    if (!IS_TOP) return;
+    if (state.imageBusy) {
+      toast('图片还在识别中，等这一轮结束');
+      return;
+    }
+
+    await loadSettings();
+    if (!state.settings.imageTranslate && !force) {
+      toast('图片翻译没打开，去设置页开启', true);
+      return;
+    }
+
+    const images = collectImages();
+    if (!images.length) {
+      toast('没找到可翻译的图片');
+      return;
+    }
+
+    state.imageBusy = true;
+    let ok = 0;
+    let failed = 0;
+    toast(`正在识别 ${images.length} 张图片…`);
+
+    try {
+      await request('translate-images', { images: images.map((item) => item.src), force: true }, {
+        timeoutMs: 60000 * Math.min(8, images.length),
+        onStart: (requestId) => {
+          state.imageRequestId = requestId;
+        },
+        onImage: (msg) => {
+          if (!msg.ok) {
+            failed += 1;
+            return;
+          }
+          const item = images[msg.index];
+          if (!item) return;
+          renderImageResult(item, msg);
+          ok += 1;
+        },
+      });
+      toast(`图片翻译完成 · ${ok} 张${failed ? `，${failed} 张失败` : ''}`);
+    } catch (err) {
+      toast(`图片翻译失败：${err?.message || err}`, true);
+    } finally {
+      state.imageBusy = false;
+      state.imageRequestId = null;
+    }
+  }
+
+  /* ================================================================== */
   /* 整页翻译                                                            */
   /* ================================================================== */
 
@@ -569,6 +704,8 @@
     // 作废进行中的整页任务：之后到达的 chunk 会被世代号丢掉
     state.pageEpoch++;
     if (state.pageRequestId != null) abortRequest(state.pageRequestId);
+    if (state.imageRequestId != null) abortRequest(state.imageRequestId);
+    clearImageOverlays();
     state.busy = false;
 
     for (const item of state.applied) {
@@ -617,7 +754,11 @@
           toast(`翻译中 ${done}/${texts.length}`);
         },
       });
-      if (epoch === state.pageEpoch) toast(`翻译完成 · ${done}/${texts.length} 段`);
+      if (epoch === state.pageEpoch) {
+        toast(`翻译完成 · ${done}/${texts.length} 段`);
+        // 文本先落地，图片慢一点；开关关着就完全不动
+        if (state.settings.imageTranslate) translateImages().catch(() => {});
+      }
     } catch (err) {
       if (epoch !== state.pageEpoch) return; // 用户点了还原，静默收场
       toast(`翻译失败：${err?.message || err}`, true);
@@ -677,6 +818,16 @@
 
     if (msg.type === 'restore-page') {
       if (IS_TOP) restorePage();
+      sendResponse({ ok: true });
+      return undefined;
+    }
+
+    if (msg.type === 'translate-images') {
+      if (!IS_TOP) {
+        sendResponse({ ok: false });
+        return undefined;
+      }
+      translateImages({ force: true }).catch(() => {});
       sendResponse({ ok: true });
       return undefined;
     }

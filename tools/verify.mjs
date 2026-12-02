@@ -196,12 +196,47 @@ try {
   bad('import cache.mjs / cacheKey', err.message);
 }
 
+try {
+  const { migrateSettings, resolveApiConfig, removeProvider, removeModel, upsertModel } =
+    await load('src/shared/model-config.js');
+
+  const legacy = migrateSettings({ apiBaseUrl: 'https://x.test/v1', apiKey: 'k1', model: 'foo' });
+  check(legacy.providers.length === 1 && legacy.models.length === 1,
+    'migrate: 老平铺配置迁成 1 供应商 1 模型', legacy.providers.length);
+  check(legacy.activeModelId === 'm-legacy' && legacy.providers[0].apiKey === 'k1',
+    'migrate: 老地址与密钥原样保留并选中', legacy.activeModelId);
+
+  const blank = migrateSettings({});
+  check(blank.providers.length >= 1 && blank.models.length >= 1, 'migrate: 空设置用内置供应商/模型', blank.providers.length);
+
+  const cfg = resolveApiConfig(legacy);
+  check(cfg?.apiBaseUrl === 'https://x.test/v1' && cfg?.model === 'foo', 'resolveApiConfig: 解析出地址与模型名', cfg);
+
+  const dropped = removeProvider(blank, blank.providers[0].id);
+  check(dropped.providers.length === blank.providers.length - 1, 'removeProvider: 供应商被删掉', dropped.providers.length);
+  check(dropped.activeModelId && dropped.models.every((m) => m.providerId !== blank.providers[0].id),
+    'removeProvider: 连带删模型并重选当前模型', dropped.activeModelId);
+
+  const afterDel = removeModel(blank, blank.activeModelId);
+  check(afterDel.models.length === blank.models.length - 1 && afterDel.activeModelId !== blank.activeModelId,
+    'removeModel: 顺延当前模型', afterDel.activeModelId);
+
+  const added = upsertModel(blank.models, { label: '新', providerId: blank.providers[0].id, model: 'x' });
+  check(added.length === blank.models.length + 1 && Boolean(added.at(-1).id), 'upsertModel: 无 id 时自动生成', added.at(-1));
+} catch (err) {
+  bad('import model-config.mjs', err.message);
+}
+
 // ---------------------------------------------------------------- 4. 一致性
 console.log('\n[4/4] 其他一致性');
 try {
   const { DEFAULT_SETTINGS } = await import(pathToFileURL(path.join(tmp, 'src/shared/defaults.mjs')).href);
-  check(typeof DEFAULT_SETTINGS?.apiBaseUrl === 'string', 'shared/defaults.js 导出 DEFAULT_SETTINGS');
+  check(Array.isArray(DEFAULT_SETTINGS?.providers) && DEFAULT_SETTINGS.providers.length > 0,
+    'shared/defaults.js 导出默认供应商', DEFAULT_SETTINGS?.providers?.length);
+  check(Array.isArray(DEFAULT_SETTINGS?.models) && DEFAULT_SETTINGS.models.length > 0,
+    'shared/defaults.js 导出默认模型', DEFAULT_SETTINGS?.models?.length);
   check(Number.isFinite(DEFAULT_SETTINGS?.maxCacheEntries), '默认设置包含 maxCacheEntries', DEFAULT_SETTINGS?.maxCacheEntries);
+  check(DEFAULT_SETTINGS?.imageTranslate === false, '默认不翻译图片', DEFAULT_SETTINGS?.imageTranslate);
 
   const css = fs.readFileSync(path.join(root, 'src/content/content.css'), 'utf8');
   check(/\.saya-translation/.test(css), 'content.css 定义了 .saya-translation 样式');
@@ -214,6 +249,11 @@ try {
 
   const sw = fs.readFileSync(path.join(root, 'src/background/service-worker.js'), 'utf8');
   check(/msg\.type === 'abort'/.test(sw), 'service-worker.js 处理 abort 消息');
+  check(/translate-images/.test(sw), 'service-worker.js 处理图片翻译请求');
+  check(/resolveApiConfig/.test(sw), 'service-worker.js 按当前选中的模型取配置');
+  check(/\.saya-image-box/.test(css), 'content.css 定义了图片译文底板样式');
+  check(/function translateImages/.test(content), 'content.js 有图片翻译入口');
+  check(/imageTranslate/.test(content), 'content.js 读取图片翻译开关');
 } catch (err) {
   bad('一致性检查', err.message);
 }

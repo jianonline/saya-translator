@@ -6,14 +6,17 @@
  *  - 读写设置与缓存
  */
 
-import { getSettings, DEFAULT_SETTINGS } from './settings.js';
+import { getSettings, DEFAULT_SETTINGS, resolveApiConfig } from './settings.js';
 import { translateOne, translateNodes } from './translator.js';
+import { translateImage } from './vision.js';
+import { migrateSettings } from '../shared/model-config.js';
 import * as cache from './cache.js';
 
 const PORT_NAME = 'saya-translate';
 
 const MENU_SELECTION = 'saya-translate-selection';
 const MENU_PAGE = 'saya-translate-page';
+const MENU_IMAGES = 'saya-translate-images';
 const MENU_RESTORE = 'saya-restore-page';
 
 /* ------------------------------------------------------------------ */
@@ -33,6 +36,11 @@ function setupMenus() {
       contexts: ['page'],
     });
     chrome.contextMenus.create({
+      id: MENU_IMAGES,
+      title: 'Saya：翻译本页图片',
+      contexts: ['page'],
+    });
+    chrome.contextMenus.create({
       id: MENU_RESTORE,
       title: 'Saya：还原整页',
       contexts: ['page'],
@@ -45,8 +53,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   if (!stored?.settings) {
     await chrome.storage.local.set({ settings: DEFAULT_SETTINGS });
   } else {
-    // 老版本升级：补齐新增字段
-    await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS, ...stored.settings } });
+    // 老版本升级：迁移成 providers + models，别把老的地址/密钥丢掉
+    await chrome.storage.local.set({ settings: migrateSettings(stored.settings) });
   }
   setupMenus();
   console.info('[saya] installed:', details.reason);
@@ -66,6 +74,8 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     chrome.tabs.sendMessage(tab.id, { type: 'translate-selection', text: info.selectionText }, { frameId }).catch(() => {});
   } else if (info.menuItemId === MENU_PAGE) {
     chrome.tabs.sendMessage(tab.id, { type: 'translate-page' }, { frameId: 0 }).catch(() => {});
+  } else if (info.menuItemId === MENU_IMAGES) {
+    chrome.tabs.sendMessage(tab.id, { type: 'translate-images' }, { frameId: 0 }).catch(() => {});
   } else if (info.menuItemId === MENU_RESTORE) {
     chrome.tabs.sendMessage(tab.id, { type: 'restore-page' }, { frameId: 0 }).catch(() => {});
   }
@@ -78,6 +88,8 @@ chrome.commands.onCommand.addListener(async (command) => {
     chrome.tabs.sendMessage(tab.id, { type: 'translate-selection' }).catch(() => {});
   } else if (command === 'toggle-page-translate') {
     chrome.tabs.sendMessage(tab.id, { type: 'toggle-page' }, { frameId: 0 }).catch(() => {});
+  } else if (command === 'translate-images') {
+    chrome.tabs.sendMessage(tab.id, { type: 'translate-images' }, { frameId: 0 }).catch(() => {});
   }
 });
 
@@ -150,6 +162,46 @@ chrome.runtime.onConnect.addListener((port) => {
           onResults: (results) => post({ type: 'chunk', results }),
         });
         post({ type: 'done' });
+      } else if (msg.type === 'translate-images') {
+        const images = Array.isArray(msg.images) ? msg.images.slice(0, 24) : [];
+        const config = resolveApiConfig(settings);
+        if (!config) throw new Error('还没有选择模型，先去设置页配置');
+        if (!config.vision) throw new Error('当前模型没有勾选「支持视觉」，图片已跳过');
+        if (!settings.imageTranslate && msg.force !== true) throw new Error('图片翻译开关是关着的');
+
+        let cursor = 0;
+        // 视觉请求比文本贵，2 并发足够；再多容易触发限流
+        const worker = async () => {
+          while (cursor < images.length) {
+            if (controller.signal.aborted) return;
+            const index = cursor++;
+            try {
+              const result = await translateImage({
+                config,
+                imageUrl: images[index],
+                options: {
+                  targetLang: settings.targetLang,
+                  sourceLang: settings.sourceLang,
+                  glossary: settings.glossary,
+                  extraPrompt: settings.extraPrompt,
+                },
+                signal: controller.signal,
+              });
+              post({
+                type: 'image',
+                index,
+                ok: true,
+                items: result.items,
+                image: { width: result.image?.width, height: result.image?.height },
+              });
+            } catch (err) {
+              if (controller.signal.aborted) return;
+              post({ type: 'image', index, ok: false, error: err?.message || String(err) });
+            }
+          }
+        };
+        await Promise.all([worker(), worker()]);
+        post({ type: 'done' });
       }
     } catch (err) {
       post({ type: 'error', message: err?.message || String(err) });
@@ -182,8 +234,12 @@ async function handleTest(settings) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg.type !== 'string') return;
 
-  if (msg.type === 'options:test') {
-    handleTest(msg.settings).then(sendResponse);
+  if (msg.type === 'options:test' || msg.type === 'test-connection') {
+    // 监听器本身不是 async（Chrome 只认同步返回的 true），这里用 Promise 链
+    const ready = msg.type === 'options:test' && msg.settings
+      ? Promise.resolve(msg.settings)
+      : getSettings();
+    ready.then(handleTest).then(sendResponse);
     return true;
   }
 

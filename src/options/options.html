@@ -16,42 +16,117 @@
       </div>
     </header>
 
-    <section class="card">
-      <h2>模型接口</h2>
+    <section class="card active-card">
+      <div class="active-head">
+        <div class="active-info">
+          <div class="active-label">当前模型</div>
+          <div class="active-name" id="activeSummary">未配置模型</div>
+          <div class="active-detail" id="activeDetail"></div>
+        </div>
+        <button class="primary" id="testBtn" type="button">测试连接</button>
+      </div>
+      <div class="result" id="testResult"></div>
+    </section>
 
-      <div class="presets">
-        <button data-preset="deepseek">DeepSeek</button>
-        <button data-preset="openai">OpenAI</button>
-        <button data-preset="siliconflow">硅基流动</button>
-        <button data-preset="local">本地 llama.cpp</button>
-        <button data-preset="ollama">Ollama</button>
+    <section class="card">
+      <h2>供应商</h2>
+      <p class="hint">地址和密钥放在供应商里，一个供应商下可以挂多个模型。密钥只保存在本机。</p>
+
+      <div class="profiles" id="providerList"></div>
+
+      <div class="actions">
+        <button class="ghost" id="addProvider" type="button">＋ 新增供应商</button>
+        <span class="result err" id="providerNote"></span>
       </div>
 
-      <label class="field">
-        <span>接口地址 <em>Base URL，填到 /v1 或直接填完整 /chat/completions</em></span>
-        <input id="apiBaseUrl" type="text" placeholder="https://api.deepseek.com/v1" spellcheck="false" />
-      </label>
+      <div class="form-panel hidden" id="providerForm">
+        <h3 id="providerFormTitle">新增供应商</h3>
 
-      <label class="field">
-        <span>API Key <em>本地模型可留空</em></span>
-        <div class="input-row">
-          <input id="apiKey" type="password" placeholder="sk-..." spellcheck="false" autocomplete="off" />
-          <button class="mini" id="toggleKey" type="button">显示</button>
+        <div class="presets">
+          <button type="button" data-provider-preset="deepseek">DeepSeek</button>
+          <button type="button" data-provider-preset="openai">OpenAI</button>
+          <button type="button" data-provider-preset="siliconflow">硅基流动</button>
+          <button type="button" data-provider-preset="local">本地 llama.cpp</button>
+          <button type="button" data-provider-preset="ollama">Ollama</button>
         </div>
-      </label>
 
-      <label class="field">
-        <span>模型名</span>
-        <input id="model" type="text" list="modelHints" placeholder="deepseek-chat" spellcheck="false" />
-        <datalist id="modelHints">
-          <option value="deepseek-chat"></option>
-          <option value="deepseek-reasoner"></option>
-          <option value="gpt-4o-mini"></option>
-          <option value="gpt-4.1-mini"></option>
-          <option value="Qwen/Qwen2.5-7B-Instruct"></option>
-          <option value="qwen2.5:7b"></option>
-        </datalist>
-      </label>
+        <label class="field">
+          <span>名称</span>
+          <input id="providerLabel" type="text" placeholder="DeepSeek" spellcheck="false" />
+        </label>
+
+        <label class="field">
+          <span>接口地址 <em>Base URL，填到 /v1 或直接填完整 /chat/completions</em></span>
+          <input id="providerBaseUrl" type="text" placeholder="https://api.deepseek.com/v1" spellcheck="false" />
+        </label>
+
+        <label class="field">
+          <span>API Key <em>本地模型可留空</em></span>
+          <div class="input-row">
+            <input id="providerApiKey" type="password" placeholder="sk-..." spellcheck="false" autocomplete="off" />
+            <button class="mini" id="toggleProviderKey" type="button">显示</button>
+          </div>
+        </label>
+
+        <div class="actions">
+          <button class="primary" id="providerSave" type="button">保存</button>
+          <button class="ghost" id="providerCancel" type="button">取消</button>
+          <span class="result err" id="providerFormMsg"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>模型</h2>
+      <p class="hint">每行左侧的圆点是「当前模型」，翻译时用它。模型名是发给接口的那个 model 字段。</p>
+
+      <div class="profiles" id="modelList"></div>
+
+      <div class="actions">
+        <button class="ghost" id="addModel" type="button">＋ 新增模型</button>
+        <span class="result err" id="modelNote"></span>
+      </div>
+
+      <div class="form-panel hidden" id="modelForm">
+        <h3 id="modelFormTitle">新增模型</h3>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>名称 <em>列表里显示的名字</em></span>
+            <input id="modelLabel" type="text" placeholder="DeepSeek Chat" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>所属供应商</span>
+            <select id="modelProviderId"></select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>模型名 <em>接口里的 model 字段</em></span>
+          <input id="modelModel" type="text" list="modelHints" placeholder="deepseek-chat" spellcheck="false" />
+          <datalist id="modelHints">
+            <option value="deepseek-chat"></option>
+            <option value="deepseek-reasoner"></option>
+            <option value="gpt-4o-mini"></option>
+            <option value="gpt-4.1-mini"></option>
+            <option value="Qwen/Qwen2.5-7B-Instruct"></option>
+            <option value="qwen2.5:7b"></option>
+          </datalist>
+        </label>
+
+        <label class="field checkbox">
+          <span>支持视觉 <em>勾选后才能翻译图片里的文字</em></span>
+          <input id="modelVision" type="checkbox" />
+        </label>
+
+        <div class="actions">
+          <button class="primary" id="modelSave" type="button">保存</button>
+          <button class="ghost" id="modelCancel" type="button">取消</button>
+          <span class="result err" id="modelFormMsg"></span>
+        </div>
+      </div>
+
+      <div class="divider"></div>
 
       <div class="grid-2">
         <label class="field">
@@ -63,11 +138,30 @@
           <input id="timeoutMs" type="number" min="5000" max="300000" step="1000" />
         </label>
       </div>
+    </section>
 
-      <div class="actions">
-        <button class="primary" id="testBtn" type="button">测试连接</button>
-        <span class="result" id="testResult"></span>
+    <section class="card">
+      <h2>图片翻译</h2>
+
+      <div class="warn-bar hidden" id="visionWarn">当前模型没勾选视觉，图片会被跳过</div>
+
+      <label class="field checkbox">
+        <span>整页翻译时同时翻译图片里的文字</span>
+        <input id="imageTranslate" type="checkbox" />
+      </label>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>每页最多处理几张图</span>
+          <input id="imageMaxPerPage" type="number" min="1" max="100" step="1" />
+        </label>
+        <label class="field">
+          <span>忽略小于 N 像素的小图标</span>
+          <input id="imageMinSide" type="number" min="0" max="2000" step="10" />
+        </label>
       </div>
+
+      <p class="hint">需要当前模型支持视觉（在模型里勾选）。图片会多花一些额度，小图标会被直接跳过。</p>
     </section>
 
     <section class="card">

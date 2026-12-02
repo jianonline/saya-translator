@@ -7,7 +7,17 @@
 
 import { chatCompletion } from './llm.js';
 import { buildSystemPrompt, buildBatchPrompt } from './prompt.js';
+import { resolveApiConfig } from '../shared/model-config.js';
 import * as cache from './cache.js';
+
+/**
+ * 把「多模型设置」压平成调用层认识的形状（apiBaseUrl/apiKey/model…）。
+ * 每层入口都过一遍是幂等的：已经压平过的设置再压一次结果不变。
+ */
+function withApi(settings) {
+  const config = resolveApiConfig(settings);
+  return config ? { ...settings, ...config } : settings;
+}
 
 /** 去掉模型偶尔加上的「译文：」前缀与包裹引号 */
 export function cleanupOutput(text) {
@@ -29,6 +39,7 @@ function normalizeSource(text) {
 
 /** 单段翻译；命中缓存时直接回调全文并返回 */
 export async function translateOne(text, settings, { onDelta, signal } = {}) {
+  settings = withApi(settings);
   const source = normalizeSource(text);
   if (!source) return '';
 
@@ -214,6 +225,7 @@ function toResults(map) {
  * @param {{onResults?:(results:Array<{index:number,text:string}>)=>void, signal?:AbortSignal}} opts
  */
 export async function translateNodes(texts, settings, { onResults, signal } = {}) {
+  settings = withApi(settings);
   const batches = splitIntoBatches(texts, settings.chunkSize || 1200);
   if (!batches.length) return;
 
