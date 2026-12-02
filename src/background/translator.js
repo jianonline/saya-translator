@@ -20,16 +20,21 @@ function withApi(settings, overrides = {}) {
   return config ? { ...settings, ...config, ...overrides } : { ...settings, ...overrides };
 }
 
-/** 去掉模型偶尔加上的「译文：」前缀与包裹引号 */
-export function cleanupOutput(text) {
+function isQuoteWrapped(text) {
+  if (!text || text.length < 2) return false;
+  const first = text[0];
+  const last = text[text.length - 1];
+  return (first === '「' && last === '」') || (first === '“' && last === '”') || (first === '"' && last === '"') || (first === '『' && last === '』');
+}
+
+/** 去掉模型偶尔加上的 <think> 块、「译文：」前缀与多余包裹引号（若原文自带引号则保留） */
+export function cleanupOutput(text, sourceText = '') {
   let out = String(text ?? '').trim();
+  out = out.replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
   out = out.replace(/^(译文|翻译|translation)\s*[:：]\s*/i, '');
-  if (out.length > 1) {
-    const first = out[0];
-    const last = out[out.length - 1];
-    if ((first === '「' && last === '」') || (first === '“' && last === '”') || (first === '"' && last === '"')) {
-      out = out.slice(1, -1).trim();
-    }
+  const source = String(sourceText ?? '').trim();
+  if (out.length > 1 && !isQuoteWrapped(source) && isQuoteWrapped(out)) {
+    out = out.slice(1, -1).trim();
   }
   return out;
 }
@@ -39,7 +44,7 @@ function normalizeSource(text) {
 }
 
 /** 单段翻译；命中缓存时直接回调全文并返回 */
-export async function translateOne(text, settings, { onDelta, signal, overrides } = {}) {
+export async function translateOne(text, settings, { onDelta, onProgress, signal, overrides } = {}) {
   settings = withApi(settings, overrides);
   const source = normalizeSource(text);
   if (!source) return '';
@@ -57,11 +62,12 @@ export async function translateOne(text, settings, { onDelta, signal, overrides 
     { role: 'system', content: buildSystemPrompt(settings) },
     { role: 'user', content: source },
   ];
-  const raw = await chatCompletion({ settings, messages, onDelta, signal });
-  const out = cleanupOutput(raw);
+  const raw = await chatCompletion({ settings, messages, onDelta, onProgress, signal });
+  const out = cleanupOutput(raw, source);
 
   if (settings.cacheEnabled !== false && out) {
-    cache.put(key, out, settings.maxCacheEntries).catch(() => {});
+    await cache.put(key, out, settings.maxCacheEntries).catch(() => {});
+    await cache.flush().catch(() => {});
   }
   return out;
 }
@@ -94,31 +100,34 @@ export function splitIntoBatches(texts, maxChars = 1200) {
       size = 0;
     }
     current.push(i);
-    size += text.length + 8; // 加上 [n] 标记的余量
+    size += text.length + 12; // 加上 <<<n>>> 标记的余量
   }
 
   if (current.length) batches.push(current);
   return batches;
 }
 
-/** 解析模型返回的 [n] 分段结果 */
-export function parseBatchOutput(raw, expected) {
+/** 解析模型返回的 <<<n>>> 或 [n] 分段结果 */
+export function parseBatchOutput(raw, expected, sources = []) {
   const map = new Map();
-  const source = String(raw ?? '');
+  const source = String(raw ?? '').replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
 
-  // 标签必须位于行首，或前面是空白 / 常见标点，并且后面跟空白，
-  // 这样「[1] 甲 [2] 乙」这种一行多条目能拆开，
-  // 而正文里的 arr[3]、[1](https://x) 不会被误切。
-  const parts = source.split(/(?<=^|[\s。，、；：！？,.;:!?])(?=\[\d+\]\s)/);
+  // 优先解析抗冲突的 <<<n>>> 格式；若模型未遵守，再兼容 [n] 格式
+  const useAngle = /<<<\d+>>>/.test(source);
+  const parts = useAngle
+    ? source.split(/(?=<<<\d+>>>)/)
+    : source.split(/(?<=^|[\s。，、；：！？,.;:!?])(?=\[\d+\]\s)/);
+
+  const itemRe = useAngle ? /^\s*<<<(\d+)>>>\s*([\s\S]*)$/ : /^\s*\[(\d+)\]\s*([\s\S]*)$/;
 
   for (const part of parts) {
-    const match = part.match(/^\s*\[(\d+)\]\s*([\s\S]*)$/);
+    const match = part.match(itemRe);
     if (!match) continue;
 
     const label = Number(match[1]);
     if (label < 1 || label > expected) continue;
 
-    const text = cleanupOutput(match[2]);
+    const text = cleanupOutput(match[2], sources[label - 1] || '');
     if (text) map.set(label, text);
   }
 
@@ -128,14 +137,14 @@ export function parseBatchOutput(raw, expected) {
 /** 请求一个批次，返回 Map<原始索引, 译文> */
 async function requestBatch(indices, texts, settings, signal) {
   const items = indices.map((index) => ({ index, text: normalizeSource(texts[index]) }));
-  const userContent = items.map((item, i) => `[${i + 1}] ${item.text}`).join('\n');
+  const userContent = items.map((item, i) => `<<<${i + 1}>>> ${item.text}`).join('\n');
   const messages = [
     { role: 'system', content: buildBatchPrompt(settings, items.length) },
     { role: 'user', content: userContent },
   ];
 
   const raw = await chatCompletion({ settings, messages, signal, stream: false });
-  const parsed = parseBatchOutput(raw, items.length);
+  const parsed = parseBatchOutput(raw, items.length, items.map((item) => item.text));
 
   const out = new Map();
   items.forEach((item, i) => {
@@ -242,5 +251,9 @@ export async function translateNodes(texts, settings, { onResults, signal, overr
     }
   };
 
-  await Promise.all(Array.from({ length: Math.min(limit, batches.length) }, worker));
+  try {
+    await Promise.all(Array.from({ length: Math.min(limit, batches.length) }, worker));
+  } finally {
+    await cache.flush().catch(() => {});
+  }
 }

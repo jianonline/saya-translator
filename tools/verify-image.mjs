@@ -224,6 +224,14 @@ console.log('\n[9/9] 消息体与图片加载');
   }
   check(error instanceof Error && /不是图片/.test(error.message), '非图片 content-type 抛「不是图片」', error?.message);
 
+  let svgError = null;
+  try {
+    await loadImageForVision('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=');
+  } catch (err) {
+    svgError = err;
+  }
+  check(svgError instanceof Error && /SVG/i.test(svgError.message), 'SVG 矢量图直接抛「不支持 SVG」', svgError?.message);
+
   let emptyError = null;
   try {
     await loadImageForVision('   ');

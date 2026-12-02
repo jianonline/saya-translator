@@ -5,6 +5,18 @@
   "extDesc": {
     "message": "AI translation for selected text, whole pages and images. Bring your own OpenAI-compatible endpoint."
   },
+  "actionTitle": {
+    "message": "Saya Translate"
+  },
+  "cmdSelection": {
+    "message": "Translate selected text"
+  },
+  "cmdTogglePage": {
+    "message": "Translate / restore whole page"
+  },
+  "cmdImages": {
+    "message": "Translate text in page images"
+  },
   "menuSelection": {
     "message": "Translate \"%s\" with Saya"
   },
@@ -35,6 +47,9 @@
   "cLoading": {
     "message": "Translating…"
   },
+  "cThinking": {
+    "message": "Model is thinking…"
+  },
   "cEmptyReply": {
     "message": "(empty response)"
   },
@@ -46,6 +61,9 @@
   },
   "cErrConnect": {
     "message": "Lost connection to the extension. Reload the page and try again."
+  },
+  "cErrReloaded": {
+    "message": "Extension was updated. Reload the page and try again."
   },
   "cErrTimeout": {
     "message": "Timed out waiting for the extension. Reload the page and try again."

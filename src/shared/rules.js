@@ -119,7 +119,8 @@ export function decidePage(rules, { url = '', lang = '' } = {}) {
     return { blocked: true, autoTranslate: false, reason: 'site-block' };
   }
   if (langMatches(r.neverLangs, lang)) {
-    return { blocked: true, autoTranslate: false, reason: 'lang-never' };
+    // 永不自动翻译：压过 autoSites / alwaysLangs，但不禁用手动划词与手动整页翻译
+    return { blocked: false, autoTranslate: false, reason: 'lang-never' };
   }
   if (matchAnySite(r.autoSites, url)) {
     return { blocked: false, autoTranslate: true, reason: 'site-auto' };

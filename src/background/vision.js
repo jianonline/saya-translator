@@ -74,15 +74,27 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
   const guard = withTimeout(signal, timeoutMs);
   let blob;
   try {
-    let response;
-    try {
-      // 扩展后台有 <all_urls> 权限，不受页面 CORS 限制；不带 cookie，避免把登录态发给图床。
-      response = await fetch(src, { signal: guard.signal, credentials: 'omit' });
-    } catch (err) {
-      if (err?.name === 'AbortError' || guard.signal.aborted) {
-        throw new ImageLoadError(signal?.aborted ? '已取消加载图片' : '加载图片超时');
+    const fetchOnce = async (credentials) => {
+      try {
+        return await fetch(src, { signal: guard.signal, credentials });
+      } catch (err) {
+        if (err?.name === 'AbortError' || guard.signal.aborted) {
+          throw new ImageLoadError(signal?.aborted ? '已取消加载图片' : '加载图片超时');
+        }
+        throw new ImageLoadError(`下载图片失败：${err?.message || err}`);
       }
-      throw new ImageLoadError(`下载图片失败：${err?.message || err}`);
+    };
+
+    // 默认不带 cookie，避免把登录态发给无关图床；
+    // 但若遇到 401/403 或重定向到登录页 HTML，自动带凭据重试一次，兼容需要登录态的图片。
+    let response = await fetchOnce('omit');
+    const firstType = (response.headers.get('content-type') || '').toLowerCase();
+    const isHttp = /^https?:/i.test(src);
+    if (
+      isHttp &&
+      (response.status === 401 || response.status === 403 || (response.ok && !firstType.startsWith('image/')))
+    ) {
+      response = await fetchOnce('include');
     }
 
     if (!response.ok) {
@@ -92,6 +104,9 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
     const type = (response.headers.get('content-type') || '').toLowerCase();
     if (!type.startsWith('image/')) {
       throw new ImageLoadError(`不是图片：${type || '未知 content-type'}`);
+    }
+    if (type.startsWith('image/svg')) {
+      throw new ImageLoadError('不支持 SVG 矢量图');
     }
 
     const declared = Number(response.headers.get('content-length') || 0);

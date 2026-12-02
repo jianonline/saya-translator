@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "__MSG_extDesc__",
   "minimum_chrome_version": "116",
   "icons": {
@@ -12,7 +12,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Saya 翻译",
+    "default_title": "__MSG_actionTitle__",
     "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -43,15 +43,15 @@
   "commands": {
     "translate-selection": {
       "suggested_key": { "default": "Alt+T" },
-      "description": "翻译当前选中文本"
+      "description": "__MSG_cmdSelection__"
     },
     "toggle-page-translate": {
       "suggested_key": { "default": "Alt+Shift+T" },
-      "description": "翻译 / 还原整页"
+      "description": "__MSG_cmdTogglePage__"
     },
     "translate-images": {
       "suggested_key": { "default": "Alt+Shift+I" },
-      "description": "翻译本页图片里的文字"
+      "description": "__MSG_cmdImages__"
     }
   }
 }

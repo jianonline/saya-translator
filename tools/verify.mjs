@@ -162,8 +162,13 @@ if (translator) {
   parsed = parseBatchOutput('[7] 越界\n[1] 正常', 3);
   check(!parsed.has(7) && parsed.get(1) === '正常', 'parseBatchOutput: 越界编号丢弃', [...parsed.keys()]);
 
+  parsed = parseBatchOutput('<<<1>>> 参见 [1] 文献\n<<<2>>> 第二段', 2);
+  check(parsed.get(1) === '参见 [1] 文献' && parsed.get(2) === '第二段', 'parseBatchOutput: <<<n>>> 格式不被正文 [1] 误切', [...parsed.entries()]);
+
   check(cleanupOutput('译文：你好') === '你好', 'cleanupOutput: 去掉「译文：」前缀', cleanupOutput('译文：你好'));
   check(cleanupOutput('“引用”') === '引用', 'cleanupOutput: 去掉包裹引号', cleanupOutput('“引用”'));
+  check(cleanupOutput('“你好”', '"Hello"') === '“你好”', 'cleanupOutput: 原文自带引号时保留译文引号', cleanupOutput('“你好”', '"Hello"'));
+  check(cleanupOutput('<think>思考中</think>\n你好') === '你好', 'cleanupOutput: 去掉 <think> 块', cleanupOutput('<think>思考中</think>\n你好'));
 }
 
 try {
@@ -189,11 +194,13 @@ try {
 
 try {
   const { cacheKey } = await load('src/background/cache.js');
-  const base = { model: 'm', targetLang: '简体中文', apiBaseUrl: 'u' };
+  const base = { model: 'm', targetLang: '简体中文', apiBaseUrl: 'u', glossary: '', extraPrompt: '' };
   check(cacheKey('hello', base) === cacheKey('hello', base), 'cacheKey: 相同输入稳定');
   check(cacheKey('hello', base) !== cacheKey('hellp', base), 'cacheKey: 文本变化即变 key');
   check(cacheKey('hello', base) !== cacheKey('hello', { ...base, model: 'm2' }), 'cacheKey: 换模型即失效');
   check(cacheKey('hello', base) !== cacheKey('hello', { ...base, targetLang: 'English' }), 'cacheKey: 换语言即失效');
+  check(cacheKey('hello', base) !== cacheKey('hello', { ...base, glossary: 'a=b' }), 'cacheKey: 改术语表即失效');
+  check(cacheKey('hello', base) !== cacheKey('hello', { ...base, extraPrompt: '口语化' }), 'cacheKey: 改追加提示词即失效');
 } catch (err) {
   bad('import cache.mjs / cacheKey', err.message);
 }
@@ -267,8 +274,9 @@ try {
   };
   check(decidePage(rules, { url: 'https://bank.example.com/x', lang: 'en' }).blocked === true,
     'decidePage: 禁用站点优先于语言自动');
-  check(decidePage(rules, { url: 'https://news.example.com/', lang: 'ja' }).blocked === true,
-    'decidePage: 永不翻译的语言优先于自动站点');
+  const neverOnAuto = decidePage(rules, { url: 'https://news.example.com/', lang: 'ja' });
+  check(neverOnAuto.blocked === false && neverOnAuto.autoTranslate === false && neverOnAuto.reason === 'lang-never',
+    'decidePage: 永不翻译的语言压过自动站点，但不禁用手动翻译', neverOnAuto);
   check(decidePage(rules, { url: 'https://blog.example.com/zh', lang: 'en' }).autoTranslate === true,
     'decidePage: 语言自动翻译命中');
   check(decidePage(rules, { url: 'https://blog.example.com/', lang: 'ja' }).autoTranslate === false,

@@ -5,6 +5,18 @@
   "extDesc": {
     "message": "划词 / 整页 / 图片 AI 翻译，支持多供应商多模型切换（OpenAI 兼容接口）。"
   },
+  "actionTitle": {
+    "message": "Saya 翻译"
+  },
+  "cmdSelection": {
+    "message": "翻译当前选中文本"
+  },
+  "cmdTogglePage": {
+    "message": "翻译 / 还原整页"
+  },
+  "cmdImages": {
+    "message": "翻译本页图片里的文字"
+  },
   "menuSelection": {
     "message": "用 Saya 翻译「%s」"
   },
@@ -35,6 +47,9 @@
   "cLoading": {
     "message": "翻译中…"
   },
+  "cThinking": {
+    "message": "模型思考中…"
+  },
   "cEmptyReply": {
     "message": "（没有返回内容）"
   },
@@ -46,6 +61,9 @@
   },
   "cErrConnect": {
     "message": "与后台的连接已断开，刷新页面后再试"
+  },
+  "cErrReloaded": {
+    "message": "扩展已更新或重载，请刷新当前页面后再试"
   },
   "cErrTimeout": {
     "message": "等待后台响应超时，刷新页面后再试"

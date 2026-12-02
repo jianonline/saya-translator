@@ -61,6 +61,7 @@
     imageRequestId: null,
     imageBusy: false,
     imageLayer: null,
+    imageOverlays: [],     // [{ img, items: [{ node, box }] }]，用于滚动/缩放时重算位置
     blocked: false,        // 命中「不使用插件的网址」：不建 UI、不接快捷键
     autoTranslate: false,  // 命中「按网址 / 按语言自动翻译」
     settings: {
@@ -111,7 +112,17 @@
   function ensurePort() {
     if (state.port) return state.port;
 
-    const port = chrome.runtime.connect({ name: PORT_NAME });
+    let port;
+    try {
+      port = chrome.runtime.connect({ name: PORT_NAME });
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (/context invalidated/i.test(msg)) {
+        throw new Error(t('cErrReloaded'));
+      }
+      throw new Error(t('cErrNoPort', [msg]));
+    }
+
     port.onMessage.addListener((msg) => {
       const pending = state.pending.get(msg?.requestId);
       if (!pending) return;
@@ -120,6 +131,8 @@
 
       if (msg.type === 'delta') {
         pending.onDelta?.(msg.delta);
+      } else if (msg.type === 'progress') {
+        pending.onProgress?.(msg.stage);
       } else if (msg.type === 'chunk') {
         pending.onChunk?.(msg.results || []);
       } else if (msg.type === 'image') {
@@ -502,6 +515,11 @@
       return;
     }
 
+    // 取消上一条还在跑的划词请求，避免两个流交替覆盖面板
+    if (state.selectionRequestId != null) {
+      abortRequest(state.selectionRequestId);
+    }
+
     openPanel({ loading: true });
     let acc = '';
     let myRequestId = null;
@@ -512,18 +530,29 @@
           myRequestId = requestId;
           state.selectionRequestId = requestId;
         },
+        onProgress: (stage) => {
+          if (state.selectionRequestId !== myRequestId || acc) return;
+          if (stage === 'thinking') {
+            const ui = ensureUI();
+            ui.panelBody.className = 'panel-body loading';
+            ui.panelBody.textContent = t('cThinking');
+          }
+        },
         onDelta: (delta) => {
+          if (state.selectionRequestId !== myRequestId) return;
           acc += delta;
           const ui = ensureUI();
           ui.panelBody.className = 'panel-body';
           ui.panelBody.textContent = acc;
         },
       });
+      if (state.selectionRequestId !== myRequestId) return;
       const finalText = result || acc;
       const ui = ensureUI();
       ui.panelBody.className = 'panel-body';
       ui.panelBody.textContent = finalText || t('cEmptyReply');
     } catch (err) {
+      if (state.selectionRequestId !== myRequestId) return;
       const ui = ensureUI();
       if (err?.name === 'AbortError') {
         // 用户自己关掉面板：保留已经流出来的部分，不弹错误
@@ -532,7 +561,7 @@
         return;
       }
       ui.panelBody.className = 'panel-body error';
-      ui.panelBody.textContent = err?.message || '翻译失败';
+      ui.panelBody.textContent = err?.message || t('cErrorGeneric');
     } finally {
       // 连着划两次时，旧的 finally 不能把新请求的 id 抹掉
       if (state.selectionRequestId === myRequestId) state.selectionRequestId = null;
@@ -598,6 +627,60 @@
     return list;
   }
 
+  let imageRepositionRaf = 0;
+  let imageListenersBound = false;
+
+  function applyBoxPosition(node, box, rect) {
+    const left = rect.left + window.scrollX;
+    const top = rect.top + window.scrollY;
+    node.style.left = `${left + box.x * rect.width}px`;
+    node.style.top = `${top + box.y * rect.height}px`;
+    node.style.width = `${Math.max(10, box.w * rect.width)}px`;
+    node.style.height = `${Math.max(10, box.h * rect.height)}px`;
+    node.style.fontSize = `${Math.max(8, Math.min(22, box.h * rect.height * 0.62))}px`;
+  }
+
+  function repositionImageOverlays() {
+    imageRepositionRaf = 0;
+    if (!state.imageOverlays.length) return;
+    for (const entry of state.imageOverlays) {
+      const visible = entry.img?.isConnected;
+      const rect = visible ? entry.img.getBoundingClientRect() : null;
+      const valid = Boolean(rect && rect.width > 0 && rect.height > 0);
+      for (const { node, box } of entry.items) {
+        if (!valid) {
+          node.style.display = 'none';
+          continue;
+        }
+        node.style.display = '';
+        applyBoxPosition(node, box, rect);
+      }
+    }
+  }
+
+  function scheduleImageReposition() {
+    if (imageRepositionRaf || !state.imageOverlays.length) return;
+    imageRepositionRaf = requestAnimationFrame(repositionImageOverlays);
+  }
+
+  function bindImageReposition() {
+    if (imageListenersBound) return;
+    imageListenersBound = true;
+    window.addEventListener('resize', scheduleImageReposition, { passive: true });
+    window.addEventListener('scroll', scheduleImageReposition, { capture: true, passive: true });
+  }
+
+  function unbindImageReposition() {
+    if (!imageListenersBound) return;
+    imageListenersBound = false;
+    window.removeEventListener('resize', scheduleImageReposition);
+    window.removeEventListener('scroll', scheduleImageReposition, true);
+    if (imageRepositionRaf) {
+      cancelAnimationFrame(imageRepositionRaf);
+      imageRepositionRaf = 0;
+    }
+  }
+
   function ensureImageLayer() {
     if (state.imageLayer?.isConnected) return state.imageLayer;
     const layer = document.createElement('div');
@@ -608,6 +691,8 @@
   }
 
   function clearImageOverlays() {
+    unbindImageReposition();
+    state.imageOverlays = [];
     state.imageLayer?.remove();
     state.imageLayer = null;
     document.querySelectorAll('.saya-image-layer').forEach((node) => node.remove());
@@ -621,21 +706,23 @@
     if (!rect.width || !rect.height) return;
 
     const layer = ensureImageLayer();
-    const left = rect.left + window.scrollX;
-    const top = rect.top + window.scrollY;
+    const overlayItems = [];
 
     for (const entry of msg.items || []) {
       const box = entry.box || { x: 0, y: 0, w: 1, h: 1 };
       const node = document.createElement('div');
       node.className = 'saya-image-box';
+      node.setAttribute('translate', 'no');
       node.textContent = entry.translation;
-      node.style.left = `${left + box.x * rect.width}px`;
-      node.style.top = `${top + box.y * rect.height}px`;
-      node.style.width = `${Math.max(10, box.w * rect.width)}px`;
-      node.style.height = `${Math.max(10, box.h * rect.height)}px`;
-      node.style.fontSize = `${Math.max(8, Math.min(22, box.h * rect.height * 0.62))}px`;
+      applyBoxPosition(node, box, rect);
       node.style.opacity = String(state.settings.imageOverlayOpacity);
       layer.appendChild(node);
+      overlayItems.push({ node, box });
+    }
+
+    if (overlayItems.length) {
+      state.imageOverlays.push({ img, items: overlayItems });
+      bindImageReposition();
     }
   }
 
@@ -698,9 +785,28 @@
   /* 整页翻译                                                            */
   /* ================================================================== */
 
+  const SKIP_ANCESTOR_SELECTOR = [
+    'code', 'pre', 'kbd', 'samp', 'var', 'svg', 'math',
+    '[contenteditable="true"]', '[translate="no"]', '.notranslate',
+    '.saya-translation', '#saya-translator-root',
+  ].join(', ');
+
   function collectTextNodes() {
     if (!document.body) return [];
     const nodes = [];
+    // 按父元素缓存可见性检查，避免对同一容器下的多个文本节点重复触发布局计算
+    const visibilityCache = new WeakMap();
+
+    const isElementVisible = (el) => {
+      if (visibilityCache.has(el)) return visibilityCache.get(el);
+      const style = getComputedStyle(el);
+      const ok = style.display !== 'none'
+        && style.visibility !== 'hidden'
+        && style.opacity !== '0'
+        && el.getClientRects().length > 0;
+      visibilityCache.set(el, ok);
+      return ok;
+    };
 
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
@@ -712,15 +818,8 @@
         if (!el) return NodeFilter.FILTER_REJECT;
         if (SKIP_TAGS.has(el.tagName)) return NodeFilter.FILTER_REJECT;
         if (el.isContentEditable) return NodeFilter.FILTER_REJECT;
-        if (el.closest('[contenteditable="true"], .saya-translation, #saya-translator-root')) {
-          return NodeFilter.FILTER_REJECT;
-        }
-
-        const style = getComputedStyle(el);
-        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
-          return NodeFilter.FILTER_REJECT;
-        }
-        if (el.getClientRects().length === 0) return NodeFilter.FILTER_REJECT;
+        if (el.closest(SKIP_ANCESTOR_SELECTOR)) return NodeFilter.FILTER_REJECT;
+        if (!isElementVisible(el)) return NodeFilter.FILTER_REJECT;
 
         return NodeFilter.FILTER_ACCEPT;
       },
@@ -741,15 +840,20 @@
       if (node.__sayaApplied) continue;
       node.__sayaApplied = true;
 
-      if (state.settings.displayMode === 'replace') {
-        state.applied.push({ node, mode: 'replace', original: node.nodeValue });
-        node.nodeValue = text;
-      } else {
-        const span = document.createElement('span');
-        span.className = 'saya-translation';
-        span.textContent = ' ' + text;
-        node.parentNode?.insertBefore(span, node.nextSibling);
-        state.applied.push({ node, mode: 'bilingual', span });
+      try {
+        if (state.settings.displayMode === 'replace') {
+          state.applied.push({ node, mode: 'replace', original: node.nodeValue });
+          node.nodeValue = text;
+        } else {
+          const span = document.createElement('span');
+          span.className = 'saya-translation';
+          span.setAttribute('translate', 'no');
+          span.textContent = ' ' + text;
+          node.parentNode?.insertBefore(span, node.nextSibling);
+          state.applied.push({ node, mode: 'bilingual', span });
+        }
+      } catch {
+        // SPA 框架在异步翻译期间可能已经卸载了节点，忽略即可
       }
     }
   }
@@ -763,10 +867,14 @@
     state.busy = false;
 
     for (const item of state.applied) {
-      if (item.mode === 'replace') {
-        if (item.node.isConnected) item.node.nodeValue = item.original;
-      } else if (item.span?.parentNode) {
-        item.span.parentNode.removeChild(item.span);
+      try {
+        if (item.mode === 'replace') {
+          if (item.node?.isConnected) item.node.nodeValue = item.original;
+        } else if (item.span?.isConnected && item.span.parentNode) {
+          item.span.parentNode.removeChild(item.span);
+        }
+      } catch {
+        /* 节点已被页面框架移除 */
       }
       if (item.node) delete item.node.__sayaApplied;
     }
@@ -940,7 +1048,10 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         hideBubble();
-        if (state.ui) state.ui.panel.hidden = true;
+        if (state.ui && !state.ui.panel.hidden) {
+          state.ui.panel.hidden = true;
+          abortRequest(state.selectionRequestId);
+        }
       }
     }, true);
     window.addEventListener('scroll', hideBubble, true);

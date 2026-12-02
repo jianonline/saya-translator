@@ -111,7 +111,16 @@ function showToast(text) {
 
 async function sendToTab(type) {
   if (!activeTab?.id) throw new Error(t('pNoActiveTab'));
-  return chrome.tabs.sendMessage(activeTab.id, { type }, { frameId: 0 });
+  try {
+    return await chrome.tabs.sendMessage(activeTab.id, { type }, { frameId: 0 });
+  } catch (err) {
+    // 安装前已打开的普通网页尚未注入内容脚本时，自动补注入一次
+    if (!/^https?:/i.test(activeTab.url || '')) throw err;
+    const target = { tabId: activeTab.id, frameIds: [0] };
+    await chrome.scripting.insertCSS({ target, files: ['src/content/content.css'] });
+    await chrome.scripting.executeScript({ target, files: ['src/content/content.js'] });
+    return chrome.tabs.sendMessage(activeTab.id, { type }, { frameId: 0 });
+  }
 }
 
 function flash(button, text) {
@@ -196,9 +205,13 @@ async function init() {
     save({ displayMode: event.target.value });
   });
 
-  $('targetLang').addEventListener('change', (event) => {
-    save({ targetLang: event.target.value });
-    renderStatus();
+  $('targetLang').addEventListener('change', async (event) => {
+    try {
+      await patchSettings({ targetLang: event.target.value });
+      renderStatus();
+    } catch (err) {
+      console.warn('[popup] 保存设置失败', err);
+    }
   });
 
   $('imageTranslate').addEventListener('change', (event) => {

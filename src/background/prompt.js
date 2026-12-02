@@ -36,14 +36,14 @@ export function buildSystemPrompt(settings) {
     .join('\n');
 }
 
-/** 批量翻译的 system prompt：约定 [序号] 输出格式 */
+/** 批量翻译的 system prompt：约定 <<<序号>>> 输出格式，避免与正文中的 [1] 脚注冲突 */
 export function buildBatchPrompt(settings, count) {
   return [
     buildSystemPrompt(settings),
     '',
-    `这次是批量翻译，共 ${count} 段，每段以 [序号] 开头。请严格按同样格式输出：`,
-    '[1] 第一段译文',
-    '[2] 第二段译文',
+    `这次是批量翻译，共 ${count} 段，每段以 <<<序号>>> 开头。请严格按同样格式输出：`,
+    '<<<1>>> 第一段译文',
+    '<<<2>>> 第二段译文',
     '',
     '要求：序号必须与输入一一对应；不要合并、拆分或跳过任何一段；不要输出原文；不要添加说明或空行。',
   ].join('\n');

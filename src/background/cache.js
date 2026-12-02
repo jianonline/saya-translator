@@ -4,32 +4,54 @@
  */
 
 const STORE_KEY = 'translationCache';
-const FLUSH_DELAY = 400;
+const FLUSH_DELAY = 250;
 const FLUSH_EVERY = 20;
 
-let memory = null;      // Map<string, {v: string, t: number}>
+let memory = null;          // Map<string, {v: string, t: number}>
+let loadPromise = null;     // 防止并发冷启动互相覆盖 memory
 let flushTimer = null;
 let dirtyCount = 0;
 
-/** djb2 字符串哈希，冲突概率对本场景足够 */
+/** 双 32 位哈希（djb2 + FNV-1a）拼接长度，大幅降低碰撞概率 */
 function hash(str) {
-  let h = 5381;
+  let h1 = 5381;
+  let h2 = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) {
-    h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+    const ch = str.charCodeAt(i);
+    h1 = ((h1 << 5) + h1 + ch) | 0;
+    h2 ^= ch;
+    h2 = Math.imul(h2, 0x01000193);
   }
-  return (h >>> 0).toString(36);
+  return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}_${str.length.toString(36)}`;
 }
 
-/** 缓存键：换模型 / 换目标语言 / 换接口都会自然失效 */
+/** 缓存键：换模型 / 目标语言 / 源语言 / 接口 / 术语表 / 追加提示词都会自然失效 */
 export function cacheKey(text, settings) {
-  return hash([settings.model, settings.targetLang, settings.apiBaseUrl, text].join('\u0001'));
+  return hash([
+    settings.model || '',
+    settings.targetLang || '',
+    settings.sourceLang || '',
+    settings.apiBaseUrl || '',
+    settings.glossary || '',
+    settings.extraPrompt || '',
+    text,
+  ].join('\u0001'));
 }
 
 async function load() {
   if (memory) return memory;
-  const data = await chrome.storage.local.get(STORE_KEY);
-  memory = new Map(Object.entries(data[STORE_KEY] || {}));
-  return memory;
+  if (!loadPromise) {
+    loadPromise = chrome.storage.local
+      .get(STORE_KEY)
+      .then((data) => {
+        if (!memory) memory = new Map(Object.entries(data[STORE_KEY] || {}));
+        return memory;
+      })
+      .finally(() => {
+        loadPromise = null;
+      });
+  }
+  return loadPromise;
 }
 
 function prune(map, max) {
@@ -51,8 +73,9 @@ async function flushNow() {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
+  const hadDirty = dirtyCount > 0;
   dirtyCount = 0;
-  if (!memory) return;
+  if (!memory || !hadDirty) return;
   try {
     await chrome.storage.local.set({ [STORE_KEY]: Object.fromEntries(memory) });
   } catch (err) {
@@ -60,6 +83,13 @@ async function flushNow() {
     console.warn('[saya] 缓存写入失败，已清空缓存：', err);
     memory = new Map();
     await chrome.storage.local.remove(STORE_KEY).catch(() => {});
+  }
+}
+
+/** 主动落盘，避免 MV3 Service Worker 在防抖计时器触发前被回收 */
+export async function flush() {
+  if (dirtyCount > 0 || flushTimer) {
+    await flushNow();
   }
 }
 
@@ -80,6 +110,7 @@ export async function put(key, value, maxEntries = 2000) {
 
 export async function clear() {
   memory = new Map();
+  loadPromise = null;
   dirtyCount = 0;
   if (flushTimer) {
     clearTimeout(flushTimer);

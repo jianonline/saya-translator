@@ -71,18 +71,35 @@ chrome.runtime.onStartup.addListener(setupMenus);
 /* 右键菜单 & 快捷键                                                    */
 /* ------------------------------------------------------------------ */
 
+/** 向标签页发消息；若内容脚本尚未注入（如安装前已打开的旧标签页），用 scripting 补注入后重试 */
+async function sendToTabWithInject(tabId, message, { frameId } = {}) {
+  const sendOpts = typeof frameId === 'number' ? { frameId } : undefined;
+  try {
+    return await chrome.tabs.sendMessage(tabId, message, sendOpts);
+  } catch {
+    const target = typeof frameId === 'number' ? { tabId, frameIds: [frameId] } : { tabId, allFrames: true };
+    try {
+      await chrome.scripting.insertCSS({ target, files: ['src/content/content.css'] });
+      await chrome.scripting.executeScript({ target, files: ['src/content/content.js'] });
+      return await chrome.tabs.sendMessage(tabId, message, sendOpts);
+    } catch {
+      return undefined;
+    }
+  }
+}
+
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!tab?.id) return;
   const frameId = typeof info.frameId === 'number' ? info.frameId : 0;
 
   if (info.menuItemId === MENU_SELECTION) {
-    chrome.tabs.sendMessage(tab.id, { type: 'translate-selection', text: info.selectionText }, { frameId }).catch(() => {});
+    sendToTabWithInject(tab.id, { type: 'translate-selection', text: info.selectionText }, { frameId });
   } else if (info.menuItemId === MENU_PAGE) {
-    chrome.tabs.sendMessage(tab.id, { type: 'translate-page' }, { frameId: 0 }).catch(() => {});
+    sendToTabWithInject(tab.id, { type: 'translate-page' }, { frameId: 0 });
   } else if (info.menuItemId === MENU_IMAGES) {
-    chrome.tabs.sendMessage(tab.id, { type: 'translate-images' }, { frameId: 0 }).catch(() => {});
+    sendToTabWithInject(tab.id, { type: 'translate-images' }, { frameId: 0 });
   } else if (info.menuItemId === MENU_RESTORE) {
-    chrome.tabs.sendMessage(tab.id, { type: 'restore-page' }, { frameId: 0 }).catch(() => {});
+    sendToTabWithInject(tab.id, { type: 'restore-page' }, { frameId: 0 });
   }
 });
 
@@ -90,11 +107,11 @@ chrome.commands.onCommand.addListener(async (command) => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) return;
   if (command === 'translate-selection') {
-    chrome.tabs.sendMessage(tab.id, { type: 'translate-selection' }).catch(() => {});
+    sendToTabWithInject(tab.id, { type: 'translate-selection' });
   } else if (command === 'toggle-page-translate') {
-    chrome.tabs.sendMessage(tab.id, { type: 'toggle-page' }, { frameId: 0 }).catch(() => {});
+    sendToTabWithInject(tab.id, { type: 'toggle-page' }, { frameId: 0 });
   } else if (command === 'translate-images') {
-    chrome.tabs.sendMessage(tab.id, { type: 'translate-images' }, { frameId: 0 }).catch(() => {});
+    sendToTabWithInject(tab.id, { type: 'translate-images' }, { frameId: 0 });
   }
 });
 
@@ -157,6 +174,7 @@ chrome.runtime.onConnect.addListener((port) => {
         const text = await translateOne(msg.text, settings, {
           signal: controller.signal,
           onDelta: (delta) => post({ type: 'delta', delta }),
+          onProgress: (stage) => post({ type: 'progress', stage }),
         });
         post({ type: 'result', text });
         post({ type: 'done' });
