@@ -1,0 +1,713 @@
+{
+  "extName": {
+    "message": "Saya Translate · AI Translator"
+  },
+  "extDesc": {
+    "message": "AI translation for selected text, whole pages and images. Bring your own OpenAI-compatible endpoint."
+  },
+  "menuSelection": {
+    "message": "Translate \"%s\" with Saya"
+  },
+  "menuPage": {
+    "message": "Saya: translate this page"
+  },
+  "menuImages": {
+    "message": "Saya: translate images"
+  },
+  "menuRestore": {
+    "message": "Saya: restore original"
+  },
+  "cBubbleTitle": {
+    "message": "Translate selected text"
+  },
+  "cBubbleLabel": {
+    "message": "译"
+  },
+  "cPanelTitle": {
+    "message": "Saya Translate"
+  },
+  "cPanelClose": {
+    "message": "Close"
+  },
+  "cPanelCopy": {
+    "message": "Copy"
+  },
+  "cLoading": {
+    "message": "Translating…"
+  },
+  "cEmptyReply": {
+    "message": "(empty response)"
+  },
+  "cCopied": {
+    "message": "Copied"
+  },
+  "cErrorGeneric": {
+    "message": "Translation failed"
+  },
+  "cErrConnect": {
+    "message": "Lost connection to the extension. Reload the page and try again."
+  },
+  "cErrTimeout": {
+    "message": "Timed out waiting for the extension. Reload the page and try again."
+  },
+  "cErrNoPort": {
+    "message": "Cannot reach the extension: $MSG$",
+    "placeholders": {
+      "msg": {
+        "content": "$1"
+      }
+    }
+  },
+  "cErrTranslate": {
+    "message": "Translation failed: $MSG$",
+    "placeholders": {
+      "msg": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastSelectText": {
+    "message": "Select some text first"
+  },
+  "cToastTooLong": {
+    "message": "Selection is too long ($N$ characters). Translate it in smaller parts.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastBusy": {
+    "message": "A translation is running, wait for it to finish"
+  },
+  "cToastAlready": {
+    "message": "This page is already translated — restore it first"
+  },
+  "cToastEmptyPage": {
+    "message": "No translatable text found on this page"
+  },
+  "cToastStart": {
+    "message": "Translating $N$ segments",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastProgress": {
+    "message": "Translating $DONE$/$TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "cToastDone": {
+    "message": "Done · $DONE$/$TOTAL$ segments",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "cToastRestored": {
+    "message": "Original text restored"
+  },
+  "cToastBlocked": {
+    "message": "This site is disabled — remove it from the rules first"
+  },
+  "cToastImgBusy": {
+    "message": "Images are still being recognized"
+  },
+  "cToastImgOff": {
+    "message": "Image translation is off — enable it in settings"
+  },
+  "cToastImgNone": {
+    "message": "No translatable images found"
+  },
+  "cToastImgStart": {
+    "message": "Recognizing $N$ images…",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastImgDone": {
+    "message": "Images done · $OK$",
+    "placeholders": {
+      "ok": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastImgDoneFailed": {
+    "message": "Images done · $OK$ ok, $FAILED$ failed",
+    "placeholders": {
+      "ok": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      }
+    }
+  },
+  "cToastImgFailed": {
+    "message": "Image translation failed: $MSG$",
+    "placeholders": {
+      "msg": {
+        "content": "$1"
+      }
+    }
+  },
+  "oPageTitle": {
+    "message": "Saya Translate · Settings"
+  },
+  "oAppName": {
+    "message": "Saya Translate"
+  },
+  "oHeroDesc": {
+    "message": "Works with any OpenAI-compatible endpoint for selected-text and full-page translation. All settings stay in this browser."
+  },
+  "oCurrentModel": {
+    "message": "Current model"
+  },
+  "oNoModel": {
+    "message": "No model configured"
+  },
+  "oTestConnection": {
+    "message": "Test connection"
+  },
+  "oProvidersTitle": {
+    "message": "Providers"
+  },
+  "oProvidersHint": {
+    "message": "A provider holds the endpoint and key, and can have several models. Keys are stored locally."
+  },
+  "oAddProvider": {
+    "message": "+ Add provider"
+  },
+  "oProviderFormAdd": {
+    "message": "Add provider"
+  },
+  "oProviderFormEdit": {
+    "message": "Edit provider"
+  },
+  "oProviderName": {
+    "message": "Name"
+  },
+  "oBaseUrlLabel": {
+    "message": "Endpoint"
+  },
+  "oBaseUrlHint": {
+    "message": "Base URL: use /v1 or the full /chat/completions path"
+  },
+  "oApiKeyHint": {
+    "message": "Can be empty for local models"
+  },
+  "oShowKey": {
+    "message": "Show"
+  },
+  "oHideKey": {
+    "message": "Hide"
+  },
+  "oSave": {
+    "message": "Save"
+  },
+  "oCancel": {
+    "message": "Cancel"
+  },
+  "oModelsTitle": {
+    "message": "Models"
+  },
+  "oModelsHint": {
+    "message": "The dot marks the active model used for translation. The model name is the model field sent to the API."
+  },
+  "oAddModel": {
+    "message": "+ Add model"
+  },
+  "oModelFormAdd": {
+    "message": "Add model"
+  },
+  "oModelFormEdit": {
+    "message": "Edit model"
+  },
+  "oModelLabel": {
+    "message": "Name"
+  },
+  "oModelLabelHint": {
+    "message": "Shown in the list"
+  },
+  "oProviderBelongs": {
+    "message": "Provider"
+  },
+  "oModelIdLabel": {
+    "message": "Model name"
+  },
+  "oModelIdHint": {
+    "message": "The model field sent to the API; you can also type it directly"
+  },
+  "oFetchModels": {
+    "message": "Fetch list"
+  },
+  "oFetching": {
+    "message": "Fetching…"
+  },
+  "oFetchingList": {
+    "message": "Fetching the model list…"
+  },
+  "oFetchOk": {
+    "message": "Found $N$ models — pick one or type your own",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "oErrFetchEmpty": {
+    "message": "The endpoint returned no models — check the provider URL and key"
+  },
+  "oErrFetchGeneric": {
+    "message": "Fetch failed with no reason from the background"
+  },
+  "oFetchFailedPrefix": {
+    "message": "Fetch failed: "
+  },
+  "oErrFetchNoProvider": {
+    "message": "Add a provider first, then fetch the list"
+  },
+  "oVisionLabel": {
+    "message": "Vision support"
+  },
+  "oVisionHint": {
+    "message": "Required to translate text inside images"
+  },
+  "oTemperature": {
+    "message": "Temperature"
+  },
+  "oTimeout": {
+    "message": "Timeout (ms)"
+  },
+  "oImageTitle": {
+    "message": "Image translation"
+  },
+  "oVisionWarn": {
+    "message": "The current model has no vision support, so images will be skipped"
+  },
+  "oImageTranslateToggle": {
+    "message": "Translate text inside images during full-page translation"
+  },
+  "oImageMax": {
+    "message": "Max images per page"
+  },
+  "oImageMinSide": {
+    "message": "Skip icons smaller than N px"
+  },
+  "oImageHint": {
+    "message": "Requires a model with vision support (enable it under Models). Images use extra quota; small icons are skipped."
+  },
+  "oBehaviorTitle": {
+    "message": "Translation behavior"
+  },
+  "oSourceLang": {
+    "message": "Source language"
+  },
+  "oAutoDetect": {
+    "message": "Auto-detect"
+  },
+  "oTargetLang": {
+    "message": "Target language"
+  },
+  "oDisplayMode": {
+    "message": "Page display"
+  },
+  "oDisplayBilingual": {
+    "message": "Bilingual (original + translation)"
+  },
+  "oDisplayReplace": {
+    "message": "Replace original"
+  },
+  "oAutoBubble": {
+    "message": "Show bubble on text selection"
+  },
+  "oGlossaryLabel": {
+    "message": "Glossary"
+  },
+  "oGlossaryHint": {
+    "message": "One per line, e.g. Transformer=transformer"
+  },
+  "oGlossaryPlaceholder": {
+    "message": "变换器=transformer\n词元=token"
+  },
+  "oExtraPromptLabel": {
+    "message": "Extra prompt"
+  },
+  "oExtraPromptHint": {
+    "message": "Add tone or style instructions here"
+  },
+  "oExtraPromptPlaceholder": {
+    "message": "e.g. keep it conversational, keep Markdown formatting"
+  },
+  "oRulesTitle": {
+    "message": "Site & language rules"
+  },
+  "oRulesHint": {
+    "message": "Rules are stored locally with the rest of the settings. One site per line; separate language codes with commas or spaces."
+  },
+  "oBlockSitesLabel": {
+    "message": "Never translate these sites"
+  },
+  "oBlockSitesHint": {
+    "message": "The extension stays off on these sites"
+  },
+  "oAutoSitesLabel": {
+    "message": "Auto-translate full pages"
+  },
+  "oAutoSitesHint": {
+    "message": "Full pages are translated automatically on these sites"
+  },
+  "oAlwaysLangsLabel": {
+    "message": "Always translate these languages"
+  },
+  "oAlwaysLangsHint": {
+    "message": "Language codes"
+  },
+  "oNeverLangsLabel": {
+    "message": "Never translate these languages"
+  },
+  "oNeverLangsHint": {
+    "message": "Language codes"
+  },
+  "oUrlExample": {
+    "message": "e.g. example.com, *.example.com, example.com/docs/*"
+  },
+  "oLangExample": {
+    "message": "e.g. en, ja, zh-CN"
+  },
+  "oPerfTitle": {
+    "message": "Performance & cache"
+  },
+  "oChunkSize": {
+    "message": "Max characters per batch"
+  },
+  "oConcurrency": {
+    "message": "Concurrent requests"
+  },
+  "oCacheEnable": {
+    "message": "Enable translation cache"
+  },
+  "oCacheCount": {
+    "message": "$N$ entries",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "oClearCache": {
+    "message": "Clear cache"
+  },
+  "oSaveSettings": {
+    "message": "Save settings"
+  },
+  "oSaved": {
+    "message": "Saved"
+  },
+  "oAboutLink": {
+    "message": "About Saya Translate"
+  },
+  "oNoKey": {
+    "message": "No key"
+  },
+  "oNoModelDetail": {
+    "message": "No usable model yet — add a provider and a model below"
+  },
+  "oMissingKey": {
+    "message": "Missing API key (local endpoints can ignore this)"
+  },
+  "oNoProviders": {
+    "message": "No providers yet — click “Add provider” below."
+  },
+  "oUnnamedProvider": {
+    "message": "Unnamed provider"
+  },
+  "oModelCount": {
+    "message": "$N$ models",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "oNoBaseUrl": {
+    "message": "No endpoint"
+  },
+  "oEdit": {
+    "message": "Edit"
+  },
+  "oDelete": {
+    "message": "Delete"
+  },
+  "oNoModels": {
+    "message": "No models yet — click “Add model” below."
+  },
+  "oSetActive": {
+    "message": "Set as active model"
+  },
+  "oUnnamedModel": {
+    "message": "Unnamed model"
+  },
+  "oVisionBadge": {
+    "message": "Vision"
+  },
+  "oActiveBadge": {
+    "message": "Active"
+  },
+  "oProviderDeleted": {
+    "message": "Provider deleted"
+  },
+  "oNoModelName": {
+    "message": "No model name"
+  },
+  "oErrProviderName": {
+    "message": "Give the provider a name"
+  },
+  "oErrBaseUrl": {
+    "message": "Enter the endpoint URL"
+  },
+  "oConfirmDeleteProvider": {
+    "message": "Delete provider \"$NAME$\"?",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "oConfirmDeleteProviderWithModels": {
+    "message": "Deleting \"$NAME$\" will also delete its $N$ models. Continue?",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      }
+    }
+  },
+  "oKeepOneProvider": {
+    "message": "Keep at least one provider — add another before deleting this one"
+  },
+  "oAddProviderFirstOption": {
+    "message": "(add a provider first)"
+  },
+  "oErrNoProvider": {
+    "message": "Add a provider first"
+  },
+  "oErrModelName": {
+    "message": "Enter a model name"
+  },
+  "oKeepOneModel": {
+    "message": "Keep at least one model — add another before deleting this one"
+  },
+  "oConfirmDeleteModel": {
+    "message": "Delete model \"$NAME$\"?",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "oTesting": {
+    "message": "Testing the current model…"
+  },
+  "oTestOk": {
+    "message": "Connected"
+  },
+  "oTestSample": {
+    "message": "Sample: "
+  },
+  "oTestNoResult": {
+    "message": "The background returned nothing"
+  },
+  "oTestFailedPrefix": {
+    "message": "Failed: "
+  },
+  "oCacheCleared": {
+    "message": "Cache cleared"
+  },
+  "oCacheClearFailed": {
+    "message": "Clear failed — no response from the background"
+  },
+  "pPageTitle": {
+    "message": "Saya Translate"
+  },
+  "pAppName": {
+    "message": "Saya Translate"
+  },
+  "pSettings": {
+    "message": "Settings"
+  },
+  "pModelLabel": {
+    "message": "Model"
+  },
+  "pSwitchModel": {
+    "message": "Switch active model"
+  },
+  "pTranslatePage": {
+    "message": "Translate page"
+  },
+  "pRestore": {
+    "message": "Restore"
+  },
+  "pAutoBubble": {
+    "message": "Selection bubble"
+  },
+  "pDisplayMode": {
+    "message": "Display"
+  },
+  "pBilingual": {
+    "message": "Bilingual"
+  },
+  "pReplace": {
+    "message": "Replace"
+  },
+  "pTargetLang": {
+    "message": "Target language"
+  },
+  "pImageText": {
+    "message": "Image text"
+  },
+  "pCacheEnabled": {
+    "message": "Translation cache"
+  },
+  "pFooterTip": {
+    "message": "Select text and click “译”, or press Alt+T"
+  },
+  "pClearCache": {
+    "message": "Clear cache"
+  },
+  "pNoModelsOption": {
+    "message": "(no models configured)"
+  },
+  "pUnnamedModel": {
+    "message": "Unnamed model"
+  },
+  "pUnknownProvider": {
+    "message": "Unknown provider"
+  },
+  "pNoModel": {
+    "message": "No model configured — click ⚙ to open settings"
+  },
+  "pMissingKey": {
+    "message": "Missing API key — click ⚙ to add one (local endpoints can ignore this)"
+  },
+  "pReady": {
+    "message": "Ready · target language $LANG$",
+    "placeholders": {
+      "lang": {
+        "content": "$1"
+      }
+    }
+  },
+  "pNoVision": {
+    "message": "Current model has no vision support"
+  },
+  "pSwitchedTo": {
+    "message": "Switched to $MODEL$",
+    "placeholders": {
+      "model": {
+        "content": "$1"
+      }
+    }
+  },
+  "pNoActiveTab": {
+    "message": "No active tab found"
+  },
+  "pUnsupported": {
+    "message": "Not supported on this page"
+  },
+  "pRestored": {
+    "message": "Restored"
+  },
+  "pCacheCleared": {
+    "message": "Cleared"
+  },
+  "pCacheClearFailed": {
+    "message": "Clear failed"
+  },
+  "aPageTitle": {
+    "message": "About Saya Translate"
+  },
+  "aTitle": {
+    "message": "About Saya Translate"
+  },
+  "aSubtitle": {
+    "message": "A local-first AI web translator with your own model endpoint."
+  },
+  "aVersion": {
+    "message": "Version"
+  },
+  "aLinksTitle": {
+    "message": "Links"
+  },
+  "aRepoLabel": {
+    "message": "GitHub repository"
+  },
+  "aRepoHint": {
+    "message": "Source code and changelog"
+  },
+  "aPrivacyLabel": {
+    "message": "Privacy policy"
+  },
+  "aPrivacyHint": {
+    "message": "What is collected (only local settings, really)"
+  },
+  "aIssuesLabel": {
+    "message": "Report an issue"
+  },
+  "aIssuesHint": {
+    "message": "Bugs and feature requests go here"
+  },
+  "aShortcutsTitle": {
+    "message": "Keyboard shortcuts"
+  },
+  "aShortcutCol": {
+    "message": "Shortcut"
+  },
+  "aActionCol": {
+    "message": "Action"
+  },
+  "aShortcutSelection": {
+    "message": "Translate selected text"
+  },
+  "aShortcutPage": {
+    "message": "Translate or restore the page"
+  },
+  "aShortcutImages": {
+    "message": "Translate images on this page"
+  },
+  "aShortcutHint": {
+    "message": "Change these in Chrome under Extensions → Keyboard shortcuts."
+  },
+  "aDataTitle": {
+    "message": "Your data"
+  },
+  "aDataKey": {
+    "message": "Keys are stored locally and never uploaded to any server."
+  },
+  "aDataEndpoint": {
+    "message": "Translations go only to the endpoint you configure, never through us."
+  },
+  "aDataCache": {
+    "message": "The cache holds up to 2000 entries and can be cleared in settings at any time."
+  },
+  "aBack": {
+    "message": "Back to settings"
+  }
+}

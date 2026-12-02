@@ -19,6 +19,7 @@
 - **图片文字翻译**（可选）：整页翻译时可顺带识别图片里的文字，把译文按原位置盖在原字上；需要当前模型支持视觉。
 - **旧配置自动迁移**：从老版本升级时，原来的地址 / 密钥 / 模型会变成「原来的配置」供应商，不需要重填。
 - **UI 隔离**：气泡、面板、提示都在 Shadow DOM 里，站点 CSS 污染不到它。
+- **界面多语言**：界面文案跟随浏览器 UI 语言（中文浏览器显示中文，其它语言回落到英文），首次安装时目标语言也按浏览器语言挑。
 - **隐私**：API Key 只存在 `chrome.storage.local`，请求从浏览器直连你填的地址，没有中转服务器。
 
 ## 快速开始
@@ -77,8 +78,9 @@
 
 ```text
 saya-translator/
-├── manifest.json              # MV3 清单
+├── manifest.json              # MV3 清单（name/description 走 _locales）
 ├── icons/                     # 16/32/48/128 图标（tools/make-icons.ps1 生成）
+├── _locales/                  # 界面文案：zh_CN（默认）/ en，键集合必须一致
 ├── src/
 │   ├── background/            # Service Worker：唯一的大脑
 │   │   ├── service-worker.js  #   消息路由、右键菜单、快捷键
@@ -90,6 +92,8 @@ saya-translator/
 │   │   └── settings.js        #   设置读写（默认值见 src/shared）
 │   ├── shared/
 │   │   ├── defaults.js        # 唯一的默认设置来源（background / popup / options 共用）
+│   │   ├── i18n.js            # t() / localizeDom() / 浏览器语言 → 目标语言
+│   │   ├── rules.js           # 站点与语言规则（禁用 / 自动 / 总是 / 永不）
 │   │   └── model-config.js    # 供应商/模型的纯函数：迁移、解析当前模型、增删
 │   ├── content/               # 内容脚本：住在网页里
 │   │   ├── content.js         #   划词气泡 / 整页收集 / 双语渲染 / 还原
@@ -188,6 +192,15 @@ content.js  按 box（归一化坐标）把译文绝对定位盖在原字上
 语言写 `en`、`ja`、`zh-CN`，也认「英语 / 日语 / 中文」。页面语言取 `<html lang>`，没写就当未知——未知语言不会命中语言规则，只能靠站点规则。
 
 关于页在设置页底部「关于 Saya 翻译」，里面有版本号、仓库、隐私政策和快捷键表。
+
+## 多语言
+
+界面语言不单独做开关，直接用 Chrome 的 `chrome.i18n`：**跟随浏览器 UI 语言**（`chrome.i18n.getUILanguage()`），扩展自己在 `_locales/` 里带 `zh_CN`（默认）和 `en` 两套文案，没有匹配的语言自动回落英文。
+
+- 文案表：`_locales/<lang>/messages.json`，键名统一，两种语言必须一一对应（`tools/verify.mjs` 的第 5 组检查会核对键集合、`$TOKEN$` 占位符声明、以及代码里引用的 key 是否都存在）。
+- 静态 HTML 用 `data-i18n` / `data-i18n-title` / `data-i18n-placeholder` / `data-i18n-aria` 标记，加载时 `localizeDom()` 就地替换；动态文案统一走 `t('key', [subs])`。
+- 新增一种语言：复制 `_locales/en/messages.json` 到 `_locales/<新语言>/`，键不改、只翻文案即可，manifest 不用动。
+- 首次安装时目标语言按浏览器语言挑（中文 → 简体中文、`zh-TW/zh-HK` → 繁體中文、其它 → 对应语言名），之后以设置页里的选择为准，不会再被覆盖。
 
 ## 开发
 

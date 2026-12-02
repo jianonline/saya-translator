@@ -20,6 +20,25 @@
   const MAX_NODES = 1500;
   const PORT_NAME = 'saya-translate';
 
+  // 目标语言兜底：浏览器是中文就翻成中文，否则跟随浏览器语言（'en' → 'English'）。
+  const defaultTargetLang = () => {
+    const l = String(chrome.i18n.getUILanguage?.() || navigator.language || 'zh').toLowerCase();
+    if (l === 'zh-tw' || l === 'zh-hk' || l.startsWith('zh-hant')) return '繁體中文';
+    if (l.startsWith('zh')) return '简体中文';
+    const map = { en: 'English', ja: '日本語', ko: '한국어', fr: 'Français', de: 'Deutsch', es: 'Español', ru: 'Русский', pt: 'Português', it: 'Italiano', ar: 'العربية', th: 'ไทย', vi: 'Tiếng Việt' };
+    return map[l.split('-')[0]] || 'English';
+  };
+
+  // 文案走 _locales（语言由浏览器 UI 决定）；取不到就退回 key，绝不抛错。
+  // 内容脚本是经典脚本、不能 import 共享模块，所以这里留一份极小的实现。
+  const t = (key, subs) => {
+    try {
+      return chrome.i18n.getMessage(key, subs) || key;
+    } catch {
+      return key;
+    }
+  };
+
   const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'CODE', 'PRE', 'KBD', 'SAMP', 'VAR',
     'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'BUTTON',
@@ -47,7 +66,7 @@
     settings: {
       autoBubble: true,
       displayMode: 'bilingual',
-      targetLang: '简体中文',
+      targetLang: defaultTargetLang(),
       imageTranslate: false,
       imageMaxPerPage: 12,
       imageMinSide: 80,
@@ -62,7 +81,7 @@
   function applySharedSettings(settings) {
     state.settings.autoBubble = settings.autoBubble !== false;
     state.settings.displayMode = settings.displayMode === 'replace' ? 'replace' : 'bilingual';
-    state.settings.targetLang = settings.targetLang || '简体中文';
+    state.settings.targetLang = settings.targetLang || defaultTargetLang();
     state.settings.imageTranslate = settings.imageTranslate === true;
     state.settings.imageMaxPerPage = Math.max(1, Number(settings.imageMaxPerPage) || 12);
     state.settings.imageMinSide = Math.max(16, Number(settings.imageMinSide) || 80);
@@ -112,7 +131,7 @@
         pending.resolve(pending.result ?? '');
       } else if (msg.type === 'error') {
         state.pending.delete(msg.requestId);
-        pending.reject(new Error(msg.message || '翻译失败'));
+        pending.reject(new Error(msg.message || t('cErrorGeneric')));
       }
     });
 
@@ -120,7 +139,7 @@
       void chrome.runtime.lastError; // 同上：读掉 bfcache 关闭通道产生的 lastError
       state.port = null;
       for (const [, pending] of state.pending) {
-        pending.reject(new Error('与后台的连接已断开，刷新页面后再试'));
+        pending.reject(new Error(t('cErrConnect')));
       }
       state.pending.clear();
     });
@@ -150,7 +169,7 @@
           } catch {
             /* port 已断开 */
           }
-          reject(new Error('等待后台响应超时，刷新页面后再试'));
+          reject(new Error(t('cErrTimeout')));
         }, budget);
       };
       arm();
@@ -174,7 +193,7 @@
       } catch (err) {
         clearTimeout(timer);
         state.pending.delete(requestId);
-        reject(new Error('无法与后台通信：' + (err?.message || err)));
+        reject(new Error(t('cErrNoPort', [String(err?.message || err)])));
       }
     });
   }
@@ -351,18 +370,18 @@
         }
       </style>
 
-      <div class="bubble" hidden title="翻译选中文本">译</div>
+      <div class="bubble" hidden title="${t('cBubbleTitle')}">${t('cBubbleLabel')}</div>
 
       <div class="panel" hidden>
         <div class="panel-head">
-          <span class="panel-title">Saya 翻译</span>
+          <span class="panel-title">${t('cPanelTitle')}</span>
           <span class="panel-lang"></span>
           <span class="spacer"></span>
-          <button class="icon-btn js-close" title="关闭">×</button>
+          <button class="icon-btn js-close" title="${t('cPanelClose')}">×</button>
         </div>
         <div class="panel-body"></div>
         <div class="panel-foot">
-          <button class="link-btn js-copy">复制</button>
+          <button class="link-btn js-copy">${t('cPanelCopy')}</button>
           <span class="spacer"></span>
           <span class="js-hint"></span>
         </div>
@@ -401,7 +420,7 @@
       if (!text) return;
       try {
         await navigator.clipboard.writeText(text);
-        setHint('已复制');
+        setHint(t('cCopied'));
       } catch {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -409,7 +428,7 @@
         ta.select();
         document.execCommand('copy');
         ta.remove();
-        setHint('已复制');
+        setHint(t('cCopied'));
       }
       setTimeout(() => setHint(''), 1500);
     });
@@ -452,7 +471,7 @@
     ui.panel.hidden = false;
     ui.panelLang.textContent = state.settings.targetLang;
     ui.panelBody.className = 'panel-body' + (loading ? ' loading' : error ? ' error' : '');
-    ui.panelBody.textContent = error || text || (loading ? '翻译中…' : '');
+    ui.panelBody.textContent = error || text || (loading ? t('cLoading') : '');
     positionPanel(state.lastRect);
   }
 
@@ -475,11 +494,11 @@
   async function translateSelection(rawText) {
     const text = String(rawText || '').trim();
     if (!text) {
-      toast('先选中要翻译的文字', true);
+      toast(t('cToastSelectText'), true);
       return;
     }
     if (text.length > MAX_SELECTION) {
-      toast(`选中的内容太长（${text.length} 字），请分段翻译`, true);
+      toast(t('cToastTooLong', [String(text.length)]), true);
       return;
     }
 
@@ -503,7 +522,7 @@
       const finalText = result || acc;
       const ui = ensureUI();
       ui.panelBody.className = 'panel-body';
-      ui.panelBody.textContent = finalText || '（没有返回内容）';
+      ui.panelBody.textContent = finalText || t('cEmptyReply');
     } catch (err) {
       const ui = ensureUI();
       if (err?.name === 'AbortError') {
@@ -623,7 +642,7 @@
   async function translateImages({ force = false } = {}) {
     if (!IS_TOP) return;
     if (state.imageBusy) {
-      toast('图片还在识别中，等这一轮结束');
+      toast(t('cToastImgBusy'));
       return;
     }
 
@@ -632,13 +651,13 @@
     try {
       await loadSettings();
       if (!state.settings.imageTranslate && !force) {
-        toast('图片翻译没打开，去设置页开启', true);
+        toast(t('cToastImgOff'), true);
         return;
       }
 
       const images = collectImages();
       if (!images.length) {
-        toast('没找到可翻译的图片');
+        toast(t('cToastImgNone'));
         return;
       }
 
@@ -647,7 +666,7 @@
 
       let ok = 0;
       let failed = 0;
-      toast(`正在识别 ${images.length} 张图片…`);
+      toast(t('cToastImgStart', [String(images.length)]));
 
       await request('translate-images', { images: images.map((item) => item.src), force: true }, {
         timeoutMs: 60000 * Math.min(8, images.length),
@@ -665,10 +684,10 @@
           ok += 1;
         },
       });
-      toast(`图片翻译完成 · ${ok} 张${failed ? `，${failed} 张失败` : ''}`);
+      toast(failed ? t('cToastImgDoneFailed', [String(ok), String(failed)]) : t('cToastImgDone', [String(ok)]));
     } catch (err) {
       if (err?.name === 'AbortError') return; // 用户还原/取消，不用报错
-      toast(`图片翻译失败：${err?.message || err}`, true);
+      toast(t('cToastImgFailed', [String(err?.message || err)]), true);
     } finally {
       state.imageBusy = false;
       state.imageRequestId = null;
@@ -758,14 +777,14 @@
   async function translatePage() {
     if (!IS_TOP) return;
     if (state.busy) {
-      toast('正在翻译中，等这一轮结束');
+      toast(t('cToastBusy'));
       return;
     }
 
     // 已经插入译文的节点不再送一次，否则第二次点会重复请求、还显示假的完成数
     const nodes = collectTextNodes().filter((node) => !node.__sayaApplied);
     if (!nodes.length) {
-      toast(state.applied.length ? '这一页已经翻译过了，先还原再翻' : '这个页面没有找到可翻译的文本');
+      toast(state.applied.length ? t('cToastAlready') : t('cToastEmptyPage'));
       return;
     }
 
@@ -775,7 +794,7 @@
     const texts = nodes.map((node) => node.nodeValue.replace(/\s+/g, ' ').trim());
     let done = 0;
 
-    toast(`开始翻译 · 共 ${texts.length} 段`);
+    toast(t('cToastStart', [String(texts.length)]));
 
     try {
       await request('translate-nodes', { texts }, {
@@ -786,17 +805,17 @@
           if (epoch !== state.pageEpoch) return; // 已被「还原」废弃
           done += results.length;
           applyResults(results);
-          toast(`翻译中 ${done}/${texts.length}`);
+          toast(t('cToastProgress', [String(done), String(texts.length)]));
         },
       });
       if (epoch === state.pageEpoch) {
-        toast(`翻译完成 · ${done}/${texts.length} 段`);
+        toast(t('cToastDone', [String(done), String(texts.length)]));
         // 文本先落地，图片慢一点；开关关着就完全不动
         if (state.settings.imageTranslate) translateImages().catch(() => {});
       }
     } catch (err) {
       if (epoch !== state.pageEpoch) return; // 用户点了还原，静默收场
-      toast(`翻译失败：${err?.message || err}`, true);
+      toast(t('cErrTranslate', [String(err?.message || err)]), true);
     } finally {
       if (epoch === state.pageEpoch) {
         state.busy = false;
@@ -808,7 +827,7 @@
   async function togglePage() {
     if (state.applied.length) {
       restorePage();
-      toast('已还原原文');
+      toast(t('cToastRestored'));
     } else {
       await translatePage();
     }
@@ -828,7 +847,7 @@
 
     if (state.blocked) {
       // 站点在禁用名单里：所有操作静默拒绝，只在顶层提示一次
-      if (IS_TOP && msg.type !== 'page:status') toast('这个网站在禁用名单里，先去设置里移除', true);
+      if (IS_TOP && msg.type !== 'page:status') toast(t('cToastBlocked'), true);
       sendResponse({ ok: false, blocked: true });
       return undefined;
     }
@@ -838,7 +857,7 @@
       // 否则每个 iframe 都会弹一次「先选中文字」并建一份无用的 Shadow DOM。
       const text = (msg.text || window.getSelection()?.toString() || '').trim();
       if (!text) {
-        if (IS_TOP && window.length === 0) toast('先选中要翻译的文字', true);
+        if (IS_TOP && window.length === 0) toast(t('cToastSelectText'), true);
         sendResponse({ ok: false });
         return undefined;
       }

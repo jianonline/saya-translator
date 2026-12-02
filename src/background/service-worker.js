@@ -11,6 +11,7 @@ import { translateOne, translateNodes } from './translator.js';
 import { translateImage } from './vision.js';
 import { migrateSettings } from '../shared/model-config.js';
 import { decidePage } from '../shared/rules.js';
+import { t, detectTargetLang } from '../shared/i18n.js';
 import * as cache from './cache.js';
 
 const PORT_NAME = 'saya-translate';
@@ -28,22 +29,22 @@ function setupMenus() {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_SELECTION,
-      title: '用 Saya 翻译「%s」',
+      title: t('menuSelection'),
       contexts: ['selection'],
     });
     chrome.contextMenus.create({
       id: MENU_PAGE,
-      title: 'Saya：翻译整页',
+      title: t('menuPage'),
       contexts: ['page'],
     });
     chrome.contextMenus.create({
       id: MENU_IMAGES,
-      title: 'Saya：翻译本页图片',
+      title: t('menuImages'),
       contexts: ['page'],
     });
     chrome.contextMenus.create({
       id: MENU_RESTORE,
-      title: 'Saya：还原整页',
+      title: t('menuRestore'),
       contexts: ['page'],
     });
   });
@@ -52,7 +53,10 @@ function setupMenus() {
 chrome.runtime.onInstalled.addListener(async (details) => {
   const stored = await chrome.storage.local.get('settings');
   if (!stored?.settings) {
-    await chrome.storage.local.set({ settings: DEFAULT_SETTINGS });
+    // 首次安装：目标语言跟随浏览器 UI 语言（中文浏览器翻成中文，英文浏览器翻成英文）
+    await chrome.storage.local.set({
+      settings: { ...DEFAULT_SETTINGS, targetLang: detectTargetLang() },
+    });
   } else {
     // 老版本升级：迁移成 providers + models，别把老的地址/密钥丢掉
     await chrome.storage.local.set({ settings: migrateSettings(stored.settings) });

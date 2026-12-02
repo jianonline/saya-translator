@@ -22,6 +22,7 @@ WHAT IT DOES
 - Full page: paragraphs are translated in place while the original stays visible (bilingual by default). Code blocks, inputs and hidden elements are skipped.
 - Images: screenshots, charts and comic dialogue are read by a vision model, then drawn as an overlay on top of the original, so the layout never shifts.
 - One model pool: DeepSeek, OpenAI, SiliconFlow, Ollama, or any OpenAI-compatible endpoint.
+- Interface in your language: the UI follows your browser language (English outside Chinese).
 
 WHY INSTALL IT
 1. Not locked to one provider: switch vendors by editing settings, not by switching extensions.

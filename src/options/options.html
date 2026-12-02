@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Saya 翻译 · 设置</title>
+  <title data-i18n="oPageTitle">Saya 翻译 · 设置</title>
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
@@ -11,36 +11,36 @@
     <header class="hero">
       <div class="logo">译</div>
       <div>
-        <h1>Saya 翻译</h1>
-        <p>接入任意 OpenAI 兼容接口，划词 / 整页翻译。所有配置只保存在本机浏览器里。</p>
+        <h1 data-i18n="oAppName">Saya 翻译</h1>
+        <p data-i18n="oHeroDesc">接入任意 OpenAI 兼容接口，划词 / 整页翻译。所有配置只保存在本机浏览器里。</p>
       </div>
     </header>
 
     <section class="card active-card">
       <div class="active-head">
         <div class="active-info">
-          <div class="active-label">当前模型</div>
-          <div class="active-name" id="activeSummary">未配置模型</div>
+          <div class="active-label" data-i18n="oCurrentModel">当前模型</div>
+          <div class="active-name" id="activeSummary" data-i18n="oNoModel">未配置模型</div>
           <div class="active-detail" id="activeDetail"></div>
         </div>
-        <button class="primary" id="testBtn" type="button">测试连接</button>
+        <button class="primary" id="testBtn" type="button" data-i18n="oTestConnection">测试连接</button>
       </div>
       <div class="result" id="testResult"></div>
     </section>
 
     <section class="card">
-      <h2>供应商</h2>
-      <p class="hint">地址和密钥放在供应商里，一个供应商下可以挂多个模型。密钥只保存在本机。</p>
+      <h2 data-i18n="oProvidersTitle">供应商</h2>
+      <p class="hint" data-i18n="oProvidersHint">地址和密钥放在供应商里，一个供应商下可以挂多个模型。密钥只保存在本机。</p>
 
       <div class="profiles" id="providerList"></div>
 
       <div class="actions">
-        <button class="ghost" id="addProvider" type="button">＋ 新增供应商</button>
+        <button class="ghost" id="addProvider" type="button" data-i18n="oAddProvider">＋ 新增供应商</button>
         <span class="result err" id="providerNote"></span>
       </div>
 
       <div class="form-panel hidden" id="providerForm">
-        <h3 id="providerFormTitle">新增供应商</h3>
+        <h3 id="providerFormTitle" data-i18n="oProviderFormAdd">新增供应商</h3>
 
         <div class="presets">
           <button type="button" data-provider-preset="deepseek">DeepSeek</button>
@@ -51,61 +51,61 @@
         </div>
 
         <label class="field">
-          <span>名称</span>
+          <span data-i18n="oProviderName">名称</span>
           <input id="providerLabel" type="text" placeholder="DeepSeek" spellcheck="false" />
         </label>
 
         <label class="field">
-          <span>接口地址 <em>Base URL，填到 /v1 或直接填完整 /chat/completions</em></span>
+          <span><span data-i18n="oBaseUrlLabel">接口地址</span> <em data-i18n="oBaseUrlHint">Base URL，填到 /v1 或直接填完整 /chat/completions</em></span>
           <input id="providerBaseUrl" type="text" placeholder="https://api.deepseek.com/v1" spellcheck="false" />
         </label>
 
         <label class="field">
-          <span>API Key <em>本地模型可留空</em></span>
+          <span>API Key <em data-i18n="oApiKeyHint">本地模型可留空</em></span>
           <div class="input-row">
             <input id="providerApiKey" type="password" placeholder="sk-..." spellcheck="false" autocomplete="off" />
-            <button class="mini" id="toggleProviderKey" type="button">显示</button>
+            <button class="mini" id="toggleProviderKey" type="button" data-i18n="oShowKey">显示</button>
           </div>
         </label>
 
         <div class="actions">
-          <button class="primary" id="providerSave" type="button">保存</button>
-          <button class="ghost" id="providerCancel" type="button">取消</button>
+          <button class="primary" id="providerSave" type="button" data-i18n="oSave">保存</button>
+          <button class="ghost" id="providerCancel" type="button" data-i18n="oCancel">取消</button>
           <span class="result err" id="providerFormMsg"></span>
         </div>
       </div>
     </section>
 
     <section class="card">
-      <h2>模型</h2>
-      <p class="hint">每行左侧的圆点是「当前模型」，翻译时用它。模型名是发给接口的那个 model 字段。</p>
+      <h2 data-i18n="oModelsTitle">模型</h2>
+      <p class="hint" data-i18n="oModelsHint">每行左侧的圆点是「当前模型」，翻译时用它。模型名是发给接口的那个 model 字段。</p>
 
       <div class="profiles" id="modelList"></div>
 
       <div class="actions">
-        <button class="ghost" id="addModel" type="button">＋ 新增模型</button>
+        <button class="ghost" id="addModel" type="button" data-i18n="oAddModel">＋ 新增模型</button>
         <span class="result err" id="modelNote"></span>
       </div>
 
       <div class="form-panel hidden" id="modelForm">
-        <h3 id="modelFormTitle">新增模型</h3>
+        <h3 id="modelFormTitle" data-i18n="oModelFormAdd">新增模型</h3>
 
         <div class="grid-2">
           <label class="field">
-            <span>名称 <em>列表里显示的名字</em></span>
+            <span><span data-i18n="oModelLabel">名称</span> <em data-i18n="oModelLabelHint">列表里显示的名字</em></span>
             <input id="modelLabel" type="text" placeholder="DeepSeek Chat" spellcheck="false" />
           </label>
           <label class="field">
-            <span>所属供应商</span>
+            <span data-i18n="oProviderBelongs">所属供应商</span>
             <select id="modelProviderId"></select>
           </label>
         </div>
 
         <label class="field">
-          <span>模型名 <em>接口里的 model 字段，可以直接手填</em></span>
+          <span><span data-i18n="oModelIdLabel">模型名</span> <em data-i18n="oModelIdHint">接口里的 model 字段，可以直接手填</em></span>
           <div class="input-row">
             <input id="modelModel" type="text" list="model-suggestions" placeholder="deepseek-chat" spellcheck="false" />
-            <button class="mini" id="model-fetch" type="button">获取列表</button>
+            <button class="mini" id="model-fetch" type="button" data-i18n="oFetchModels">获取列表</button>
           </div>
           <!-- 原来的静态候选留着当种子，options.js 启动时复制进 model-suggestions -->
           <datalist id="modelHints">
@@ -120,13 +120,13 @@
         </label>
 
         <label class="field checkbox">
-          <span>支持视觉 <em>勾选后才能翻译图片里的文字</em></span>
+          <span><span data-i18n="oVisionLabel">支持视觉</span> <em data-i18n="oVisionHint">勾选后才能翻译图片里的文字</em></span>
           <input id="modelVision" type="checkbox" />
         </label>
 
         <div class="actions">
-          <button class="primary" id="modelSave" type="button">保存</button>
-          <button class="ghost" id="modelCancel" type="button">取消</button>
+          <button class="primary" id="modelSave" type="button" data-i18n="oSave">保存</button>
+          <button class="ghost" id="modelCancel" type="button" data-i18n="oCancel">取消</button>
           <span class="result err" id="modelFormMsg"></span>
         </div>
       </div>
@@ -135,48 +135,48 @@
 
       <div class="grid-2">
         <label class="field">
-          <span>温度</span>
+          <span data-i18n="oTemperature">温度</span>
           <input id="temperature" type="number" min="0" max="2" step="0.1" />
         </label>
         <label class="field">
-          <span>超时（毫秒）</span>
+          <span data-i18n="oTimeout">超时（毫秒）</span>
           <input id="timeoutMs" type="number" min="5000" max="300000" step="1000" />
         </label>
       </div>
     </section>
 
     <section class="card">
-      <h2>图片翻译</h2>
+      <h2 data-i18n="oImageTitle">图片翻译</h2>
 
-      <div class="warn-bar hidden" id="visionWarn">当前模型没勾选视觉，图片会被跳过</div>
+      <div class="warn-bar hidden" id="visionWarn" data-i18n="oVisionWarn">当前模型没勾选视觉，图片会被跳过</div>
 
       <label class="field checkbox">
-        <span>整页翻译时同时翻译图片里的文字</span>
+        <span data-i18n="oImageTranslateToggle">整页翻译时同时翻译图片里的文字</span>
         <input id="imageTranslate" type="checkbox" />
       </label>
 
       <div class="grid-2">
         <label class="field">
-          <span>每页最多处理几张图</span>
+          <span data-i18n="oImageMax">每页最多处理几张图</span>
           <input id="imageMaxPerPage" type="number" min="1" max="100" step="1" />
         </label>
         <label class="field">
-          <span>忽略小于 N 像素的小图标</span>
+          <span data-i18n="oImageMinSide">忽略小于 N 像素的小图标</span>
           <input id="imageMinSide" type="number" min="0" max="2000" step="10" />
         </label>
       </div>
 
-      <p class="hint">需要当前模型支持视觉（在模型里勾选）。图片会多花一些额度，小图标会被直接跳过。</p>
+      <p class="hint" data-i18n="oImageHint">需要当前模型支持视觉（在模型里勾选）。图片会多花一些额度，小图标会被直接跳过。</p>
     </section>
 
     <section class="card">
-      <h2>翻译行为</h2>
+      <h2 data-i18n="oBehaviorTitle">翻译行为</h2>
 
       <div class="grid-2">
         <label class="field">
-          <span>源语言</span>
+          <span data-i18n="oSourceLang">源语言</span>
           <select id="sourceLang">
-            <option>自动识别</option>
+            <option value="自动识别" data-i18n="oAutoDetect">自动识别</option>
             <option>English</option>
             <option>日本語</option>
             <option>한국어</option>
@@ -187,7 +187,7 @@
           </select>
         </label>
         <label class="field">
-          <span>目标语言</span>
+          <span data-i18n="oTargetLang">目标语言</span>
           <select id="targetLang">
             <option>简体中文</option>
             <option>繁體中文</option>
@@ -204,89 +204,89 @@
 
       <div class="grid-2">
         <label class="field">
-          <span>整页显示方式</span>
+          <span data-i18n="oDisplayMode">整页显示方式</span>
           <select id="displayMode">
-            <option value="bilingual">双语对照（原文 + 译文）</option>
-            <option value="replace">直接替换原文</option>
+            <option value="bilingual" data-i18n="oDisplayBilingual">双语对照（原文 + 译文）</option>
+            <option value="replace" data-i18n="oDisplayReplace">直接替换原文</option>
           </select>
         </label>
         <label class="field checkbox">
-          <span>划词后自动出现气泡</span>
+          <span data-i18n="oAutoBubble">划词后自动出现气泡</span>
           <input id="autoBubble" type="checkbox" />
         </label>
       </div>
 
       <label class="field">
-        <span>术语表 <em>每行一条，例如：Transformer=变换器</em></span>
-        <textarea id="glossary" rows="4" spellcheck="false" placeholder="prompt=提示词&#10;token=词元"></textarea>
+        <span><span data-i18n="oGlossaryLabel">术语表</span> <em data-i18n="oGlossaryHint">每行一条，例如：Transformer=变换器</em></span>
+        <textarea id="glossary" rows="4" spellcheck="false" placeholder="prompt=提示词&#10;token=词元" data-i18n-placeholder="oGlossaryPlaceholder"></textarea>
       </label>
 
       <label class="field">
-        <span>追加提示词 <em>想换语气 / 风格时写这里</em></span>
-        <textarea id="extraPrompt" rows="3" spellcheck="false" placeholder="例如：译文尽量口语化，保留 Markdown 格式"></textarea>
+        <span><span data-i18n="oExtraPromptLabel">追加提示词</span> <em data-i18n="oExtraPromptHint">想换语气 / 风格时写这里</em></span>
+        <textarea id="extraPrompt" rows="3" spellcheck="false" placeholder="例如：译文尽量口语化，保留 Markdown 格式" data-i18n-placeholder="oExtraPromptPlaceholder"></textarea>
       </label>
     </section>
 
     <section class="card" id="section-rules">
-      <h2>使用规则</h2>
-      <p class="hint">规则跟着这份设置一起存在本机。网址一行一条，语言代码可以用逗号或空格分隔。</p>
+      <h2 data-i18n="oRulesTitle">使用规则</h2>
+      <p class="hint" data-i18n="oRulesHint">规则跟着这份设置一起存在本机。网址一行一条，语言代码可以用逗号或空格分隔。</p>
 
       <div class="grid-2">
         <label class="field">
-          <span>完全不翻译的网站 <em>这些网站完全不运行</em></span>
+          <span><span data-i18n="oBlockSitesLabel">完全不翻译的网站</span> <em data-i18n="oBlockSitesHint">这些网站完全不运行</em></span>
           <textarea id="rules-block" rows="3" spellcheck="false" placeholder="example.com&#10;*.example.com"></textarea>
-          <span class="field-example">示例：example.com、*.example.com、example.com/docs/*</span>
+          <span class="field-example" data-i18n="oUrlExample">示例：example.com、*.example.com、example.com/docs/*</span>
         </label>
         <label class="field">
-          <span>自动翻译整页 <em>进入这些网站自动翻译整页</em></span>
+          <span><span data-i18n="oAutoSitesLabel">自动翻译整页</span> <em data-i18n="oAutoSitesHint">进入这些网站自动翻译整页</em></span>
           <textarea id="rules-auto" rows="3" spellcheck="false" placeholder="example.com"></textarea>
-          <span class="field-example">示例：example.com、*.example.com、example.com/docs/*</span>
+          <span class="field-example" data-i18n="oUrlExample">示例：example.com、*.example.com、example.com/docs/*</span>
         </label>
       </div>
 
       <div class="grid-2">
         <label class="field">
-          <span>总是翻译这些语言 <em>语言代码</em></span>
+          <span><span data-i18n="oAlwaysLangsLabel">总是翻译这些语言</span> <em data-i18n="oAlwaysLangsHint">语言代码</em></span>
           <textarea id="rules-always" rows="2" spellcheck="false" placeholder="en, ja"></textarea>
-          <span class="field-example">示例：en、ja、zh-CN</span>
+          <span class="field-example" data-i18n="oLangExample">示例：en、ja、zh-CN</span>
         </label>
         <label class="field">
-          <span>永不翻译这些语言 <em>语言代码</em></span>
+          <span><span data-i18n="oNeverLangsLabel">永不翻译这些语言</span> <em data-i18n="oNeverLangsHint">语言代码</em></span>
           <textarea id="rules-never" rows="2" spellcheck="false" placeholder="zh-CN"></textarea>
-          <span class="field-example">示例：en、ja、zh-CN</span>
+          <span class="field-example" data-i18n="oLangExample">示例：en、ja、zh-CN</span>
         </label>
       </div>
     </section>
 
     <section class="card">
-      <h2>性能与缓存</h2>
+      <h2 data-i18n="oPerfTitle">性能与缓存</h2>
 
       <div class="grid-2">
         <label class="field">
-          <span>每批最大字符数</span>
+          <span data-i18n="oChunkSize">每批最大字符数</span>
           <input id="chunkSize" type="number" min="200" max="8000" step="100" />
         </label>
         <label class="field">
-          <span>并发请求数</span>
+          <span data-i18n="oConcurrency">并发请求数</span>
           <input id="concurrency" type="number" min="1" max="8" step="1" />
         </label>
       </div>
 
       <label class="field checkbox">
-        <span>启用译文缓存 <em id="cacheInfo">—</em></span>
+        <span><span data-i18n="oCacheEnable">启用译文缓存</span> <em id="cacheInfo">—</em></span>
         <input id="cacheEnabled" type="checkbox" />
       </label>
 
       <div class="actions">
-        <button class="ghost" id="clearCache" type="button">清空缓存</button>
+        <button class="ghost" id="clearCache" type="button" data-i18n="oClearCache">清空缓存</button>
         <span class="result" id="cacheResult"></span>
       </div>
     </section>
 
     <footer class="foot">
-      <button class="primary" id="saveBtn" type="button">保存设置</button>
+      <button class="primary" id="saveBtn" type="button" data-i18n="oSaveSettings">保存设置</button>
       <span class="saved" id="savedTip"></span>
-      <a class="foot-link" href="about.html" target="_blank" rel="noopener">关于 Saya 翻译</a>
+      <a class="foot-link" href="about.html" target="_blank" rel="noopener" data-i18n="oAboutLink">关于 Saya 翻译</a>
     </footer>
   </div>
 

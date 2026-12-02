@@ -10,7 +10,7 @@ $zip = Join-Path $out 'saya-translator.zip'
 if (Test-Path $zip) { Remove-Item $zip -Force }
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 
-$include = @('manifest.json', 'icons', 'src')
+$include = @('manifest.json', 'icons', 'src', '_locales')
 $tmp = Join-Path $env:TEMP ('saya-pack-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 

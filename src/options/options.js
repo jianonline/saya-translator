@@ -19,6 +19,7 @@ import {
   newId,
 } from '../shared/model-config.js';
 import { normalizeRules } from '../shared/rules.js';
+import { t, localizeDom } from '../shared/i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,7 +74,7 @@ async function persist(patch) {
 /** sk-••••abcd */
 function maskKey(key) {
   const text = String(key || '');
-  if (!text) return '未填密钥';
+  if (!text) return t('oNoKey');
   if (text.length <= 8) return '••••';
   return `${text.slice(0, 3)}••••${text.slice(-4)}`;
 }
@@ -115,16 +116,16 @@ function readNumber(id, fallback) {
 /* ------------------------------------------------------------------ */
 
 function renderActive() {
-  $('activeSummary').textContent = describeActiveModel(settings);
-
   const config = resolveApiConfig(settings);
+  $('activeSummary').textContent = config ? describeActiveModel(settings) : t('oNoModel');
+
   const detail = $('activeDetail');
   if (!config) {
-    detail.textContent = '还没有可用的模型，先在下面配一个供应商和模型';
+    detail.textContent = t('oNoModelDetail');
     detail.classList.add('warn-text');
   } else {
     const ready = isConfigReady(config);
-    detail.textContent = `${config.apiBaseUrl} · ${config.model}${ready ? '' : ' · 缺少 API Key（本地地址可忽略）'}`;
+    detail.textContent = `${config.apiBaseUrl} · ${config.model}${ready ? '' : ` · ${t('oMissingKey')}`}`;
     detail.classList.toggle('warn-text', !ready);
   }
 
@@ -141,7 +142,7 @@ function renderProviders() {
   list.textContent = '';
 
   if (!settings.providers.length) {
-    list.append(emptyNote('还没有供应商，点下面「新增供应商」。'));
+    list.append(emptyNote(t('oNoProviders')));
     return;
   }
 
@@ -150,20 +151,20 @@ function renderProviders() {
 
     const main = el('div', 'profile-main');
 
-    const title = el('div', 'profile-title', provider.label || '未命名供应商');
+    const title = el('div', 'profile-title', provider.label || t('oUnnamedProvider'));
     const modelCount = countModelsOf(settings, provider.id);
-    if (modelCount > 0) title.append(el('span', 'profile-badge', `${modelCount} 个模型`));
+    if (modelCount > 0) title.append(el('span', 'profile-badge', t('oModelCount', [String(modelCount)])));
 
     const meta = el('div', 'profile-meta');
-    meta.append(el('span', '', provider.apiBaseUrl || '未填地址'));
+    meta.append(el('span', '', provider.apiBaseUrl || t('oNoBaseUrl')));
     meta.append(el('span', 'masked', maskKey(provider.apiKey)));
 
     main.append(title, meta);
 
     const actions = el('div', 'profile-actions');
     actions.append(
-      actionButton('编辑', 'edit-provider', provider.id),
-      actionButton('删除', 'remove-provider', provider.id, 'danger'),
+      actionButton(t('oEdit'), 'edit-provider', provider.id),
+      actionButton(t('oDelete'), 'remove-provider', provider.id, 'danger'),
     );
 
     row.append(main, actions);
@@ -180,7 +181,7 @@ function renderModels() {
   list.textContent = '';
 
   if (!settings.models.length) {
-    list.append(emptyNote('还没有模型，点下面「新增模型」。'));
+    list.append(emptyNote(t('oNoModels')));
     return;
   }
 
@@ -197,25 +198,25 @@ function renderModels() {
     radio.name = 'activeModelId';
     radio.value = model.id;
     radio.checked = isActive;
-    radio.title = '设为当前模型';
+    radio.title = t('oSetActive');
 
     const main = el('div', 'profile-main');
 
-    const title = el('div', 'profile-title', model.label || model.model || '未命名模型');
-    if (model.vision) title.append(el('span', 'profile-badge on', '视觉'));
-    if (isActive) title.append(el('span', 'profile-badge', '当前'));
+    const title = el('div', 'profile-title', model.label || model.model || t('oUnnamedModel'));
+    if (model.vision) title.append(el('span', 'profile-badge on', t('oVisionBadge')));
+    if (isActive) title.append(el('span', 'profile-badge', t('oActiveBadge')));
 
     const provider = settings.providers.find((p) => p.id === model.providerId);
     const meta = el('div', 'profile-meta');
-    meta.append(el('span', '', provider ? provider.label || '未命名供应商' : '供应商已删除'));
-    meta.append(el('span', '', model.model || '未填模型名'));
+    meta.append(el('span', '', provider ? provider.label || t('oUnnamedProvider') : t('oProviderDeleted')));
+    meta.append(el('span', '', model.model || t('oNoModelName')));
 
     main.append(title, meta);
 
     const actions = el('div', 'profile-actions');
     actions.append(
-      actionButton('编辑', 'edit-model', model.id),
-      actionButton('删除', 'remove-model', model.id, 'danger'),
+      actionButton(t('oEdit'), 'edit-model', model.id),
+      actionButton(t('oDelete'), 'remove-model', model.id, 'danger'),
     );
 
     row.append(radio, main, actions);
@@ -229,12 +230,12 @@ function renderModels() {
 
 function openProviderForm(provider) {
   editingProviderId = provider?.id || null;
-  $('providerFormTitle').textContent = provider ? '编辑供应商' : '新增供应商';
+  $('providerFormTitle').textContent = provider ? t('oProviderFormEdit') : t('oProviderFormAdd');
   $('providerLabel').value = provider?.label || '';
   $('providerBaseUrl').value = provider?.apiBaseUrl || '';
   $('providerApiKey').value = provider?.apiKey || '';
   $('providerApiKey').type = 'password';
-  $('toggleProviderKey').textContent = '显示';
+  $('toggleProviderKey').textContent = t('oShowKey');
   clearFormMsg('providerFormMsg');
   $('providerForm').classList.remove('hidden');
   $('providerLabel').focus();
@@ -258,8 +259,8 @@ async function saveProvider() {
   const apiBaseUrl = $('providerBaseUrl').value.trim();
   const apiKey = $('providerApiKey').value.trim();
 
-  if (!label) return setFormMsg('providerFormMsg', '给供应商起个名字');
-  if (!apiBaseUrl) return setFormMsg('providerFormMsg', '填一下接口地址');
+  if (!label) return setFormMsg('providerFormMsg', t('oErrProviderName'));
+  if (!apiBaseUrl) return setFormMsg('providerFormMsg', t('oErrBaseUrl'));
 
   const providers = upsertProvider(settings.providers, {
     id: editingProviderId || newId('p'),
@@ -282,15 +283,16 @@ async function removeProviderById(providerId) {
 
   // 至少留一个：空 providers 会被 migrateSettings 当成「没配置」而恢复内置项
   if (settings.providers.length <= 1) {
-    $('providerNote').textContent = '至少保留一个供应商，先新增一个再删这个';
+    $('providerNote').textContent = t('oKeepOneProvider');
     return;
   }
   $('providerNote').textContent = '';
 
   const modelCount = countModelsOf(settings, providerId);
+  const providerName = provider.label || t('oUnnamedProvider');
   const message = modelCount > 0
-    ? `删除「${provider.label || '未命名供应商'}」时，它下面的 ${modelCount} 个模型会一起删除，确定吗？`
-    : `确定删除供应商「${provider.label || '未命名供应商'}」吗？`;
+    ? t('oConfirmDeleteProviderWithModels', [providerName, String(modelCount)])
+    : t('oConfirmDeleteProvider', [providerName]);
   if (!window.confirm(message)) return;
 
   await persist(removeProvider(settings, providerId));
@@ -316,7 +318,7 @@ function fillProviderSelect(selectedId) {
   select.textContent = '';
 
   if (!settings.providers.length) {
-    const opt = el('option', '', '（先新增供应商）');
+    const opt = el('option', '', t('oAddProviderFirstOption'));
     opt.value = '';
     select.append(opt);
     select.disabled = true;
@@ -336,7 +338,7 @@ function fillProviderSelect(selectedId) {
 
 function openModelForm(model) {
   editingModelId = model?.id || null;
-  $('modelFormTitle').textContent = model ? '编辑模型' : '新增模型';
+  $('modelFormTitle').textContent = model ? t('oModelFormEdit') : t('oModelFormAdd');
   $('modelLabel').value = model?.label || '';
   $('modelModel').value = model?.model || '';
   $('modelVision').checked = model?.vision === true;
@@ -357,8 +359,8 @@ async function saveModel() {
   const modelName = $('modelModel').value.trim();
   const label = $('modelLabel').value.trim() || modelName;
 
-  if (!providerId) return setFormMsg('modelFormMsg', '先新增一个供应商');
-  if (!modelName) return setFormMsg('modelFormMsg', '填一下模型名');
+  if (!providerId) return setFormMsg('modelFormMsg', t('oErrNoProvider'));
+  if (!modelName) return setFormMsg('modelFormMsg', t('oErrModelName'));
 
   const id = editingModelId || newId('m');
   const models = upsertModel(settings.models, {
@@ -386,12 +388,12 @@ async function removeModelById(modelId) {
   if (!model) return;
 
   if (settings.models.length <= 1) {
-    $('modelNote').textContent = '至少保留一个模型，先新增一个再删这个';
+    $('modelNote').textContent = t('oKeepOneModel');
     return;
   }
   $('modelNote').textContent = '';
 
-  if (!window.confirm(`确定删除模型「${model.label || model.model || '未命名模型'}」吗？`)) return;
+  if (!window.confirm(t('oConfirmDeleteModel', [model.label || model.model || t('oUnnamedModel')]))) return;
 
   await persist(removeModel(settings, modelId));
   if (editingModelId === modelId) closeModelForm();
@@ -438,11 +440,11 @@ function setModelMsg(text, kind) {
 async function fetchModelList() {
   const btn = $('model-fetch');
   const providerId = $('modelProviderId').value;
-  if (!providerId) return setModelMsg('先新增一个供应商，再来拉列表', 'err');
+  if (!providerId) return setModelMsg(t('oErrFetchNoProvider'), 'err');
 
   btn.disabled = true;
-  btn.textContent = '获取中…';
-  setModelMsg('正在向接口要模型列表…', '');
+  btn.textContent = t('oFetching');
+  setModelMsg(t('oFetchingList'), '');
 
   try {
     const res = await chrome.runtime.sendMessage({ type: 'models:list', providerId });
@@ -452,21 +454,21 @@ async function fetchModelList() {
         ? res.models.filter((name) => typeof name === 'string' && name.trim())
         : [];
       if (!models.length) {
-        setModelMsg('接口没有返回模型，检查一下供应商的地址和密钥', 'err');
+        setModelMsg(t('oErrFetchEmpty'), 'err');
         return;
       }
       fillModelSuggestions(models);
       // 只填候选，不锁输入框：想手填别的模型名照样可以
-      setModelMsg(`获取到 ${models.length} 个模型，可直接选或手填`, 'ok');
+      setModelMsg(t('oFetchOk', [String(models.length)]), 'ok');
     } else {
-      setModelMsg(res?.error || '获取失败，后台没有返回原因', 'err');
+      setModelMsg(res?.error || t('oErrFetchGeneric'), 'err');
     }
   } catch (err) {
     // 后台还没接 models:list 时 sendMessage 会直接 reject
-    setModelMsg('获取失败：' + (err?.message || err), 'err');
+    setModelMsg(t('oFetchFailedPrefix') + (err?.message || err), 'err');
   } finally {
     btn.disabled = false;
-    btn.textContent = '获取列表';
+    btn.textContent = t('oFetchModels');
   }
 }
 
@@ -614,7 +616,7 @@ async function flushSave() {
 
 function flashSaved() {
   const tip = $('savedTip');
-  tip.textContent = '已保存';
+  tip.textContent = t('oSaved');
   tip.classList.add('show');
   setTimeout(() => tip.classList.remove('show'), 1600);
 }
@@ -627,7 +629,7 @@ function profileSignature(value) {
 async function refreshCacheInfo() {
   try {
     const res = await chrome.runtime.sendMessage({ type: 'cache:size' });
-    $('cacheInfo').textContent = res?.ok ? `当前 ${res.size} 条` : '';
+    $('cacheInfo').textContent = res?.ok ? t('oCacheCount', [String(res.size)]) : '';
   } catch {
     $('cacheInfo').textContent = '';
   }
@@ -643,7 +645,7 @@ async function testConnection() {
 
   btn.disabled = true;
   out.className = 'result';
-  out.textContent = '正在请求当前模型…';
+  out.textContent = t('oTesting');
 
   try {
     // 先落盘，后台是从 storage 里解析当前模型的
@@ -658,14 +660,14 @@ async function testConnection() {
     if (res?.ok) {
       const sample = res.sample ?? res.reply ?? res.text ?? '';
       out.className = 'result ok';
-      out.textContent = `连接正常${res.ms ? ` · ${res.ms}ms` : ''}${sample ? `\n示例译文：${sample}` : ''}`;
+      out.textContent = `${t('oTestOk')}${res.ms ? ` · ${res.ms}ms` : ''}${sample ? `\n${t('oTestSample')}${sample}` : ''}`;
     } else {
       out.className = 'result err';
-      out.textContent = `失败：${res?.error || res?.message || '后台没有返回结果'}`;
+      out.textContent = `${t('oTestFailedPrefix')}${res?.error || res?.message || t('oTestNoResult')}`;
     }
   } catch (err) {
     out.className = 'result err';
-    out.textContent = '失败：' + (err?.message || err);
+    out.textContent = t('oTestFailedPrefix') + (err?.message || err);
   } finally {
     btn.disabled = false;
   }
@@ -713,7 +715,7 @@ function bind() {
     const input = $('providerApiKey');
     const showing = input.type === 'text';
     input.type = showing ? 'password' : 'text';
-    $('toggleProviderKey').textContent = showing ? '显示' : '隐藏';
+    $('toggleProviderKey').textContent = showing ? t('oShowKey') : t('oHideKey');
   });
 
   // —— 模型列表 ——
@@ -752,10 +754,10 @@ function bind() {
     try {
       await chrome.runtime.sendMessage({ type: 'cache:clear' });
       $('cacheResult').className = 'result ok';
-      $('cacheResult').textContent = '缓存已清空';
+      $('cacheResult').textContent = t('oCacheCleared');
     } catch {
       $('cacheResult').className = 'result err';
-      $('cacheResult').textContent = '清空失败，后台没响应';
+      $('cacheResult').textContent = t('oCacheClearFailed');
     }
     refreshCacheInfo();
   });
@@ -807,6 +809,11 @@ async function init() {
   renderModels();
   renderActive();
   bind();
+  // 静态文案先本地化；动态区域再渲染一次，避免被 data-i18n 的占位文案盖住
+  localizeDom();
+  renderProviders();
+  renderModels();
+  renderActive();
   refreshCacheInfo();
 }
 

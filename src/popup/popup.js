@@ -10,6 +10,7 @@ import {
   isConfigReady,
   describeActiveModel,
 } from '../shared/model-config.js';
+import { t, localizeDom } from '../shared/i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -53,7 +54,7 @@ function renderModelSelect() {
   if (!settings.models.length) {
     const opt = document.createElement('option');
     opt.value = '';
-    opt.textContent = '（还没有配置模型）';
+    opt.textContent = t('pNoModelsOption');
     select.append(opt);
     select.disabled = true;
     return;
@@ -64,7 +65,7 @@ function renderModelSelect() {
     const provider = settings.providers.find((p) => p.id === model.providerId);
     const opt = document.createElement('option');
     opt.value = model.id;
-    opt.textContent = `${model.label || model.model || '未命名模型'} · ${provider?.label || '未知供应商'}`;
+    opt.textContent = `${model.label || model.model || t('pUnnamedModel')} · ${provider?.label || t('pUnknownProvider')}`;
     select.append(opt);
   }
 
@@ -78,22 +79,22 @@ function renderStatus() {
 
   if (!config) {
     node.className = 'status warn';
-    node.textContent = '还没配置模型，点右上角 ⚙ 去设置';
+    node.textContent = t('pNoModel');
     return;
   }
   if (!isConfigReady(config)) {
     node.className = 'status warn';
-    node.textContent = '缺少 API Key，点 ⚙ 补上（本地地址可忽略）';
+    node.textContent = t('pMissingKey');
     return;
   }
 
   node.className = 'status';
-  node.textContent = `已就绪 · 目标语言 ${settings.targetLang}`;
+  node.textContent = t('pReady', [settings.targetLang]);
 }
 
 function renderImageHint() {
   const config = resolveApiConfig(settings);
-  $('imageHint').textContent = config && !config.vision ? '当前模型未勾选视觉' : '';
+  $('imageHint').textContent = config && !config.vision ? t('pNoVision') : '';
 }
 
 function showToast(text) {
@@ -109,7 +110,7 @@ function showToast(text) {
 /* ------------------------------------------------------------------ */
 
 async function sendToTab(type) {
-  if (!activeTab?.id) throw new Error('找不到当前标签页');
+  if (!activeTab?.id) throw new Error(t('pNoActiveTab'));
   return chrome.tabs.sendMessage(activeTab.id, { type }, { frameId: 0 });
 }
 
@@ -162,7 +163,7 @@ async function init() {
     await patchSettings({ activeModelId: model.id });
     renderStatus();
     renderImageHint();
-    showToast(`已切换到 ${describeActiveModel(settings)}`);
+    showToast(t('pSwitchedTo', [describeActiveModel(settings)]));
   });
 
   $('translatePage').addEventListener('click', async () => {
@@ -173,17 +174,17 @@ async function init() {
       window.close();
     } catch {
       btn.disabled = false;
-      flash(btn, '此页面不支持');
+      flash(btn, t('pUnsupported'));
     }
   });
 
   $('restorePage').addEventListener('click', async () => {
     try {
       await sendToTab('restore-page');
-      flash($('restorePage'), '已还原');
+      flash($('restorePage'), t('pRestored'));
       setTimeout(() => window.close(), 500);
     } catch {
-      flash($('restorePage'), '此页面不支持');
+      flash($('restorePage'), t('pUnsupported'));
     }
   });
 
@@ -216,11 +217,17 @@ async function init() {
   $('clearCache').addEventListener('click', async () => {
     try {
       await chrome.runtime.sendMessage({ type: 'cache:clear' });
-      flash($('clearCache'), '已清空');
+      flash($('clearCache'), t('pCacheCleared'));
     } catch {
-      flash($('clearCache'), '清空失败');
+      flash($('clearCache'), t('pCacheClearFailed'));
     }
   });
+
+  // 静态文案本地化后，把动态区域再渲染一次，避免被 data-i18n 的占位文案盖住
+  localizeDom();
+  renderModelSelect();
+  renderStatus();
+  renderImageHint();
 }
 
 document.addEventListener('DOMContentLoaded', init);

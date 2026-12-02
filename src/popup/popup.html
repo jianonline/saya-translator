@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Saya 翻译</title>
+  <title data-i18n="pPageTitle">Saya 翻译</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -11,16 +11,16 @@
     <div class="brand">
       <span class="logo">译</span>
       <div class="brand-text">
-        <strong>Saya 翻译</strong>
+        <strong data-i18n="pAppName">Saya 翻译</strong>
         <span class="host" id="host">—</span>
       </div>
     </div>
-    <button class="icon-btn" id="openOptions" title="设置">⚙</button>
+    <button class="icon-btn" id="openOptions" title="设置" data-i18n-title="pSettings">⚙</button>
   </header>
 
   <div class="model-bar">
-    <span class="model-label">模型</span>
-    <select id="modelSelect" title="切换当前模型"></select>
+    <span class="model-label" data-i18n="pModelLabel">模型</span>
+    <select id="modelSelect" title="切换当前模型" data-i18n-title="pSwitchModel"></select>
   </div>
 
   <div class="status" id="status"></div>
@@ -28,30 +28,30 @@
   <main class="actions">
     <button class="primary" id="translatePage">
       <span class="ico">◧</span>
-      翻译本页
+      <span data-i18n="pTranslatePage">翻译本页</span>
     </button>
     <button class="ghost" id="restorePage">
       <span class="ico">↺</span>
-      还原
+      <span data-i18n="pRestore">还原</span>
     </button>
   </main>
 
   <section class="settings">
     <label class="row">
-      <span>划词气泡</span>
+      <span data-i18n="pAutoBubble">划词气泡</span>
       <input type="checkbox" id="autoBubble" />
     </label>
 
     <label class="row">
-      <span>显示方式</span>
+      <span data-i18n="pDisplayMode">显示方式</span>
       <select id="displayMode">
-        <option value="bilingual">双语对照</option>
-        <option value="replace">直接替换</option>
+        <option value="bilingual" data-i18n="pBilingual">双语对照</option>
+        <option value="replace" data-i18n="pReplace">直接替换</option>
       </select>
     </label>
 
     <label class="row">
-      <span>目标语言</span>
+      <span data-i18n="pTargetLang">目标语言</span>
       <select id="targetLang">
         <option>简体中文</option>
         <option>繁體中文</option>
@@ -66,19 +66,19 @@
     </label>
 
     <label class="row">
-      <span>图片文字 <em class="hint" id="imageHint"></em></span>
+      <span><span data-i18n="pImageText">图片文字</span> <em class="hint" id="imageHint"></em></span>
       <input type="checkbox" id="imageTranslate" />
     </label>
 
     <label class="row">
-      <span>译文缓存</span>
+      <span data-i18n="pCacheEnabled">译文缓存</span>
       <input type="checkbox" id="cacheEnabled" />
     </label>
   </section>
 
   <footer class="foot">
-    <span class="tip">划词后点「译」，或按 Alt+T</span>
-    <button class="link" id="clearCache">清缓存</button>
+    <span class="tip" data-i18n="pFooterTip">划词后点「译」，或按 Alt+T</span>
+    <button class="link" id="clearCache" data-i18n="pClearCache">清缓存</button>
   </footer>
 
   <div class="toast" id="toast"></div>

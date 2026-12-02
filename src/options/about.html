@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>关于 Saya 翻译</title>
+  <title data-i18n="aPageTitle">关于 Saya 翻译</title>
   <link rel="stylesheet" href="about.css" />
 </head>
 <body>
@@ -11,75 +11,75 @@
     <header class="hero">
       <div class="logo">译</div>
       <div class="hero-text">
-        <h1>关于 Saya 翻译</h1>
-        <p class="sub">本地优先的 AI 网页翻译扩展，自带模型接口。</p>
-        <p class="version-line">版本 <span id="version">—</span></p>
+        <h1 data-i18n="aTitle">关于 Saya 翻译</h1>
+        <p class="sub" data-i18n="aSubtitle">本地优先的 AI 网页翻译扩展，自带模型接口。</p>
+        <p class="version-line"><span data-i18n="aVersion">版本</span> <span id="version">—</span></p>
       </div>
     </header>
 
     <section class="card">
-      <h2>链接</h2>
+      <h2 data-i18n="aLinksTitle">链接</h2>
       <ul class="links">
         <li>
           <a href="https://github.com/jianonline/saya-translator" target="_blank" rel="noopener">
-            GitHub 仓库
-            <em>源码、更新记录</em>
+            <span data-i18n="aRepoLabel">GitHub 仓库</span>
+            <em data-i18n="aRepoHint">源码、更新记录</em>
           </a>
         </li>
         <li>
           <a href="https://jianonline.github.io/saya-translator/privacy.html" target="_blank" rel="noopener">
-            隐私政策
-            <em>说明收集了什么（其实只有本地设置）</em>
+            <span data-i18n="aPrivacyLabel">隐私政策</span>
+            <em data-i18n="aPrivacyHint">说明收集了什么（其实只有本地设置）</em>
           </a>
         </li>
         <li>
           <a href="https://github.com/jianonline/saya-translator/issues" target="_blank" rel="noopener">
-            问题反馈
-            <em>遇到 bug 或想加功能，来这里说</em>
+            <span data-i18n="aIssuesLabel">问题反馈</span>
+            <em data-i18n="aIssuesHint">遇到 bug 或想加功能，来这里说</em>
           </a>
         </li>
       </ul>
     </section>
 
     <section class="card">
-      <h2>快捷键</h2>
+      <h2 data-i18n="aShortcutsTitle">快捷键</h2>
       <table class="keys">
         <thead>
           <tr>
-            <th scope="col">快捷键</th>
-            <th scope="col">作用</th>
+            <th scope="col" data-i18n="aShortcutCol">快捷键</th>
+            <th scope="col" data-i18n="aActionCol">作用</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td><kbd>Alt</kbd><span class="plus">+</span><kbd>T</kbd></td>
-            <td>翻译选中文字</td>
+            <td data-i18n="aShortcutSelection">翻译选中文字</td>
           </tr>
           <tr>
             <td><kbd>Alt</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>T</kbd></td>
-            <td>翻译或还原整页</td>
+            <td data-i18n="aShortcutPage">翻译或还原整页</td>
           </tr>
           <tr>
             <td><kbd>Alt</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>I</kbd></td>
-            <td>翻译本页图片</td>
+            <td data-i18n="aShortcutImages">翻译本页图片</td>
           </tr>
         </tbody>
       </table>
-      <p class="hint">快捷键可以在 Chrome 的「扩展程序 → 键盘快捷键」里改。</p>
+      <p class="hint" data-i18n="aShortcutHint">快捷键可以在 Chrome 的「扩展程序 → 键盘快捷键」里改。</p>
     </section>
 
     <section class="card">
-      <h2>数据说明</h2>
+      <h2 data-i18n="aDataTitle">数据说明</h2>
       <ul class="notes">
-        <li>密钥只存本地，不会上传到任何服务器。</li>
-        <li>译文只发给你自己配置的接口，不经过我们。</li>
-        <li>译文缓存最多 2000 条，随时可以在设置页清空。</li>
+        <li data-i18n="aDataKey">密钥只存本地，不会上传到任何服务器。</li>
+        <li data-i18n="aDataEndpoint">译文只发给你自己配置的接口，不经过我们。</li>
+        <li data-i18n="aDataCache">译文缓存最多 2000 条，随时可以在设置页清空。</li>
       </ul>
     </section>
 
     <footer class="foot">
       <span class="license">MIT License · 2026</span>
-      <a class="back" href="options.html">返回设置</a>
+      <a class="back" href="options.html" data-i18n="aBack">返回设置</a>
     </footer>
   </div>
 

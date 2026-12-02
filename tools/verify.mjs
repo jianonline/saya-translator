@@ -280,7 +280,7 @@ try {
 }
 
 // ---------------------------------------------------------------- 4. 一致性
-console.log('\n[4/4] 其他一致性');
+console.log('\n[4/5] 其他一致性');
 try {
   const { DEFAULT_SETTINGS } = await import(pathToFileURL(path.join(tmp, 'src/shared/defaults.mjs')).href);
   check(Array.isArray(DEFAULT_SETTINGS?.providers) && DEFAULT_SETTINGS.providers.length > 0,
@@ -312,6 +312,62 @@ try {
   check(/imageTranslate/.test(content), 'content.js 读取图片翻译开关');
 } catch (err) {
   bad('一致性检查', err.message);
+}
+
+// ---------------------------------------------------------------- 5. 多语言
+console.log('\n[5/5] 多语言（_locales）');
+try {
+  const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
+  const zh = readJson('_locales/zh_CN/messages.json');
+  const en = readJson('_locales/en/messages.json');
+
+  const zhKeys = Object.keys(zh).sort();
+  const enKeys = Object.keys(en).sort();
+  check(zhKeys.length > 0, 'zh_CN 有文案条目', zhKeys.length);
+  check(JSON.stringify(zhKeys) === JSON.stringify(enKeys),
+    'zh_CN 与 en 的 key 完全一致',
+    `zh=${zhKeys.length} en=${enKeys.length} 差集=${zhKeys.filter((k) => !enKeys.includes(k)).concat(enKeys.filter((k) => !zhKeys.includes(k))).join(',')}`);
+
+  const manifest = readJson('manifest.json');
+  check(manifest.default_locale === 'zh_CN', 'manifest 声明 default_locale=zh_CN', manifest.default_locale);
+  check(manifest.name === '__MSG_extName__', 'manifest name 走 _locales', manifest.name);
+  check(manifest.description === '__MSG_extDesc__', 'manifest description 走 _locales', manifest.description);
+
+  // 每条 message 里用到的 $TOKEN$ 都必须在 placeholders 里定义，否则 Chrome 会拒绝加载
+  const badPlaceholders = [];
+  for (const [file, table] of [['zh_CN', zh], ['en', en]]) {
+    for (const [key, entry] of Object.entries(table)) {
+      const tokens = [...String(entry.message || '').matchAll(/\$([A-Za-z0-9_]+)\$/g)].map((m) => m[1].toLowerCase());
+      const declared = Object.keys(entry.placeholders || {}).map((p) => p.toLowerCase());
+      for (const token of tokens) {
+        if (!declared.includes(token)) badPlaceholders.push(`${file}:${key}:${token}`);
+      }
+    }
+  }
+  check(badPlaceholders.length === 0, '所有 $TOKEN$ 都有 placeholders 定义', badPlaceholders.join(' ') || '—');
+
+  // 代码与页面里引用的 key 必须两种语言都有
+  const files = [];
+  const walk = (dir) => {
+    for (const name of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${name.name}`;
+      if (name.isDirectory()) walk(rel);
+      else if (/\.(js|html)$/.test(name.name)) files.push(rel);
+    }
+  };
+  walk('src');
+
+  const used = new Set();
+  for (const rel of files) {
+    const text = fs.readFileSync(path.join(root, rel), 'utf8');
+    for (const m of text.matchAll(/\bt\(\s*'([A-Za-z0-9_]+)'/g)) used.add(m[1]);
+    for (const m of text.matchAll(/data-i18n(?:-title|-placeholder|-aria)?="([A-Za-z0-9_]+)"/g)) used.add(m[1]);
+  }
+  const missing = [...used].filter((k) => !zh[k] || !en[k]);
+  check(used.size > 0, '代码/页面里引用了 i18n key', used.size);
+  check(missing.length === 0, '引用的 key 在两种语言里都存在', missing.join(',') || '—');
+} catch (err) {
+  bad('多语言检查', err.message);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

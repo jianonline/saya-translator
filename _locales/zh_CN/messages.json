@@ -1,0 +1,713 @@
+{
+  "extName": {
+    "message": "Saya 翻译 · AI Translator"
+  },
+  "extDesc": {
+    "message": "划词 / 整页 / 图片 AI 翻译，支持多供应商多模型切换（OpenAI 兼容接口）。"
+  },
+  "menuSelection": {
+    "message": "用 Saya 翻译「%s」"
+  },
+  "menuPage": {
+    "message": "Saya：翻译整页"
+  },
+  "menuImages": {
+    "message": "Saya：翻译本页图片"
+  },
+  "menuRestore": {
+    "message": "Saya：还原整页"
+  },
+  "cBubbleTitle": {
+    "message": "翻译选中文本"
+  },
+  "cBubbleLabel": {
+    "message": "译"
+  },
+  "cPanelTitle": {
+    "message": "Saya 翻译"
+  },
+  "cPanelClose": {
+    "message": "关闭"
+  },
+  "cPanelCopy": {
+    "message": "复制"
+  },
+  "cLoading": {
+    "message": "翻译中…"
+  },
+  "cEmptyReply": {
+    "message": "（没有返回内容）"
+  },
+  "cCopied": {
+    "message": "已复制"
+  },
+  "cErrorGeneric": {
+    "message": "翻译失败"
+  },
+  "cErrConnect": {
+    "message": "与后台的连接已断开，刷新页面后再试"
+  },
+  "cErrTimeout": {
+    "message": "等待后台响应超时，刷新页面后再试"
+  },
+  "cErrNoPort": {
+    "message": "无法与后台通信：$MSG$",
+    "placeholders": {
+      "msg": {
+        "content": "$1"
+      }
+    }
+  },
+  "cErrTranslate": {
+    "message": "翻译失败：$MSG$",
+    "placeholders": {
+      "msg": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastSelectText": {
+    "message": "先选中要翻译的文字"
+  },
+  "cToastTooLong": {
+    "message": "选中的内容太长（$N$ 字），请分段翻译",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastBusy": {
+    "message": "正在翻译中，等这一轮结束"
+  },
+  "cToastAlready": {
+    "message": "这一页已经翻译过了，先还原再翻"
+  },
+  "cToastEmptyPage": {
+    "message": "这个页面没有找到可翻译的文本"
+  },
+  "cToastStart": {
+    "message": "开始翻译 · 共 $N$ 段",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastProgress": {
+    "message": "翻译中 $DONE$/$TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "cToastDone": {
+    "message": "翻译完成 · $DONE$/$TOTAL$ 段",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "cToastRestored": {
+    "message": "已还原原文"
+  },
+  "cToastBlocked": {
+    "message": "这个网站在禁用名单里，先去设置里移除"
+  },
+  "cToastImgBusy": {
+    "message": "图片还在识别中，等这一轮结束"
+  },
+  "cToastImgOff": {
+    "message": "图片翻译没打开，去设置页开启"
+  },
+  "cToastImgNone": {
+    "message": "没找到可翻译的图片"
+  },
+  "cToastImgStart": {
+    "message": "正在识别 $N$ 张图片…",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastImgDone": {
+    "message": "图片翻译完成 · $OK$ 张",
+    "placeholders": {
+      "ok": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastImgDoneFailed": {
+    "message": "图片翻译完成 · $OK$ 张，$FAILED$ 张失败",
+    "placeholders": {
+      "ok": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      }
+    }
+  },
+  "cToastImgFailed": {
+    "message": "图片翻译失败：$MSG$",
+    "placeholders": {
+      "msg": {
+        "content": "$1"
+      }
+    }
+  },
+  "oPageTitle": {
+    "message": "Saya 翻译 · 设置"
+  },
+  "oAppName": {
+    "message": "Saya 翻译"
+  },
+  "oHeroDesc": {
+    "message": "接入任意 OpenAI 兼容接口，划词 / 整页翻译。所有配置只保存在本机浏览器里。"
+  },
+  "oCurrentModel": {
+    "message": "当前模型"
+  },
+  "oNoModel": {
+    "message": "未配置模型"
+  },
+  "oTestConnection": {
+    "message": "测试连接"
+  },
+  "oProvidersTitle": {
+    "message": "供应商"
+  },
+  "oProvidersHint": {
+    "message": "地址和密钥放在供应商里，一个供应商下可以挂多个模型。密钥只保存在本机。"
+  },
+  "oAddProvider": {
+    "message": "＋ 新增供应商"
+  },
+  "oProviderFormAdd": {
+    "message": "新增供应商"
+  },
+  "oProviderFormEdit": {
+    "message": "编辑供应商"
+  },
+  "oProviderName": {
+    "message": "名称"
+  },
+  "oBaseUrlLabel": {
+    "message": "接口地址"
+  },
+  "oBaseUrlHint": {
+    "message": "Base URL，填到 /v1 或直接填完整 /chat/completions"
+  },
+  "oApiKeyHint": {
+    "message": "本地模型可留空"
+  },
+  "oShowKey": {
+    "message": "显示"
+  },
+  "oHideKey": {
+    "message": "隐藏"
+  },
+  "oSave": {
+    "message": "保存"
+  },
+  "oCancel": {
+    "message": "取消"
+  },
+  "oModelsTitle": {
+    "message": "模型"
+  },
+  "oModelsHint": {
+    "message": "每行左侧的圆点是「当前模型」，翻译时用它。模型名是发给接口的那个 model 字段。"
+  },
+  "oAddModel": {
+    "message": "＋ 新增模型"
+  },
+  "oModelFormAdd": {
+    "message": "新增模型"
+  },
+  "oModelFormEdit": {
+    "message": "编辑模型"
+  },
+  "oModelLabel": {
+    "message": "名称"
+  },
+  "oModelLabelHint": {
+    "message": "列表里显示的名字"
+  },
+  "oProviderBelongs": {
+    "message": "所属供应商"
+  },
+  "oModelIdLabel": {
+    "message": "模型名"
+  },
+  "oModelIdHint": {
+    "message": "接口里的 model 字段，可以直接手填"
+  },
+  "oFetchModels": {
+    "message": "获取列表"
+  },
+  "oFetching": {
+    "message": "获取中…"
+  },
+  "oFetchingList": {
+    "message": "正在向接口要模型列表…"
+  },
+  "oFetchOk": {
+    "message": "获取到 $N$ 个模型，可直接选或手填",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "oErrFetchEmpty": {
+    "message": "接口没有返回模型，检查一下供应商的地址和密钥"
+  },
+  "oErrFetchGeneric": {
+    "message": "获取失败，后台没有返回原因"
+  },
+  "oFetchFailedPrefix": {
+    "message": "获取失败："
+  },
+  "oErrFetchNoProvider": {
+    "message": "先新增一个供应商，再来拉列表"
+  },
+  "oVisionLabel": {
+    "message": "支持视觉"
+  },
+  "oVisionHint": {
+    "message": "勾选后才能翻译图片里的文字"
+  },
+  "oTemperature": {
+    "message": "温度"
+  },
+  "oTimeout": {
+    "message": "超时（毫秒）"
+  },
+  "oImageTitle": {
+    "message": "图片翻译"
+  },
+  "oVisionWarn": {
+    "message": "当前模型没勾选视觉，图片会被跳过"
+  },
+  "oImageTranslateToggle": {
+    "message": "整页翻译时同时翻译图片里的文字"
+  },
+  "oImageMax": {
+    "message": "每页最多处理几张图"
+  },
+  "oImageMinSide": {
+    "message": "忽略小于 N 像素的小图标"
+  },
+  "oImageHint": {
+    "message": "需要当前模型支持视觉（在模型里勾选）。图片会多花一些额度，小图标会被直接跳过。"
+  },
+  "oBehaviorTitle": {
+    "message": "翻译行为"
+  },
+  "oSourceLang": {
+    "message": "源语言"
+  },
+  "oAutoDetect": {
+    "message": "自动识别"
+  },
+  "oTargetLang": {
+    "message": "目标语言"
+  },
+  "oDisplayMode": {
+    "message": "整页显示方式"
+  },
+  "oDisplayBilingual": {
+    "message": "双语对照（原文 + 译文）"
+  },
+  "oDisplayReplace": {
+    "message": "直接替换原文"
+  },
+  "oAutoBubble": {
+    "message": "划词后自动出现气泡"
+  },
+  "oGlossaryLabel": {
+    "message": "术语表"
+  },
+  "oGlossaryHint": {
+    "message": "每行一条，例如：Transformer=变换器"
+  },
+  "oGlossaryPlaceholder": {
+    "message": "prompt=提示词\ntoken=词元"
+  },
+  "oExtraPromptLabel": {
+    "message": "追加提示词"
+  },
+  "oExtraPromptHint": {
+    "message": "想换语气 / 风格时写这里"
+  },
+  "oExtraPromptPlaceholder": {
+    "message": "例如：译文尽量口语化，保留 Markdown 格式"
+  },
+  "oRulesTitle": {
+    "message": "使用规则"
+  },
+  "oRulesHint": {
+    "message": "规则跟着这份设置一起存在本机。网址一行一条，语言代码可以用逗号或空格分隔。"
+  },
+  "oBlockSitesLabel": {
+    "message": "完全不翻译的网站"
+  },
+  "oBlockSitesHint": {
+    "message": "这些网站完全不运行"
+  },
+  "oAutoSitesLabel": {
+    "message": "自动翻译整页"
+  },
+  "oAutoSitesHint": {
+    "message": "进入这些网站自动翻译整页"
+  },
+  "oAlwaysLangsLabel": {
+    "message": "总是翻译这些语言"
+  },
+  "oAlwaysLangsHint": {
+    "message": "语言代码"
+  },
+  "oNeverLangsLabel": {
+    "message": "永不翻译这些语言"
+  },
+  "oNeverLangsHint": {
+    "message": "语言代码"
+  },
+  "oUrlExample": {
+    "message": "示例：example.com、*.example.com、example.com/docs/*"
+  },
+  "oLangExample": {
+    "message": "示例：en、ja、zh-CN"
+  },
+  "oPerfTitle": {
+    "message": "性能与缓存"
+  },
+  "oChunkSize": {
+    "message": "每批最大字符数"
+  },
+  "oConcurrency": {
+    "message": "并发请求数"
+  },
+  "oCacheEnable": {
+    "message": "启用译文缓存"
+  },
+  "oCacheCount": {
+    "message": "当前 $N$ 条",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "oClearCache": {
+    "message": "清空缓存"
+  },
+  "oSaveSettings": {
+    "message": "保存设置"
+  },
+  "oSaved": {
+    "message": "已保存"
+  },
+  "oAboutLink": {
+    "message": "关于 Saya 翻译"
+  },
+  "oNoKey": {
+    "message": "未填密钥"
+  },
+  "oNoModelDetail": {
+    "message": "还没有可用的模型，先在下面配一个供应商和模型"
+  },
+  "oMissingKey": {
+    "message": "缺少 API Key（本地地址可忽略）"
+  },
+  "oNoProviders": {
+    "message": "还没有供应商，点下面「新增供应商」。"
+  },
+  "oUnnamedProvider": {
+    "message": "未命名供应商"
+  },
+  "oModelCount": {
+    "message": "$N$ 个模型",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "oNoBaseUrl": {
+    "message": "未填地址"
+  },
+  "oEdit": {
+    "message": "编辑"
+  },
+  "oDelete": {
+    "message": "删除"
+  },
+  "oNoModels": {
+    "message": "还没有模型，点下面「新增模型」。"
+  },
+  "oSetActive": {
+    "message": "设为当前模型"
+  },
+  "oUnnamedModel": {
+    "message": "未命名模型"
+  },
+  "oVisionBadge": {
+    "message": "视觉"
+  },
+  "oActiveBadge": {
+    "message": "当前"
+  },
+  "oProviderDeleted": {
+    "message": "供应商已删除"
+  },
+  "oNoModelName": {
+    "message": "未填模型名"
+  },
+  "oErrProviderName": {
+    "message": "给供应商起个名字"
+  },
+  "oErrBaseUrl": {
+    "message": "填一下接口地址"
+  },
+  "oConfirmDeleteProvider": {
+    "message": "确定删除供应商「$NAME$」吗？",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "oConfirmDeleteProviderWithModels": {
+    "message": "删除「$NAME$」时，它下面的 $N$ 个模型会一起删除，确定吗？",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      }
+    }
+  },
+  "oKeepOneProvider": {
+    "message": "至少保留一个供应商，先新增一个再删这个"
+  },
+  "oAddProviderFirstOption": {
+    "message": "（先新增供应商）"
+  },
+  "oErrNoProvider": {
+    "message": "先新增一个供应商"
+  },
+  "oErrModelName": {
+    "message": "填一下模型名"
+  },
+  "oKeepOneModel": {
+    "message": "至少保留一个模型，先新增一个再删这个"
+  },
+  "oConfirmDeleteModel": {
+    "message": "确定删除模型「$NAME$」吗？",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "oTesting": {
+    "message": "正在请求当前模型…"
+  },
+  "oTestOk": {
+    "message": "连接正常"
+  },
+  "oTestSample": {
+    "message": "示例译文："
+  },
+  "oTestNoResult": {
+    "message": "后台没有返回结果"
+  },
+  "oTestFailedPrefix": {
+    "message": "失败："
+  },
+  "oCacheCleared": {
+    "message": "缓存已清空"
+  },
+  "oCacheClearFailed": {
+    "message": "清空失败，后台没响应"
+  },
+  "pPageTitle": {
+    "message": "Saya 翻译"
+  },
+  "pAppName": {
+    "message": "Saya 翻译"
+  },
+  "pSettings": {
+    "message": "设置"
+  },
+  "pModelLabel": {
+    "message": "模型"
+  },
+  "pSwitchModel": {
+    "message": "切换当前模型"
+  },
+  "pTranslatePage": {
+    "message": "翻译本页"
+  },
+  "pRestore": {
+    "message": "还原"
+  },
+  "pAutoBubble": {
+    "message": "划词气泡"
+  },
+  "pDisplayMode": {
+    "message": "显示方式"
+  },
+  "pBilingual": {
+    "message": "双语对照"
+  },
+  "pReplace": {
+    "message": "直接替换"
+  },
+  "pTargetLang": {
+    "message": "目标语言"
+  },
+  "pImageText": {
+    "message": "图片文字"
+  },
+  "pCacheEnabled": {
+    "message": "译文缓存"
+  },
+  "pFooterTip": {
+    "message": "划词后点「译」，或按 Alt+T"
+  },
+  "pClearCache": {
+    "message": "清缓存"
+  },
+  "pNoModelsOption": {
+    "message": "（还没有配置模型）"
+  },
+  "pUnnamedModel": {
+    "message": "未命名模型"
+  },
+  "pUnknownProvider": {
+    "message": "未知供应商"
+  },
+  "pNoModel": {
+    "message": "还没配置模型，点右上角 ⚙ 去设置"
+  },
+  "pMissingKey": {
+    "message": "缺少 API Key，点 ⚙ 补上（本地地址可忽略）"
+  },
+  "pReady": {
+    "message": "已就绪 · 目标语言 $LANG$",
+    "placeholders": {
+      "lang": {
+        "content": "$1"
+      }
+    }
+  },
+  "pNoVision": {
+    "message": "当前模型未勾选视觉"
+  },
+  "pSwitchedTo": {
+    "message": "已切换到 $MODEL$",
+    "placeholders": {
+      "model": {
+        "content": "$1"
+      }
+    }
+  },
+  "pNoActiveTab": {
+    "message": "找不到当前标签页"
+  },
+  "pUnsupported": {
+    "message": "此页面不支持"
+  },
+  "pRestored": {
+    "message": "已还原"
+  },
+  "pCacheCleared": {
+    "message": "已清空"
+  },
+  "pCacheClearFailed": {
+    "message": "清空失败"
+  },
+  "aPageTitle": {
+    "message": "关于 Saya 翻译"
+  },
+  "aTitle": {
+    "message": "关于 Saya 翻译"
+  },
+  "aSubtitle": {
+    "message": "本地优先的 AI 网页翻译扩展，自带模型接口。"
+  },
+  "aVersion": {
+    "message": "版本"
+  },
+  "aLinksTitle": {
+    "message": "链接"
+  },
+  "aRepoLabel": {
+    "message": "GitHub 仓库"
+  },
+  "aRepoHint": {
+    "message": "源码、更新记录"
+  },
+  "aPrivacyLabel": {
+    "message": "隐私政策"
+  },
+  "aPrivacyHint": {
+    "message": "说明收集了什么（其实只有本地设置）"
+  },
+  "aIssuesLabel": {
+    "message": "问题反馈"
+  },
+  "aIssuesHint": {
+    "message": "遇到 bug 或想加功能，来这里说"
+  },
+  "aShortcutsTitle": {
+    "message": "快捷键"
+  },
+  "aShortcutCol": {
+    "message": "快捷键"
+  },
+  "aActionCol": {
+    "message": "作用"
+  },
+  "aShortcutSelection": {
+    "message": "翻译选中文字"
+  },
+  "aShortcutPage": {
+    "message": "翻译或还原整页"
+  },
+  "aShortcutImages": {
+    "message": "翻译本页图片"
+  },
+  "aShortcutHint": {
+    "message": "快捷键可以在 Chrome 的「扩展程序 → 键盘快捷键」里改。"
+  },
+  "aDataTitle": {
+    "message": "数据说明"
+  },
+  "aDataKey": {
+    "message": "密钥只存本地，不会上传到任何服务器。"
+  },
+  "aDataEndpoint": {
+    "message": "译文只发给你自己配置的接口，不经过我们。"
+  },
+  "aDataCache": {
+    "message": "译文缓存最多 2000 条，随时可以在设置页清空。"
+  },
+  "aBack": {
+    "message": "返回设置"
+  }
+}
