@@ -24,3 +24,6 @@ desktop.ini
 
 # 鏃ュ織
 *.log
+
+# 截图中间产物
+store/screenshots/raw/
