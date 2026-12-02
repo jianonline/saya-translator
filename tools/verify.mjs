@@ -221,9 +221,21 @@ try {
   const cfg = resolveApiConfig(legacy);
   check(cfg?.apiBaseUrl === 'https://x.test/v1' && cfg?.model === 'foo', 'resolveApiConfig: 解析出地址与模型名', cfg);
 
-  const dropped = removeProvider(blank, blank.providers[0].id);
-  check(dropped.providers.length === blank.providers.length - 1, 'removeProvider: 供应商被删掉', dropped.providers.length);
-  check(dropped.activeModelId && dropped.models.every((m) => m.providerId !== blank.providers[0].id),
+  // 多供应商场景：删其中一个要连带删模型并把选中项重选到剩余模型（不依赖默认值数量）。
+  const multi = migrateSettings({
+    providers: [
+      { id: 'p-a', label: 'A', apiBaseUrl: 'https://a.test/v1', apiKey: '' },
+      { id: 'p-b', label: 'B', apiBaseUrl: 'https://b.test/v1', apiKey: '' },
+    ],
+    models: [
+      { id: 'm-a', label: 'A 模型', providerId: 'p-a', model: 'a', vision: false },
+      { id: 'm-b', label: 'B 模型', providerId: 'p-b', model: 'b', vision: false },
+    ],
+    activeModelId: 'm-a',
+  });
+  const dropped = removeProvider(multi, 'p-a');
+  check(dropped.providers.length === multi.providers.length - 1, 'removeProvider: 供应商被删掉', dropped.providers.length);
+  check(dropped.activeModelId === 'm-b' && dropped.models.every((m) => m.providerId !== 'p-a'),
     'removeProvider: 连带删模型并重选当前模型', dropped.activeModelId);
 
   // 回归：删掉唯一带模型的供应商会留下「有供应商、没有模型」的中间态，

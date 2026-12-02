@@ -52,6 +52,8 @@ Context menu entries are also provided for **Translate selection**, **Translate 
 
 ## Endpoint Examples
 
+> On first install only **DeepSeek** is built in (API key empty — fill in your own). Every other service below is an optional example; add it manually in Settings → Providers.
+
 | Service | Base URL | Example Model |
 | --- | --- | --- |
 | DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
@@ -232,8 +234,8 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 ```bash
-git tag v0.4.1
-git push origin v0.4.1
+git tag v0.4.2
+git push origin v0.4.2
 ```
 
 The workflow verifies that the tag matches `manifest.json`, runs both verification scripts, packages `saya-translator.zip` (and `saya-translator.crx` if `CRX_PRIVATE_KEY` is configured), generates `SHA256SUMS.txt`, and publishes a GitHub Release.

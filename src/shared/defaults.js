@@ -18,12 +18,6 @@ export const DEFAULT_PROVIDERS = [
     apiBaseUrl: 'https://api.deepseek.com/v1',
     apiKey: '',
   },
-  {
-    id: 'p-local',
-    label: '本地 (8092)',
-    apiBaseUrl: 'http://127.0.0.1:8092/v1',
-    apiKey: '',
-  },
 ];
 
 /** 内置模型，用户可改可删 */
@@ -34,13 +28,6 @@ export const DEFAULT_MODELS = [
     providerId: 'p-deepseek',
     model: 'deepseek-chat',
     vision: false,
-  },
-  {
-    id: 'm-local-default',
-    label: '本地模型',
-    providerId: 'p-local',
-    model: 'local-model',
-    vision: true,
   },
 ];
 

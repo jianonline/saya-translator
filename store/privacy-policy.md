@@ -51,7 +51,7 @@ API Key 以明文形式保存在浏览器扩展的本地存储中，只有本扩
 
 ### 联系方式
 
-GitHub Issues：<你的仓库 Issues 地址，或邮箱>
+GitHub Issues：https://github.com/jianonline/saya-translator/issues
 
 ---
 
@@ -104,4 +104,4 @@ Updates will be reflected in the date above and in `store/privacy-policy.md` in 
 
 ### Contact
 
-GitHub Issues: <your repository issues URL, or email>
+GitHub Issues: https://github.com/jianonline/saya-translator/issues
