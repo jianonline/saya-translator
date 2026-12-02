@@ -1,5 +1,6 @@
 param(
-    [int]$Port = 9336
+    [int]$Port = 9336,
+    [string]$Lang = "zh"
 )
 
 $ErrorActionPreference = "Continue"
@@ -7,15 +8,20 @@ $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
 $prof = Join-Path $env:TEMP ("saya-shot-prof-" + [guid]::NewGuid().ToString("N").Substring(0, 6))
 $errLog = Join-Path $env:TEMP "saya-shot-chrome.err"
 
-Start-Process -FilePath $chrome -ArgumentList @(
+$argsList = @(
     "--headless=new",
     "--user-data-dir=$prof",
     "--enable-unsafe-extension-debugging",
     "--remote-debugging-port=$Port",
     "--no-first-run",
-    "--no-default-browser-check",
-    "about:blank"
-) -RedirectStandardError $errLog -WindowStyle Hidden | Out-Null
+    "--no-default-browser-check"
+)
+if ($Lang -eq "en") {
+    $argsList += "--lang=en-US"
+}
+$argsList += "about:blank"
+
+Start-Process -FilePath $chrome -ArgumentList $argsList -RedirectStandardError $errLog -WindowStyle Hidden | Out-Null
 
 $ready = $false
 for ($i = 0; $i -lt 60; $i++) {
@@ -34,6 +40,7 @@ if (-not $ready) {
 }
 
 $env:SAYA_CDP = "http://127.0.0.1:$Port"
+$env:SAYA_LANG = $Lang
 $env:PYTHONIOENCODING = "utf-8"
 
 Push-Location (Join-Path $PSScriptRoot "..\..")

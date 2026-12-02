@@ -166,6 +166,55 @@ VISION = {
     ]
 }
 
+# 日文译文集：英文界面截图里把英文文章翻成日语，展示「真实外语翻译」场景。
+TRANSLATIONS_JA = {
+    "Field Notes": "Field Notes",
+    "Engineering": "エンジニアリング",
+    "Product": "プロダクト",
+    "Subscribe": "購読",
+    "Infrastructure": "インフラストラクチャ",
+    "Why local-first AI changes everything": "なぜローカルファーストのAIがすべてを変えるのか",
+    "Mira Chen": "Mira Chen",
+    "Nov 28": "11月28日",
+    "8 min read": "読了8分",
+    "Local-first AI is quietly changing how we build software, and most teams have not noticed yet.":
+        "ローカルファーストのAIは、私たちのソフトウェアの作り方を静かに変えつつあり、多くのチームはまだそれに気づいていない。",
+    "Instead of sending every keystroke to a data center, the model runs on the machine in front of you.":
+        "すべてのキー入力をデータセンターへ送る代わりに、モデルは目の前のマシン上で動く。",
+    "That shift sounds small, but it changes the economics, the latency and the privacy story at the same time.":
+        "その変化は小さく聞こえるが、経済性・遅延・プライバシーの物語を同時に書き換える。",
+    "Latency drops from seconds to milliseconds, because the round trip disappears.":
+        "往復が消えるため、遅延は秒単位からミリ秒単位へ下がる。",
+    "Ship cadence and revenue, measured over the last four quarters.":
+        "過去4四半期で測ったリリースのペースと収益。",
+    "Privacy improves for the same reason: the text never leaves the laptop.":
+        "プライバシーが向上するのも同じ理由だ。テキストは決してノートPCの外へ出ない。",
+    "If the data never crosses the network, there is no network policy to write, no retention window to argue about, and nothing to breach.":
+        "データがネットワークを越えないなら、書くべきネットワークポリシーも、議論すべき保持期間も、侵害されるものも存在しない。",
+    "The trade-off is memory. A capable model needs several gigabytes of VRAM, and that budget is not free.":
+        "トレードオフはメモリだ。十分な性能のモデルには数GBのVRAMが必要で、その予算は無料ではない。",
+    "Three rules make the trade practical:": "そのトレードオフを現実的にする3つのルールがある。",
+    "Keep the model small enough to stay resident in VRAM.":
+        "モデルをVRAMに常駐できるほど小さく保つ。",
+    "Batch requests so the GPU is never idle between paragraphs.":
+        "リクエストをまとめて、段落の合間にGPUを遊ばせない。",
+    "Cache aggressively, because identical input is common.":
+        "同じ入力はよくあるので、積極的にキャッシュする。",
+    "None of this is exotic. It is just the old advice about databases, applied to a new kind of workload.":
+        "どれも特別ではない。データベースについての昔からの助言を、新しい種類のワークロードに当てはめただけだ。",
+    "Monthly revenue": "月次収益",
+    "Revenue grows 42% year over year": "収益は前年比42%成長",
+}
+
+VISION_JA = {
+    "texts": [
+        {"text": "Monthly revenue", "translation": "月次収益",
+         "box": {"x": 0.062, "y": 0.066, "w": 0.335, "h": 0.086}},
+        {"text": "Revenue grows 42% year over year", "translation": "収益は前年比42%成長",
+         "box": {"x": 0.135, "y": 0.906, "w": 0.545, "h": 0.068}},
+    ]
+}
+
 
 IGNORE = {
     "Field Notes", "Engineering", "Product", "Subscribe",
@@ -173,13 +222,23 @@ IGNORE = {
 }
 
 
-def translate_text(text):
+def translate_text(text, lang="zh"):
     key = text.strip()
     if key in IGNORE:
         return ""
-    if key in TRANSLATIONS:
-        return TRANSLATIONS[key]
-    return "（演示译文）" + key[:18]
+    table = TRANSLATIONS_JA if lang == "ja" else TRANSLATIONS
+    if key in table:
+        return table[key]
+    return ("（デモ訳）" if lang == "ja" else "（演示译文）") + key[:18]
+
+
+def detect_target(messages):
+    """从 system prompt 里判断目标语言：含「日本語」即日语，否则中文。"""
+    for msg in messages:
+        content = msg.get("content")
+        if isinstance(content, str) and "日本語" in content:
+            return "ja"
+    return "zh"
 
 
 def sse_write(handler, obj):
@@ -257,9 +316,11 @@ class Handler(BaseHTTPRequestHandler):
             elif isinstance(content, str):
                 text_parts.append(content)
 
+        lang = detect_target(messages)
         if is_vision:
+            vision = VISION_JA if lang == "ja" else VISION
             body = {"choices": [{"message": {"role": "assistant",
-                                             "content": json.dumps(VISION, ensure_ascii=False)}}]}
+                                             "content": json.dumps(vision, ensure_ascii=False)}}]}
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -272,18 +333,19 @@ class Handler(BaseHTTPRequestHandler):
         joined = "\n".join(text_parts)
         pairs = {}
         for line in joined.splitlines():
-            match = re.match(r"^\s*\[(\d+)\]\s*(.+)$", line)
+            match = re.match(r"^\s*(?:<<<(\d+)>>>|\[(\d+)\])\s*(.+)$", line)
             if match:
-                pairs[int(match.group(1))] = match.group(2).strip()
+                idx = int(match.group(1) or match.group(2))
+                pairs[idx] = match.group(3).strip()
 
         if pairs:
             out = "\n".join(
-                "[%d] %s" % (index, translate_text(source)) for index, source in sorted(pairs.items())
+                "<<<%d>>> %s" % (index, translate_text(source, lang)) for index, source in sorted(pairs.items())
             )
         else:
             # 划词只发一段原文：取最后一段（system prompt 在前，用户原文在最后）
             user_text = text_parts[-1].strip() if text_parts else ""
-            out = translate_text(user_text)
+            out = translate_text(user_text, lang)
 
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")

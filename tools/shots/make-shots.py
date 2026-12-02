@@ -8,38 +8,53 @@ EXT = r"D:\codex\AI\saya-translator"
 PORT = 18987
 CDP_URL = os.environ.get("SAYA_CDP", "http://127.0.0.1:9336")
 SITE = "http://127.0.0.1:%d/" % PORT
-OUT = os.path.join(EXT, "store", "screenshots", "raw")
 
-DEMO_SETTINGS = {
-    "providers": [
-        {"id": "p-deepseek", "label": "DeepSeek",
-         "apiBaseUrl": "http://127.0.0.1:%d/v1" % PORT, "apiKey": "sk-demo-0000000000000000"},
-        {"id": "p-silicon", "label": "硅基流动",
-         "apiBaseUrl": "https://api.siliconflow.cn/v1", "apiKey": "sk-demo-siliconflow"},
-        {"id": "p-local", "label": "本地服务",
-         "apiBaseUrl": "http://127.0.0.1:8092/v1", "apiKey": ""},
-    ],
-    "models": [
-        {"id": "m-chat", "label": "DeepSeek Chat", "providerId": "p-deepseek",
-         "model": "deepseek-chat", "vision": False},
-        {"id": "m-vl", "label": "DeepSeek VL", "providerId": "p-deepseek",
-         "model": "deepseek-vl2", "vision": True},
-        {"id": "m-qwen", "label": "Qwen2.5 32B", "providerId": "p-local",
-         "model": "qwen2.5-32b", "vision": False},
-    ],
-    "activeModelId": "m-chat",
-    "targetLang": "简体中文",
-    "displayMode": "bilingual",
-    "autoBubble": True,
-    "imageTranslate": False,
-    "imageMaxPerPage": 12,
-    "imageMinSide": 80,
-    "imageOverlayOpacity": 0.92,
-    "chunkSize": 1200,
-    "concurrency": 3,
-    "cacheEnabled": True,
-    "maxCacheEntries": 2000,
-}
+# 语言模式：zh = 中文界面截图（现有）；en = 英文界面 + 英→日 翻译场景。
+LANG = os.environ.get("SAYA_LANG", "zh")
+IS_EN = LANG == "en"
+
+# 中文截图沿用原目录；英文截图单独放 en/ 子目录，raw 与 final 都在里面。
+BASE_OUT = os.path.join(EXT, "store", "screenshots", "en" if IS_EN else "")
+OUT = os.path.join(BASE_OUT, "raw") if IS_EN else os.path.join(EXT, "store", "screenshots", "raw")
+FINAL = os.path.join(BASE_OUT, "") if IS_EN else os.path.join(EXT, "store", "screenshots", "")
+
+def _demo_settings(target_lang, silicon_label, local_label):
+    return {
+        "providers": [
+            {"id": "p-deepseek", "label": "DeepSeek",
+             "apiBaseUrl": "http://127.0.0.1:%d/v1" % PORT, "apiKey": "sk-demo-0000000000000000"},
+            {"id": "p-silicon", "label": silicon_label,
+             "apiBaseUrl": "https://api.siliconflow.cn/v1", "apiKey": "sk-demo-siliconflow"},
+            {"id": "p-local", "label": local_label,
+             "apiBaseUrl": "http://127.0.0.1:8092/v1", "apiKey": ""},
+        ],
+        "models": [
+            {"id": "m-chat", "label": "DeepSeek Chat", "providerId": "p-deepseek",
+             "model": "deepseek-chat", "vision": False},
+            {"id": "m-vl", "label": "DeepSeek VL", "providerId": "p-deepseek",
+             "model": "deepseek-vl2", "vision": True},
+            {"id": "m-qwen", "label": "Qwen2.5 32B", "providerId": "p-local",
+             "model": "qwen2.5-32b", "vision": False},
+        ],
+        "activeModelId": "m-chat",
+        "targetLang": target_lang,
+        "displayMode": "bilingual",
+        "autoBubble": True,
+        "imageTranslate": False,
+        "imageMaxPerPage": 12,
+        "imageMinSide": 80,
+        "imageOverlayOpacity": 0.92,
+        "chunkSize": 1200,
+        "concurrency": 3,
+        "cacheEnabled": True,
+        "maxCacheEntries": 2000,
+    }
+
+DEMO_SETTINGS = _demo_settings(
+    "日本語" if IS_EN else "简体中文",
+    "SiliconFlow" if IS_EN else "硅基流动",
+    "Local server" if IS_EN else "本地服务",
+)
 
 
 async def shot(page, name):
@@ -54,6 +69,24 @@ async def shot(page, name):
             print("shot retry", name, attempt, repr(exc)[:120], flush=True)
             await asyncio.sleep(2)
     raise RuntimeError("screenshot failed: " + name)
+
+
+def convert_to_rgb(name):
+    """raw 目录是 RGBA PNG，商店要求 24bpp（无 alpha）JPEG/PNG；转成 RGB 写回 final。"""
+    try:
+        from PIL import Image
+    except ImportError:
+        print("PIL not available, skip RGB conversion for", name, flush=True)
+        return
+    src = os.path.join(OUT, name)
+    dst_dir = os.path.join(BASE_OUT, "") if IS_EN else os.path.join(EXT, "store", "screenshots", "")
+    os.makedirs(dst_dir, exist_ok=True)
+    dst = os.path.join(dst_dir, name)
+    try:
+        Image.open(src).convert("RGB").save(dst, "PNG")
+        print("converted", dst, flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print("convert failed", name, repr(exc)[:120], flush=True)
 
 
 async def article_tab_id(opt_page):
@@ -192,6 +225,7 @@ async def main():
         )
         print("panel dump:", dump, flush=True)
         await shot(art, "01-selection.png")
+        convert_to_rgb("01-selection.png")
 
         # 2) 整页对照
         await art.reload(wait_until="load")
@@ -204,6 +238,7 @@ async def main():
         await art.evaluate("window.scrollTo(0, 0)")
         await asyncio.sleep(0.3)
         await shot(art, "02-bilingual.png")
+        convert_to_rgb("02-bilingual.png")
 
         # 3) 图片翻译
         settings = dict(DEMO_SETTINGS)
@@ -226,15 +261,16 @@ async def main():
         await art.evaluate("document.querySelector('figure').scrollIntoView({ block: 'center' })")
         await asyncio.sleep(1.0)
         await shot(art, "03-images.png")
+        convert_to_rgb("03-images.png")
 
         # 4) 设置页（换成真实服务地址展示，避免 127.0.0.1 出镜）
         real = dict(DEMO_SETTINGS)
         real["providers"] = [
             {"id": "p-deepseek", "label": "DeepSeek",
              "apiBaseUrl": "https://api.deepseek.com/v1", "apiKey": "sk-0000-4f2c8a1d9b7e"},
-            {"id": "p-silicon", "label": "硅基流动",
+            {"id": "p-silicon", "label": "SiliconFlow" if IS_EN else "硅基流动",
              "apiBaseUrl": "https://api.siliconflow.cn/v1", "apiKey": "sk-0000-77ad3e9c1b40"},
-            {"id": "p-local", "label": "本地服务",
+            {"id": "p-local", "label": "Local server" if IS_EN else "本地服务",
              "apiBaseUrl": "http://127.0.0.1:8092/v1", "apiKey": ""},
         ]
         real["models"] = [
@@ -253,6 +289,7 @@ async def main():
         await opt.reload()
         await asyncio.sleep(1.5)
         await shot(opt, "04-options.png")
+        convert_to_rgb("04-options.png")
 
         await browser.close()
         print("done", flush=True)

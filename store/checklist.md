@@ -20,12 +20,12 @@
 |---|---|---|
 | 商店图标 | 128×128 PNG | `store/icon-128.png` |
 | 小型宣传图块 | 440×280 PNG | `store/promo-440x280.png` |
-| 截图 | 1280×800 或 640×400，1–5 张 | `store/screenshots/` 四张：划词气泡、整页双语、图片覆盖、设置页 |
+| 截图 | 1280×800 或 640×400，1–5 张 | `store/screenshots/` 四张（中文界面，日文译文）：划词气泡、整页双语、图片覆盖、设置页；`store/screenshots/en/` 四张（英文界面，日文译文），场景相同 |
 | 上传包 | zip，根目录即 `manifest.json` | Release 里的 `saya-translator.zip` |
 
 重新生成图标与宣传图：`powershell -File tools\make-store-assets.ps1`
 
-重拍截图：`powershell -File tools\shots\run-shots.ps1`（会自己起一个临时 profile 的 headless Chrome、跑本地 mock、拍完清理）。四张图的场景与参数都在 `tools/shots/make-shots.py` 里，改文案先改 `mock-server.py` 的 `TRANSLATIONS`。
+重拍截图：`powershell -File tools\shots\run-shots.ps1`（默认中文界面）或加 `-Lang en`（英文界面 + 英→日演示，输出到 `store/screenshots/en/`）。会自己起一个临时 profile 的 headless Chrome、跑本地 mock、拍完清理。四张图的场景与参数都在 `tools/shots/make-shots.py` 里，改文案先改 `mock-server.py` 的 `TRANSLATIONS`（中）或 `TRANSLATIONS_JA`（英）。
 
 ## 2. 上传与填写
 
