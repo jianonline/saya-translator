@@ -3,15 +3,7 @@
  * 设置直接读写 chrome.storage.local，内容脚本会通过 onChanged 立刻感知。
  */
 
-const DEFAULT_SETTINGS = {
-  apiBaseUrl: 'https://api.deepseek.com/v1',
-  apiKey: '',
-  model: 'deepseek-chat',
-  targetLang: '简体中文',
-  displayMode: 'bilingual',
-  autoBubble: true,
-  cacheEnabled: true,
-};
+import { DEFAULT_SETTINGS } from '../shared/defaults.js';
 
 const $ = (id) => document.getElementById(id);
 

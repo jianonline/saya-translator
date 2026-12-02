@@ -36,6 +36,9 @@
     busy: false,
     ui: null,
     lastRect: null,
+    pageEpoch: 0,          // 整页任务世代号：还原时 +1，旧任务的结果全部作废
+    pageRequestId: null,
+    selectionRequestId: null,
     settings: {
       autoBubble: true,
       displayMode: 'bilingual',
@@ -112,14 +115,48 @@
     return new Promise((resolve, reject) => {
       const port = ensurePort();
       const requestId = ++state.seq;
-      state.pending.set(requestId, { ...handlers, resolve, reject, result: '' });
+
+      // 后台彻底失联时（SW 被杀、消息丢失），不能让界面永远停在「翻译中」
+      const timer = setTimeout(() => {
+        if (state.pending.delete(requestId)) reject(new Error('等待后台响应超时，刷新页面后再试'));
+      }, 120000);
+
+      const finish = (fn) => (value) => {
+        clearTimeout(timer);
+        fn(value);
+      };
+
+      state.pending.set(requestId, { ...handlers, resolve: finish(resolve), reject: finish(reject), result: '' });
+      handlers.onStart?.(requestId);
+
       try {
         port.postMessage({ type, requestId, ...payload });
       } catch (err) {
+        clearTimeout(timer);
         state.pending.delete(requestId);
         reject(new Error('无法与后台通信：' + (err?.message || err)));
       }
     });
+  }
+
+  /** 主动取消一条请求：通知后台中断 fetch，并让本地 Promise 立刻结束 */
+  function abortRequest(requestId) {
+    if (requestId == null) return;
+
+    if (state.selectionRequestId === requestId) state.selectionRequestId = null;
+    if (state.pageRequestId === requestId) state.pageRequestId = null;
+
+    try {
+      state.port?.postMessage({ type: 'abort', requestId });
+    } catch {
+      /* port 已断开 */
+    }
+
+    const pending = state.pending.get(requestId);
+    if (pending) {
+      state.pending.delete(requestId);
+      pending.reject(new DOMException('已取消', 'AbortError'));
+    }
   }
 
   /* ================================================================== */
@@ -315,6 +352,8 @@
 
     ui.shadow.querySelector('.js-close').addEventListener('click', () => {
       ui.panel.hidden = true;
+      // 关面板就停掉还在跑的请求，别让 token 继续烧
+      abortRequest(state.selectionRequestId);
     });
 
     ui.shadow.querySelector('.js-copy').addEventListener('click', async () => {
@@ -409,6 +448,9 @@
 
     try {
       const result = await request('translate-text', { text }, {
+        onStart: (requestId) => {
+          state.selectionRequestId = requestId;
+        },
         onDelta: (delta) => {
           acc += delta;
           const ui = ensureUI();
@@ -422,8 +464,16 @@
       ui.panelBody.textContent = finalText || '（没有返回内容）';
     } catch (err) {
       const ui = ensureUI();
+      if (err?.name === 'AbortError') {
+        // 用户自己关掉面板：保留已经流出来的部分，不弹错误
+        ui.panelBody.className = 'panel-body';
+        ui.panelBody.textContent = acc;
+        return;
+      }
       ui.panelBody.className = 'panel-body error';
       ui.panelBody.textContent = err?.message || '翻译失败';
+    } finally {
+      state.selectionRequestId = null;
     }
   }
 
@@ -512,6 +562,11 @@
   }
 
   function restorePage() {
+    // 作废进行中的整页任务：之后到达的 chunk 会被世代号丢掉
+    state.pageEpoch++;
+    if (state.pageRequestId != null) abortRequest(state.pageRequestId);
+    state.busy = false;
+
     for (const item of state.applied) {
       if (item.mode === 'replace') {
         if (item.node.isConnected) item.node.nodeValue = item.original;
@@ -531,12 +586,14 @@
       return;
     }
 
-    const nodes = collectTextNodes();
+    // 已经插入译文的节点不再送一次，否则第二次点会重复请求、还显示假的完成数
+    const nodes = collectTextNodes().filter((node) => !node.__sayaApplied);
     if (!nodes.length) {
-      toast('这个页面没有找到可翻译的文本');
+      toast(state.applied.length ? '这一页已经翻译过了，先还原再翻' : '这个页面没有找到可翻译的文本');
       return;
     }
 
+    const epoch = ++state.pageEpoch;
     state.busy = true;
     state.nodes = nodes;
     const texts = nodes.map((node) => node.nodeValue.replace(/\s+/g, ' ').trim());
@@ -546,17 +603,25 @@
 
     try {
       await request('translate-nodes', { texts }, {
+        onStart: (requestId) => {
+          state.pageRequestId = requestId;
+        },
         onChunk: (results) => {
+          if (epoch !== state.pageEpoch) return; // 已被「还原」废弃
           done += results.length;
           applyResults(results);
           toast(`翻译中 ${done}/${texts.length}`);
         },
       });
-      toast(`翻译完成 · ${done}/${texts.length} 段`);
+      if (epoch === state.pageEpoch) toast(`翻译完成 · ${done}/${texts.length} 段`);
     } catch (err) {
+      if (epoch !== state.pageEpoch) return; // 用户点了还原，静默收场
       toast(`翻译失败：${err?.message || err}`, true);
     } finally {
-      state.busy = false;
+      if (epoch === state.pageEpoch) {
+        state.busy = false;
+        state.pageRequestId = null;
+      }
     }
   }
 
@@ -582,8 +647,15 @@
     }
 
     if (msg.type === 'translate-selection') {
-      const text = msg.text || window.getSelection()?.toString() || '';
-      translateSelection(text);
+      // 快捷键会被广播到所有 frame：没有选区的 frame 一律安静退出，
+      // 否则每个 iframe 都会弹一次「先选中文字」并建一份无用的 Shadow DOM。
+      const text = (msg.text || window.getSelection()?.toString() || '').trim();
+      if (!text) {
+        if (IS_TOP && window.length === 0) toast('先选中要翻译的文字', true);
+        sendResponse({ ok: false });
+        return undefined;
+      }
+      translateSelection(text).catch(() => {});
       sendResponse({ ok: true });
       return undefined;
     }
@@ -593,8 +665,10 @@
         sendResponse({ ok: false });
         return undefined;
       }
-      translatePage().then(() => sendResponse({ ok: true }));
-      return true;
+      // 立即回包，popup 不用干等整页翻完
+      translatePage().catch(() => {});
+      sendResponse({ ok: true });
+      return undefined;
     }
 
     if (msg.type === 'restore-page') {
@@ -608,8 +682,9 @@
         sendResponse({ ok: false });
         return undefined;
       }
-      togglePage().then(() => sendResponse({ ok: true }));
-      return true;
+      togglePage().catch(() => {});
+      sendResponse({ ok: true });
+      return undefined;
     }
 
     if (msg.type === 'page:status') {

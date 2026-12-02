@@ -63,14 +63,17 @@ saya-translator/
 │   │   ├── llm.js             #   OpenAI 兼容客户端（SSE 流式）
 │   │   ├── prompt.js          #   提示词模板（改风格只动这里）
 │   │   ├── cache.js           #   storage 缓存（防抖落盘 + LRU 裁剪）
-│   │   └── settings.js        #   默认值与读写
+│   │   └── settings.js        #   设置读写（默认值见 src/shared）
+│   ├── shared/
+│   │   └── defaults.js        # 唯一的默认设置来源（background / popup / options 共用）
 │   ├── content/               # 内容脚本：住在网页里
 │   │   ├── content.js         #   划词气泡 / 整页收集 / 双语渲染 / 还原
 │   │   └── content.css        #   译文样式
-│   ├── popup/                 # 工具栏弹窗
-│   └── options/               # 设置页
+│   ├── popup/                 # 工具栏弹窗（type="module"）
+│   └── options/               # 设置页（type="module"）
 └── tools/
     ├── make-icons.ps1         # 重新生成图标
+    ├── verify.mjs             # 自检：语法 + manifest 引用 + 纯函数用例
     └── pack.ps1               # 打包成可上传商店的 zip
 ```
 
@@ -117,12 +120,19 @@ saya-translator/
 纯原生 ES Module，改完文件在 `chrome://extensions` 点扩展卡片上的刷新按钮即可，**不需要构建步骤**。
 
 ```powershell
+# 自检：语法 + manifest 引用 + 纯函数用例（零依赖，Node 18+）
+node tools\verify.mjs
+
 # 重新生成图标（需要 Windows PowerShell + System.Drawing）
 powershell -ExecutionPolicy Bypass -File tools\make-icons.ps1
 
 # 打包成 dist/saya-translator.zip
 powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 ```
+
+> 为什么自检要自己实现一遍：`src/background/*.js` 是 ESM，但仓库刻意不放 `package.json`，
+> Node 会按 CJS 处理它们，而 **Node 24 对「含 `import` 的 `.js`」执行 `node --check` 会返回 0 却不做任何解析**。
+> `tools/verify.mjs` 把 ESM 源码复制成 `.mjs` 再校验，顺带统一跑纯函数回归用例，避免"以为测过了"。
 
 调试：
 

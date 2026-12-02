@@ -92,27 +92,24 @@ export function splitIntoBatches(texts, maxChars = 1200) {
 /** 解析模型返回的 [n] 分段结果 */
 export function parseBatchOutput(raw, expected) {
   const map = new Map();
-  let currentLabel = null;
+  const source = String(raw ?? '');
 
-  for (const line of String(raw ?? '').split(/\r?\n/)) {
-    const match = line.match(/^\s*\[(\d+)\]\s*(.*)$/);
-    if (match) {
-      currentLabel = Number(match[1]);
-      if (currentLabel >= 1 && currentLabel <= expected) {
-        map.set(currentLabel, match[2].trim());
-      } else {
-        currentLabel = null;
-      }
-    } else if (currentLabel != null && line.trim()) {
-      map.set(currentLabel, (map.get(currentLabel) + '\n' + line.trim()).trim());
-    }
+  // 标签必须位于行首，或前面是空白 / 常见标点，并且后面跟空白，
+  // 这样「[1] 甲 [2] 乙」这种一行多条目能拆开，
+  // 而正文里的 arr[3]、[1](https://x) 不会被误切。
+  const parts = source.split(/(?<=^|[\s。，、；：！？,.;:!?])(?=\[\d+\]\s)/);
+
+  for (const part of parts) {
+    const match = part.match(/^\s*\[(\d+)\]\s*([\s\S]*)$/);
+    if (!match) continue;
+
+    const label = Number(match[1]);
+    if (label < 1 || label > expected) continue;
+
+    const text = cleanupOutput(match[2]);
+    if (text) map.set(label, text);
   }
 
-  for (const [label, value] of map) {
-    const cleaned = cleanupOutput(value);
-    if (cleaned) map.set(label, cleaned);
-    else map.delete(label);
-  }
   return map;
 }
 
@@ -138,14 +135,19 @@ async function requestBatch(indices, texts, settings, signal) {
 
 /** 逐段兜底：批量失败或某段缺失时使用 */
 async function fillIndividually(indices, texts, settings, out, signal) {
+  let consecutiveFails = 0;
+
   for (const index of indices) {
     if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
     try {
       const value = await translateOne(texts[index], settings, { signal });
       if (value) out.set(index, value);
+      consecutiveFails = 0;
     } catch (err) {
       if (err?.name === 'AbortError') throw err;
-      // 单段失败不阻断整页，留空由上层显示原文
+      // 连续失败多半是 key / 地址 / 额度整体不可用，继续逐段重试只会让整页卡更久
+      if (++consecutiveFails >= 3) throw err;
+      // 偶发单段失败不阻断整页，留空由上层显示原文
     }
   }
 }
@@ -186,6 +188,16 @@ async function translateBatchSafe(indices, texts, settings, signal) {
     if (err?.name === 'AbortError') throw err;
     // 整批失败（例如模型不认 [n] 格式）→ 逐段重来
     await fillIndividually(missing, texts, settings, out, signal);
+  }
+
+  // 批量成功的结果也要回写缓存，否则整页翻译第二次仍然全量重付费
+  if (settings.cacheEnabled !== false) {
+    for (const [index, text] of out) {
+      const source = normalizeSource(texts[index]);
+      if (source && text) {
+        cache.put(cache.cacheKey(source, settings), text, settings.maxCacheEntries).catch(() => {});
+      }
+    }
   }
 
   return toResults(out);

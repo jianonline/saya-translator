@@ -1,25 +1,10 @@
 /**
  * 设置页：表单 <-> chrome.storage.local。
  * 每次修改自动保存（防抖 300ms），也可以点「保存设置」手动触发。
+ * 默认值来自 src/shared/defaults.js，和 background / popup 共用同一份。
  */
 
-const DEFAULT_SETTINGS = {
-  apiBaseUrl: 'https://api.deepseek.com/v1',
-  apiKey: '',
-  model: 'deepseek-chat',
-  temperature: 0.2,
-  timeoutMs: 60000,
-  targetLang: '简体中文',
-  sourceLang: '自动识别',
-  displayMode: 'bilingual',
-  autoBubble: true,
-  glossary: '',
-  extraPrompt: '',
-  chunkSize: 1200,
-  concurrency: 3,
-  cacheEnabled: true,
-  maxCacheEntries: 2000,
-};
+import { DEFAULT_SETTINGS } from '../shared/defaults.js';
 
 const PRESETS = {
   deepseek: { apiBaseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },

@@ -65,11 +65,15 @@ async function readSseStream(response, onDelta) {
   const decoder = new TextDecoder();
   let buffer = '';
   let full = '';
+  let rawText = '';
+  let sawData = false;
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    const chunk = decoder.decode(value, { stream: true });
+    buffer += chunk;
+    rawText += chunk;
 
     const lines = buffer.split(/\r?\n/);
     buffer = lines.pop() || '';
@@ -77,6 +81,7 @@ async function readSseStream(response, onDelta) {
     for (const raw of lines) {
       const line = raw.trim();
       if (!line || !line.startsWith('data:')) continue;
+      sawData = true;
       const payload = line.slice(5).trim();
       if (payload === '[DONE]') return full;
       let json;
@@ -97,6 +102,21 @@ async function readSseStream(response, onDelta) {
       }
     }
   }
+
+  // 有些网关 / 本地服务无视 stream:true，直接回一个普通 JSON。
+  // 兜底解析一次，否则界面只会显示「没有返回内容」，用户根本不知道哪里错了。
+  if (!sawData && !full) {
+    try {
+      const direct = JSON.parse(rawText)?.choices?.[0]?.message?.content ?? '';
+      if (direct) {
+        onDelta?.(direct);
+        return direct;
+      }
+    } catch {
+      /* 不是 JSON，保持空结果让上层提示 */
+    }
+  }
+
   return full;
 }
 
@@ -117,6 +137,7 @@ export async function chatCompletion({ settings, messages, onDelta, signal, stre
 
   const headers = { 'Content-Type': 'application/json' };
   if (settings.apiKey) headers.Authorization = `Bearer ${settings.apiKey}`;
+  if (useStream) headers.Accept = 'text/event-stream';
 
   const body = {
     model: settings.model,

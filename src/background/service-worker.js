@@ -99,21 +99,41 @@ function safePost(port, payload) {
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== PORT_NAME) return;
 
-  const controller = new AbortController();
-  controllers.set(port, controller);
+  const portController = new AbortController();
+  controllers.set(port, portController);
+
+  /** requestId -> AbortController：内容脚本可以只取消某一条请求 */
+  const inflight = new Map();
 
   port.onDisconnect.addListener(() => {
-    controller.abort(new DOMException('页面已关闭', 'AbortError'));
+    portController.abort(new DOMException('页面已关闭', 'AbortError'));
     controllers.delete(port);
+    inflight.clear();
   });
 
   port.onMessage.addListener(async (msg) => {
     if (!msg || typeof msg.type !== 'string') return;
-    const settings = await getSettings();
     const requestId = msg.requestId;
     const post = (payload) => safePost(port, { requestId, ...payload });
 
+    // 关闭面板 / 还原整页时，内容脚本主动叫停，别让 token 继续烧
+    if (msg.type === 'abort') {
+      inflight.get(requestId)?.abort(new DOMException('已取消', 'AbortError'));
+      inflight.delete(requestId);
+      return;
+    }
+
+    const controller = new AbortController();
+    const onPortAbort = () => controller.abort(portController.signal.reason);
+    if (portController.signal.aborted) onPortAbort();
+    else portController.signal.addEventListener('abort', onPortAbort, { once: true });
+    inflight.set(requestId, controller);
+
     try {
+      // 读设置也可能失败（配额 / 并发写），放进 try 里，
+      // 否则这个监听器会未处理 rejection，内容脚本的 Promise 永远挂着。
+      const settings = await getSettings();
+
       if (msg.type === 'translate-text') {
         const text = await translateOne(msg.text, settings, {
           signal: controller.signal,
@@ -131,6 +151,9 @@ chrome.runtime.onConnect.addListener((port) => {
       }
     } catch (err) {
       post({ type: 'error', message: err?.message || String(err) });
+    } finally {
+      portController.signal.removeEventListener('abort', onPortAbort);
+      inflight.delete(requestId);
     }
   });
 });

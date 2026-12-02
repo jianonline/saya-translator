@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+/**
+ * 零依赖自检：`node tools/verify.mjs`
+ *
+ * 为什么需要它：
+ *  1. background/*.js、src/shared/*.js 是 ESM，但目录里没有 package.json，Node 会按 CJS 处理；
+ *     而 Node 24 对「含 import 的 .js」执行 `node --check` 会静默返回 0、根本不做解析。
+ *     所以这里把 ESM 源文件复制成 .mjs 再校验，并同步改写相对 import 的后缀。
+ *  2. popup.js / options.js 由 HTML 以 type="module" 加载，同样是 ESM，一起校验。
+ *  3. 另外校验 manifest.json 里引用的每个文件是否真实存在。
+ *  4. 顺带跑几个纯函数用例，防止改提示词/切批/解析逻辑时悄悄回归。
+ *
+ * 注意：必须用真正的 Node（不是 DSH 的 node.cmd shim），例如
+ *   "C:\Users\HERMIT\AppData\Local\Programs\Strata\node\node.exe" tools\verify.mjs
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const CLASSIC = ['src/content/content.js'];
+const ESM_DIRS = ['src/background', 'src/shared'];
+const ESM_PAGES = ['src/popup/popup.js', 'src/options/options.js'];
+
+let failed = 0;
+const ok = (msg) => console.log('  \u2713 ' + msg);
+const bad = (msg, detail) => {
+  failed++;
+  console.log('  \u2717 ' + msg + (detail ? '\n      ' + String(detail).trim().split('\n').slice(0, 6).join('\n      ') : ''));
+};
+function check(cond, msg, actual) {
+  if (cond) ok(msg);
+  else bad(msg + '  (实际: ' + JSON.stringify(actual) + ')');
+}
+
+// ---------------------------------------------------------------- 1. 语法
+console.log('\n[1/4] 语法校验');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'saya-verify-'));
+
+const esmFiles = [...ESM_DIRS.flatMap((dir) => {
+  const abs = path.join(root, dir);
+  if (!fs.existsSync(abs)) return [];
+  return fs.readdirSync(abs).filter((f) => f.endsWith('.js')).map((f) => `${dir}/${f}`);
+}), ...ESM_PAGES];
+
+const copied = {}; // 原相对路径 -> 临时 .mjs 路径
+for (const rel of esmFiles) {
+  const src = fs.readFileSync(path.join(root, rel), 'utf8')
+    // 只改相对 import：'./llm.js' -> './llm.mjs'，'../shared/defaults.js' -> '.../defaults.mjs'
+    .replace(/(['"])(\.{1,2}\/[^'"]*)\.js\1/g, (_m, q, p) => `${q}${p}.mjs${q}`);
+  const dst = path.join(tmp, rel.replace(/\.js$/, '.mjs'));
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  fs.writeFileSync(dst, src);
+  copied[rel] = dst;
+}
+
+function syntaxCheck(file, kind) {
+  const res = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
+  const label = path.relative(root, file).replace(/\\/g, '/');
+  if (res.status === 0) ok(`${kind} ${label}`);
+  else bad(`${kind} ${label}`, res.stderr || res.stdout);
+}
+
+for (const rel of esmFiles) syntaxCheck(copied[rel], 'esm');
+for (const rel of CLASSIC) syntaxCheck(path.join(root, rel), 'classic');
+
+// 经典脚本用 vm 再解析一遍（--check 对 .js 已是真校验，这里只是双保险）
+for (const rel of CLASSIC) {
+  try {
+    new vm.Script(fs.readFileSync(path.join(root, rel), 'utf8'), { filename: rel });
+  } catch (err) {
+    bad(`vm 解析失败 ${rel}`, err.message);
+  }
+}
+
+// ---------------------------------------------------------------- 2. manifest
+console.log('\n[2/4] manifest 与引用文件');
+let manifest = null;
+try {
+  manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  ok('manifest.json 可解析');
+} catch (err) {
+  bad('manifest.json 解析失败', err.message);
+}
+
+if (manifest) {
+  const refs = new Set();
+  const addIcon = (v) => {
+    if (typeof v === 'string') refs.add(v);
+    else if (v && typeof v === 'object') Object.values(v).forEach(addIcon);
+  };
+  addIcon(manifest.icons);
+  addIcon(manifest.action?.default_icon);
+  if (manifest.action?.default_popup) refs.add(manifest.action.default_popup);
+  if (manifest.options_ui?.page) refs.add(manifest.options_ui.page);
+  if (manifest.background?.service_worker) refs.add(manifest.background.service_worker);
+  for (const cs of manifest.content_scripts || []) {
+    (cs.js || []).forEach((p) => refs.add(p));
+    (cs.css || []).forEach((p) => refs.add(p));
+  }
+  const missing = [...refs].filter((p) => !fs.existsSync(path.join(root, p)));
+  check(missing.length === 0, `manifest 引用的 ${refs.size} 个文件全部存在`, missing);
+
+  check(manifest.manifest_version === 3, 'manifest_version = 3', manifest.manifest_version);
+  check(manifest.background?.type === 'module', 'background.type = module', manifest.background?.type);
+
+  // HTML 里的本地 css/js，并检查 module 脚本声明是否和文件类型一致
+  for (const page of ['src/popup/popup.html', 'src/options/options.html']) {
+    const html = fs.readFileSync(path.join(root, page), 'utf8');
+    const refsInHtml = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map((m) => m[1]);
+    const miss = refsInHtml.filter((p) => !fs.existsSync(path.join(root, path.dirname(page), p)));
+    check(miss.length === 0, `${page} 引用 ${refsInHtml.length} 个资源`, miss);
+  }
+
+  for (const page of ['src/popup/popup.html', 'src/options/options.html']) {
+    const html = fs.readFileSync(path.join(root, page), 'utf8');
+    const mod = html.match(/<script[^>]*type="module"[^>]*>/);
+    check(Boolean(mod), `${page} 的脚本声明了 type="module"（它 import 了共享默认值）`, mod?.[0]);
+  }
+}
+
+// ---------------------------------------------------------------- 3. 纯函数
+console.log('\n[3/4] 纯函数用例');
+
+const load = (rel) => import(pathToFileURL(copied[rel]).href);
+
+let translator = null;
+try {
+  translator = await load('src/background/translator.js');
+} catch (err) {
+  bad('import translator.mjs', err.message);
+}
+
+if (translator) {
+  const { splitIntoBatches, parseBatchOutput, cleanupOutput } = translator;
+
+  const batches = splitIntoBatches(['a'.repeat(3000), 'b', 'c'], 1200);
+  check(batches.length === 2, 'splitIntoBatches: 超长段独占一批', batches.map((b) => b.length));
+  check(JSON.stringify(batches[0]) === '[0]', 'splitIntoBatches: 第 1 批只有下标 0', batches[0]);
+  check(JSON.stringify(batches[1]) === '[1,2]', 'splitIntoBatches: 第 2 批是 1,2', batches[1]);
+
+  let parsed = parseBatchOutput('[1] 你好\n[2] 世界\n[3] 第三段', 3);
+  check(parsed.size === 3, 'parseBatchOutput: 解析 3 段', parsed.size);
+  check(parsed.get(1) === '你好', 'parseBatchOutput: get(1)', parsed.get(1));
+  check(parsed.get(3) === '第三段', 'parseBatchOutput: get(3)', parsed.get(3));
+
+  parsed = parseBatchOutput('前言\n[1] 第一行\n第二行\n[2] 别的', 2);
+  check(parsed.get(1) === '第一行\n第二行', 'parseBatchOutput: 续行并入上一段', parsed.get(1));
+
+  parsed = parseBatchOutput('[1] 只有一段', 2);
+  check(parsed.size === 1 && parsed.get(2) === undefined, 'parseBatchOutput: 缺号不补', [...parsed.keys()]);
+
+  parsed = parseBatchOutput('[1] 甲 [2] 乙 [3] 丙', 3);
+  check(parsed.size === 3, 'parseBatchOutput: 一行多条目也能拆开', [...parsed.entries()]);
+
+  parsed = parseBatchOutput('[7] 越界\n[1] 正常', 3);
+  check(!parsed.has(7) && parsed.get(1) === '正常', 'parseBatchOutput: 越界编号丢弃', [...parsed.keys()]);
+
+  check(cleanupOutput('译文：你好') === '你好', 'cleanupOutput: 去掉「译文：」前缀', cleanupOutput('译文：你好'));
+  check(cleanupOutput('“引用”') === '引用', 'cleanupOutput: 去掉包裹引号', cleanupOutput('“引用”'));
+}
+
+try {
+  const { normalizeEndpoint } = await load('src/background/llm.js');
+  check(
+    normalizeEndpoint('https://api.deepseek.com/v1') === 'https://api.deepseek.com/v1/chat/completions',
+    'normalizeEndpoint: /v1 补全',
+    normalizeEndpoint('https://api.deepseek.com/v1')
+  );
+  check(
+    normalizeEndpoint('https://x.com/chat/completions') === 'https://x.com/chat/completions',
+    'normalizeEndpoint: 完整地址原样保留',
+    normalizeEndpoint('https://x.com/chat/completions')
+  );
+  check(
+    normalizeEndpoint('https://api.deepseek.com/v1///') === 'https://api.deepseek.com/v1/chat/completions',
+    'normalizeEndpoint: 去掉多余斜杠',
+    normalizeEndpoint('https://api.deepseek.com/v1///')
+  );
+} catch (err) {
+  bad('import llm.mjs / normalizeEndpoint', err.message);
+}
+
+try {
+  const { cacheKey } = await load('src/background/cache.js');
+  const base = { model: 'm', targetLang: '简体中文', apiBaseUrl: 'u' };
+  check(cacheKey('hello', base) === cacheKey('hello', base), 'cacheKey: 相同输入稳定');
+  check(cacheKey('hello', base) !== cacheKey('hellp', base), 'cacheKey: 文本变化即变 key');
+  check(cacheKey('hello', base) !== cacheKey('hello', { ...base, model: 'm2' }), 'cacheKey: 换模型即失效');
+  check(cacheKey('hello', base) !== cacheKey('hello', { ...base, targetLang: 'English' }), 'cacheKey: 换语言即失效');
+} catch (err) {
+  bad('import cache.mjs / cacheKey', err.message);
+}
+
+// ---------------------------------------------------------------- 4. 一致性
+console.log('\n[4/4] 其他一致性');
+try {
+  const { DEFAULT_SETTINGS } = await import(pathToFileURL(path.join(tmp, 'src/shared/defaults.mjs')).href);
+  check(typeof DEFAULT_SETTINGS?.apiBaseUrl === 'string', 'shared/defaults.js 导出 DEFAULT_SETTINGS');
+  check(Number.isFinite(DEFAULT_SETTINGS?.maxCacheEntries), '默认设置包含 maxCacheEntries', DEFAULT_SETTINGS?.maxCacheEntries);
+
+  const css = fs.readFileSync(path.join(root, 'src/content/content.css'), 'utf8');
+  check(/\.saya-translation/.test(css), 'content.css 定义了 .saya-translation 样式');
+
+  const content = fs.readFileSync(path.join(root, 'src/content/content.js'), 'utf8');
+  check(/saya-translation/.test(content), 'content.js 使用 .saya-translation 类名');
+  check(/__sayaTranslatorLoaded/.test(content), 'content.js 具备重复注入保护');
+  check(/pageEpoch/.test(content), 'content.js 有整页任务世代号（还原能作废旧任务）');
+  check(/type: 'abort'/.test(content), 'content.js 会主动取消请求');
+
+  const sw = fs.readFileSync(path.join(root, 'src/background/service-worker.js'), 'utf8');
+  check(/msg\.type === 'abort'/.test(sw), 'service-worker.js 处理 abort 消息');
+} catch (err) {
+  bad('一致性检查', err.message);
+}
+
+fs.rmSync(tmp, { recursive: true, force: true });
+
+console.log(failed === 0 ? '\n全部通过 \u2713\n' : `\n${failed} 项失败 \u2717\n`);
+process.exit(failed === 0 ? 0 : 1);
