@@ -445,10 +445,12 @@
 
     openPanel({ loading: true });
     let acc = '';
+    let myRequestId = null;
 
     try {
       const result = await request('translate-text', { text }, {
         onStart: (requestId) => {
+          myRequestId = requestId;
           state.selectionRequestId = requestId;
         },
         onDelta: (delta) => {
@@ -473,7 +475,8 @@
       ui.panelBody.className = 'panel-body error';
       ui.panelBody.textContent = err?.message || '翻译失败';
     } finally {
-      state.selectionRequestId = null;
+      // 连着划两次时，旧的 finally 不能把新请求的 id 抹掉
+      if (state.selectionRequestId === myRequestId) state.selectionRequestId = null;
     }
   }
 
