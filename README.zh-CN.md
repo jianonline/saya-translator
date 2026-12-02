@@ -10,7 +10,7 @@
 ## 特性
 
 - **划词即译**：选中文字后出现「译」气泡，点击就地弹出面板，译文逐字流式出现。
-- **整页翻译**：一键把整页变成双语对照（原文保留、译文用虚线下划线标出），也可以切换成直接替换。
+- **块级整页翻译**：以段落/块级元素（`<p>`、`<li>`、标题、表格单元格等）为单位整句翻译，保留句内 `<a>`/`<strong>`/`<code>` 上下文；双语模式以左侧细竖线独立块追加（不改原有 `TextNode`，兼容 React/Vue 等 SPA），替换模式用 `DocumentFragment` 无损保留原节点与事件监听。
 - **批量合并请求**：整页文本按字符预算切批、多批并发，比逐段请求省一大截 token 和时间。
 - **失败自动降级**：某批解析失败或超时，会退回逐段翻译，不会因为一段文本拖垮整页。
 - **本地译文缓存**：同一段文本第二次翻译直接命中本地缓存；换模型、换接口、换源/目标语言、改术语表或追加提示词后自动失效。
@@ -234,8 +234,8 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 推送 `v` 开头的 tag 会自动触发 [`.github/workflows/release.yml`](.github/workflows/release.yml) 编译并发布 Release：
 
 ```bash
-git tag v0.4.2
-git push origin v0.4.2
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 流水线会自动校验 tag 与 `manifest.json` 版本一致、运行全部自检、打包 `saya-translator.zip`（如配置了 `CRX_PRIVATE_KEY` 也会签出 `crx`）、生成 `SHA256SUMS.txt` 并发布 Release。
@@ -252,9 +252,9 @@ git push origin v0.4.2
 
 ## 已知限制
 
-- 只翻译**静态文本节点**；动态加载的内容需要等页面渲染完再点一次「翻译本页」。
+- 只翻译触发时的**静态 DOM 内容**；动态加载的内容需要等页面渲染完再点一次「翻译本页」。
 - 单段超过 `chunkSize` 的文本会独占一次请求，超长文章建议分段。
-- 双语模式下译文以 `span` 插入 DOM，复杂 flex/grid 布局可能出现换行错位，可切换到「直接替换」模式。
+- 双语模式下在极少数紧凑 flex/grid 容器里追加译文块可能影响排版，可切换到「直接替换」模式。
 - 图片翻译只处理 `<img>`（含 `srcset`），不含 CSS 背景图和 `<canvas>`，且以不透明底板覆盖原文而非图像重绘。
 
 ## Roadmap

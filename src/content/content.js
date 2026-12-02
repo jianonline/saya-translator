@@ -505,6 +505,11 @@
   /* ================================================================== */
 
   async function translateSelection(rawText) {
+    await ensureReady();
+    if (state.blocked) {
+      if (IS_TOP) toast(t('cToastBlocked'), true);
+      return;
+    }
     const text = String(rawText || '').trim();
     if (!text) {
       toast(t('cToastSelectText'), true);
@@ -782,19 +787,33 @@
   }
 
   /* ================================================================== */
-  /* 整页翻译                                                            */
+  /* 整页翻译（按块级元素优先，混合容器内的散落文本自动降级为 TextNode）    */
   /* ================================================================== */
 
-  const SKIP_ANCESTOR_SELECTOR = [
-    'code', 'pre', 'kbd', 'samp', 'var', 'svg', 'math',
-    '[contenteditable="true"]', '[translate="no"]', '.notranslate',
-    '.saya-translation', '#saya-translator-root',
-  ].join(', ');
+  const BLOCK_TAGS = new Set([
+    'P', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'BLOCKQUOTE', 'DT', 'DD', 'FIGCAPTION', 'CAPTION', 'TD', 'TH', 'SUMMARY',
+    'DIV', 'SECTION', 'ARTICLE', 'MAIN', 'HEADER', 'FOOTER', 'ASIDE', 'NAV',
+    'UL', 'OL', 'DL', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'FIGURE',
+    'FORM', 'FIELDSET', 'DETAILS', 'ADDRESS',
+  ]);
 
-  function collectTextNodes() {
+  const INLINE_CODE_TAGS = new Set(['CODE', 'KBD', 'SAMP', 'VAR']);
+
+  const SKIP_ELEMENT_SELECTOR = '[contenteditable="true"], [translate="no"], .notranslate, .saya-translation, #saya-translator-root';
+
+  function isMeaningfulText(text) {
+    if (!text) return false;
+    const trimmed = text.trim();
+    if (trimmed.length < 2) return false;
+    if (/^[\s\d\p{P}\p{S}]+$/u.test(trimmed)) return false;
+    return true;
+  }
+
+  /** 按块级段落收集可翻译单元：[{ kind: 'block', el, text } | { kind: 'text', node, text }] */
+  function collectTranslationUnits() {
     if (!document.body) return [];
-    const nodes = [];
-    // 按父元素缓存可见性检查，避免对同一容器下的多个文本节点重复触发布局计算
+    const units = [];
     const visibilityCache = new WeakMap();
 
     const isElementVisible = (el) => {
@@ -808,49 +827,142 @@
       return ok;
     };
 
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        const raw = node.nodeValue;
-        if (!raw || !raw.trim() || raw.trim().length < 2) return NodeFilter.FILTER_REJECT;
-        if (/^[\s\d\p{P}\p{S}]+$/u.test(raw)) return NodeFilter.FILTER_REJECT;
+    const isSkippedElement = (el) => {
+      if (!el || el.nodeType !== Node.ELEMENT_NODE) return true;
+      if (SKIP_TAGS.has(el.tagName)) return true;
+      if (el.isContentEditable) return true;
+      if (el.matches?.(SKIP_ELEMENT_SELECTOR)) return true;
+      return false;
+    };
 
-        const el = node.parentElement;
-        if (!el) return NodeFilter.FILTER_REJECT;
-        if (SKIP_TAGS.has(el.tagName)) return NodeFilter.FILTER_REJECT;
-        if (el.isContentEditable) return NodeFilter.FILTER_REJECT;
-        if (el.closest(SKIP_ANCESTOR_SELECTOR)) return NodeFilter.FILTER_REJECT;
-        if (!isElementVisible(el)) return NodeFilter.FILTER_REJECT;
+    /** 判断子树里是否存在任何非跳过的块级子元素 */
+    const hasBlockDescendant = (el) => {
+      for (const child of el.children) {
+        if (isSkippedElement(child)) continue;
+        if (BLOCK_TAGS.has(child.tagName)) return true;
+        if (hasBlockDescendant(child)) return true;
+      }
+      return false;
+    };
 
-        return NodeFilter.FILTER_ACCEPT;
-      },
-    });
+    /**
+     * 提取叶子块级元素的完整可读文本：
+     *  - 保留行内 <a>/<strong>/<em>/<code>，让整句作为一个语义单元翻译
+     *  - 但如果块内所有文字都在 <code>/<kbd>/<samp>/<var> 里（纯代码块），返回空串跳过
+     */
+    const extractBlockText = (root) => {
+      let full = '';
+      let nonCode = '';
 
-    let current;
-    while ((current = walker.nextNode())) {
-      nodes.push(current);
-      if (nodes.length >= MAX_NODES) break;
-    }
-    return nodes;
+      const walk = (node, insideCode) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const val = node.nodeValue || '';
+          full += val;
+          if (!insideCode) nonCode += val;
+          return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        const tag = node.tagName;
+        const isInlineCode = INLINE_CODE_TAGS.has(tag);
+        if (!isInlineCode && isSkippedElement(node)) return;
+        if (!isElementVisible(node)) return;
+        if (tag === 'BR') {
+          full += '\n';
+          if (!insideCode) nonCode += '\n';
+          return;
+        }
+        for (const child of node.childNodes) {
+          walk(child, insideCode || isInlineCode);
+        }
+      };
+
+      walk(root, false);
+      if (!isMeaningfulText(nonCode)) return '';
+      return full.replace(/[ \t\r\n]+/g, ' ').trim();
+    };
+
+    const visit = (el) => {
+      if (units.length >= MAX_NODES) return;
+      if (isSkippedElement(el)) return;
+      if (el !== document.body && !isElementVisible(el)) return;
+
+      // 叶子块级元素（内部没有嵌套块级子元素）：整块作为一个翻译单元
+      if (el !== document.body && BLOCK_TAGS.has(el.tagName) && !hasBlockDescendant(el)) {
+        if (!el.__sayaApplied) {
+          const text = extractBlockText(el);
+          if (isMeaningfulText(text)) {
+            units.push({ kind: 'block', el, text });
+          }
+        }
+        return;
+      }
+
+      // 混合容器（如 <li>标题 <ul>...</ul></li> 或 <div>散落文本 <p>...</p></div>）：
+      // 子元素继续递归，直接挂在容器下的散落文本节点降级为 text 单元，不漏翻
+      for (const child of el.childNodes) {
+        if (units.length >= MAX_NODES) return;
+        if (child.nodeType === Node.TEXT_NODE) {
+          if (child.__sayaApplied) continue;
+          const text = (child.nodeValue || '').replace(/\s+/g, ' ').trim();
+          if (isMeaningfulText(text) && isElementVisible(el)) {
+            units.push({ kind: 'text', node: child, text });
+          }
+        } else if (child.nodeType === Node.ELEMENT_NODE) {
+          visit(child);
+        }
+      }
+    };
+
+    visit(document.body);
+    return units;
   }
 
   function applyResults(results) {
     for (const { index, text } of results) {
-      const node = state.nodes[index];
-      if (!node || !node.isConnected || !text) continue;
-      if (node.__sayaApplied) continue;
-      node.__sayaApplied = true;
+      const unit = state.nodes[index];
+      if (!unit || !text) continue;
 
       try {
-        if (state.settings.displayMode === 'replace') {
-          state.applied.push({ node, mode: 'replace', original: node.nodeValue });
-          node.nodeValue = text;
+        if (unit.kind === 'block') {
+          const el = unit.el;
+          if (!el || !el.isConnected || el.__sayaApplied) continue;
+          el.__sayaApplied = true;
+
+          if (state.settings.displayMode === 'replace') {
+            // 用 DocumentFragment 暂存原始子节点，还原时可无损保留链接与事件监听
+            const originalFragment = document.createDocumentFragment();
+            while (el.firstChild) originalFragment.appendChild(el.firstChild);
+            const span = document.createElement('span');
+            span.className = 'saya-translation-replace';
+            span.setAttribute('translate', 'no');
+            span.textContent = text;
+            el.appendChild(span);
+            state.applied.push({ kind: 'block', mode: 'replace', el, span, originalFragment });
+          } else {
+            // 追加为最后一个子节点，避免修改原有 TextNode 导致 React/Vue 水合或卸载报错
+            const span = document.createElement('span');
+            span.className = 'saya-translation saya-translation-block';
+            span.setAttribute('translate', 'no');
+            span.textContent = text;
+            el.appendChild(span);
+            state.applied.push({ kind: 'block', mode: 'bilingual', el, span });
+          }
         } else {
-          const span = document.createElement('span');
-          span.className = 'saya-translation';
-          span.setAttribute('translate', 'no');
-          span.textContent = ' ' + text;
-          node.parentNode?.insertBefore(span, node.nextSibling);
-          state.applied.push({ node, mode: 'bilingual', span });
+          const node = unit.node;
+          if (!node || !node.isConnected || node.__sayaApplied) continue;
+          node.__sayaApplied = true;
+
+          if (state.settings.displayMode === 'replace') {
+            state.applied.push({ kind: 'text', mode: 'replace', node, original: node.nodeValue });
+            node.nodeValue = text;
+          } else {
+            const span = document.createElement('span');
+            span.className = 'saya-translation';
+            span.setAttribute('translate', 'no');
+            span.textContent = ' ' + text;
+            node.parentNode?.insertBefore(span, node.nextSibling);
+            state.applied.push({ kind: 'text', mode: 'bilingual', node, span });
+          }
         }
       } catch {
         // SPA 框架在异步翻译期间可能已经卸载了节点，忽略即可
@@ -868,15 +980,29 @@
 
     for (const item of state.applied) {
       try {
-        if (item.mode === 'replace') {
-          if (item.node?.isConnected) item.node.nodeValue = item.original;
-        } else if (item.span?.isConnected && item.span.parentNode) {
-          item.span.parentNode.removeChild(item.span);
+        if (item.kind === 'block') {
+          if (item.mode === 'replace') {
+            if (item.el?.isConnected) {
+              if (item.span?.isConnected && item.span.parentNode === item.el) {
+                item.el.removeChild(item.span);
+              }
+              item.el.appendChild(item.originalFragment);
+            }
+          } else if (item.span?.isConnected && item.span.parentNode) {
+            item.span.parentNode.removeChild(item.span);
+          }
+          if (item.el) delete item.el.__sayaApplied;
+        } else {
+          if (item.mode === 'replace') {
+            if (item.node?.isConnected) item.node.nodeValue = item.original;
+          } else if (item.span?.isConnected && item.span.parentNode) {
+            item.span.parentNode.removeChild(item.span);
+          }
+          if (item.node) delete item.node.__sayaApplied;
         }
       } catch {
         /* 节点已被页面框架移除 */
       }
-      if (item.node) delete item.node.__sayaApplied;
     }
     state.applied = [];
     state.nodes = [];
@@ -884,22 +1010,27 @@
 
   async function translatePage() {
     if (!IS_TOP) return;
+    await ensureReady();
+    if (state.blocked) {
+      toast(t('cToastBlocked'), true);
+      return;
+    }
     if (state.busy) {
       toast(t('cToastBusy'));
       return;
     }
 
-    // 已经插入译文的节点不再送一次，否则第二次点会重复请求、还显示假的完成数
-    const nodes = collectTextNodes().filter((node) => !node.__sayaApplied);
-    if (!nodes.length) {
+    // 已经插入译文的块/节点不再送一次，否则第二次点会重复请求、还显示假的完成数
+    const units = collectTranslationUnits();
+    if (!units.length) {
       toast(state.applied.length ? t('cToastAlready') : t('cToastEmptyPage'));
       return;
     }
 
     const epoch = ++state.pageEpoch;
     state.busy = true;
-    state.nodes = nodes;
-    const texts = nodes.map((node) => node.nodeValue.replace(/\s+/g, ' ').trim());
+    state.nodes = units;
+    const texts = units.map((u) => u.text);
     let done = 0;
 
     toast(t('cToastStart', [String(texts.length)]));
@@ -996,7 +1127,13 @@
         sendResponse({ ok: false });
         return undefined;
       }
-      translateImages({ force: true }).catch(() => {});
+      ensureReady().then(() => {
+        if (state.blocked) {
+          toast(t('cToastBlocked'), true);
+          return;
+        }
+        return translateImages({ force: true });
+      }).catch(() => {});
       sendResponse({ ok: true });
       return undefined;
     }
@@ -1023,7 +1160,7 @@
   /* 启动                                                                */
   /* ================================================================== */
 
-  loadSettings();
+  const settingsReady = loadSettings();
 
   async function boot() {
     let decision = { blocked: false, autoTranslate: false };
@@ -1064,5 +1201,9 @@
     }
   }
 
-  boot();
+  const bootReady = boot();
+
+  async function ensureReady() {
+    await Promise.all([settingsReady, bootReady]);
+  }
 })();

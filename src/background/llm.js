@@ -3,6 +3,20 @@
  * 支持流式（SSE）与非流式，错误统一抛 LlmError，便于上层给出人话提示。
  */
 
+/** 根据浏览器语言选择中文或英文报错（Node 环境下无语言信息默认中文，保持自检稳定） */
+function isZhLocale() {
+  try {
+    const lang = globalThis.chrome?.i18n?.getUILanguage?.() || globalThis.navigator?.language || '';
+    return !lang || /^zh/i.test(lang);
+  } catch {
+    return true;
+  }
+}
+
+function msg(zh, en) {
+  return isZhLocale() ? zh : en;
+}
+
 export class LlmError extends Error {
   constructor(message, status = 0, body = '') {
     super(message);
@@ -21,7 +35,7 @@ export class LlmError extends Error {
  */
 export function normalizeEndpoint(baseUrl) {
   const base = String(baseUrl || '').trim().replace(/\/+$/, '');
-  if (!base) throw new LlmError('还没有填写 API 地址，先去设置页配置');
+  if (!base) throw new LlmError(msg('还没有填写 API 地址，先去设置页配置', 'API base URL is not set. Configure it in Settings first.'));
   if (/\/chat\/completions$/i.test(base)) return base;
   return base + '/chat/completions';
 }
@@ -29,16 +43,35 @@ export function normalizeEndpoint(baseUrl) {
 function httpErrorMessage(status, bodyText) {
   const snippet = (bodyText || '').slice(0, 200).replace(/\s+/g, ' ');
   switch (status) {
-    case 400: return `请求被拒绝（400）：${snippet || '参数不合法，检查模型名'}`;
-    case 401: return 'API Key 无效或已过期（401）';
-    case 403: return `没有权限（403）：${snippet || '检查账号额度或模型权限'}`;
-    case 404: return `接口或模型不存在（404）：${snippet || '检查 API 地址与模型名'}`;
-    case 429: return '请求太频繁或额度用完（429），稍后再试';
+    case 400:
+      return msg(
+        `请求被拒绝（400）：${snippet || '参数不合法，检查模型名'}`,
+        `Bad request (400): ${snippet || 'invalid parameters or model name'}`
+      );
+    case 401:
+      return msg('API Key 无效或已过期（401）', 'Invalid or expired API key (401)');
+    case 403:
+      return msg(
+        `没有权限（403）：${snippet || '检查账号额度或模型权限'}`,
+        `Forbidden (403): ${snippet || 'check account quota or model access'}`
+      );
+    case 404:
+      return msg(
+        `接口或模型不存在（404）：${snippet || '检查 API 地址与模型名'}`,
+        `Endpoint or model not found (404): ${snippet || 'check base URL and model name'}`
+      );
+    case 429:
+      return msg('请求太频繁或额度用完（429），稍后再试', 'Rate limited or quota exceeded (429). Try again later.');
     case 500:
     case 502:
     case 503:
-    case 504: return `服务端错误（${status}），模型可能正在加载或过载`;
-    default: return `请求失败（${status}）：${snippet}`;
+    case 504:
+      return msg(
+        `服务端错误（${status}），模型可能正在加载或过载`,
+        `Server error (${status}). The provider may be overloaded or starting up.`
+      );
+    default:
+      return msg(`请求失败（${status}）：${snippet}`, `Request failed (${status}): ${snippet}`);
   }
 }
 
@@ -87,10 +120,10 @@ async function readSseStream(response, onDelta, onProgress) {
       return false; // 不完整或非 JSON 行，跳过
     }
     if (json?.error) {
-      const msg = typeof json.error === 'string'
+      const errText = typeof json.error === 'string'
         ? json.error
         : json.error.message || JSON.stringify(json.error);
-      throw new LlmError(`服务端返回错误：${msg}`);
+      throw new LlmError(msg(`服务端返回错误：${errText}`, `Provider error: ${errText}`));
     }
     const choice = json?.choices?.[0];
     const delta = choice?.delta?.content ?? choice?.message?.content ?? '';
@@ -149,10 +182,10 @@ async function readSseStream(response, onDelta, onProgress) {
       /* 不是 JSON，保持空结果让上层提示 */
     }
     if (directJson?.error) {
-      const msg = typeof directJson.error === 'string'
+      const errText = typeof directJson.error === 'string'
         ? directJson.error
         : directJson.error.message || JSON.stringify(directJson.error);
-      throw new LlmError(`服务端返回错误：${msg}`);
+      throw new LlmError(msg(`服务端返回错误：${errText}`, `Provider error: ${errText}`));
     }
     const direct = directJson?.choices?.[0]?.message?.content ?? '';
     if (direct) {
@@ -204,12 +237,17 @@ export async function chatCompletion({ settings, messages, onDelta, onProgress, 
   } catch (err) {
     timeout.cleanup();
     if (signal?.aborted) {
-      throw new DOMException('已取消', 'AbortError');
+      throw new DOMException(msg('已取消', 'Cancelled'), 'AbortError');
     }
     if (err?.name === 'TimeoutError' || err?.name === 'AbortError' || timeout.signal.aborted) {
-      throw new LlmError('请求超时，模型没有响应');
+      throw new LlmError(msg('请求超时，模型没有响应', 'Request timed out; the model did not respond'));
     }
-    throw new LlmError(`无法连接接口：${err?.message || err}（检查地址、网络或代理）`);
+    throw new LlmError(
+      msg(
+        `无法连接接口：${err?.message || err}（检查地址、网络或代理）`,
+        `Cannot connect to endpoint: ${err?.message || err} (check URL, network, or proxy)`
+      )
+    );
   }
 
   if (!response.ok) {
@@ -222,22 +260,24 @@ export async function chatCompletion({ settings, messages, onDelta, onProgress, 
     if (!useStream) {
       const data = await response.json();
       if (data?.error) {
-        const msg = typeof data.error === 'string'
+        const errText = typeof data.error === 'string'
           ? data.error
           : data.error.message || JSON.stringify(data.error);
-        throw new LlmError(`服务端返回错误：${msg}`);
+        throw new LlmError(msg(`服务端返回错误：${errText}`, `Provider error: ${errText}`));
       }
       return data?.choices?.[0]?.message?.content ?? '';
     }
     return await readSseStream(response, onDelta, onProgress);
   } catch (err) {
     if (signal?.aborted) {
-      throw new DOMException('已取消', 'AbortError');
+      throw new DOMException(msg('已取消', 'Cancelled'), 'AbortError');
     }
     if (err?.name === 'TimeoutError' || err?.name === 'AbortError' || timeout.signal.aborted) {
-      throw new LlmError('读取响应超时');
+      throw new LlmError(msg('读取响应超时', 'Timed out while reading response'));
     }
-    throw err instanceof LlmError ? err : new LlmError(`解析响应失败：${err?.message || err}`);
+    throw err instanceof LlmError
+      ? err
+      : new LlmError(msg(`解析响应失败：${err?.message || err}`, `Failed to parse response: ${err?.message || err}`));
   } finally {
     timeout.cleanup();
   }

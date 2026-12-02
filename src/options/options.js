@@ -768,7 +768,12 @@ function bind() {
     flashSaved();
   });
 
-  const flushPendingOnLeave = () => {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && (saveTimer || rulesTimer)) {
+      flushSave().catch(() => {});
+    }
+  });
+  window.addEventListener('beforeunload', () => {
     if (saveTimer || rulesTimer) {
       clearTimeout(saveTimer);
       clearTimeout(rulesTimer);
@@ -778,12 +783,7 @@ function bind() {
         settings: { ...settings, ...collectSimpleFields(), rules: collectRules() },
       });
     }
-  };
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flushPendingOnLeave();
   });
-  window.addEventListener('beforeunload', flushPendingOnLeave);
 
   // 别的页面（popup / 另一个设置页）改了模型配置时跟着刷新，
   // 只比签名，避免自己存普通字段时也重绘列表打断输入。

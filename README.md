@@ -10,7 +10,7 @@
 ## Features
 
 - **Selection Translation**: Highlight text to show a floating translate bubble; click to stream the translation in place.
-- **Full-Page Translation**: One-click bilingual mode (keeps original text and appends translation with a subtle dashed underline) or direct replace mode.
+- **Block-Level Full-Page Translation**: Translates whole paragraphs/blocks (`<p>`, `<li>`, headings, table cells, etc.) while preserving inline `<a>`/`<strong>`/`<code>` context. Supports bilingual mode (appends a clean accent-bar block without mutating original text nodes, SPA-safe for React/Vue) and lossless replace mode (restores original DOM nodes and event listeners via `DocumentFragment`).
 - **Smart Batching & Concurrency**: Merges page segments by character budget and runs batches concurrently, saving tokens and latency compared to per-node requests.
 - **Automatic Fallback**: If a batch fails or parses partially, missing segments fall back to individual translation so one paragraph never breaks the whole page.
 - **Local Translation Cache**: Re-translating identical text hits `chrome.storage.local` immediately; automatically invalidates when switching model, endpoint, source/target language, glossary, or extra prompt.
@@ -234,17 +234,17 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 ```bash
-git tag v0.4.2
-git push origin v0.4.2
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 The workflow verifies that the tag matches `manifest.json`, runs both verification scripts, packages `saya-translator.zip` (and `saya-translator.crx` if `CRX_PRIVATE_KEY` is configured), generates `SHA256SUMS.txt`, and publishes a GitHub Release.
 
 ## Known Limitations
 
-- Translates static DOM text nodes; dynamically loaded content requires clicking **Translate page** again.
+- Translates static DOM content at trigger time; dynamically loaded content requires clicking **Translate page** again.
 - Single paragraphs exceeding `chunkSize` are sent in their own request.
-- In bilingual mode, inserting `<span>` elements into complex flex/grid layouts may affect alignment; switch to **Replace** mode if needed.
+- In bilingual mode, appending a block element inside tightly constrained flex/grid containers may occasionally affect alignment; switch to **Replace** mode if needed.
 - Image translation covers `<img>` (including `srcset`) only, not CSS background images or `<canvas>`, and uses an opaque overlay rather than inpainting.
 
 ## Roadmap

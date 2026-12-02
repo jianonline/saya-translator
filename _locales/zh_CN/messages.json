@@ -727,5 +727,46 @@
   },
   "aBack": {
     "message": "返回设置"
+  },
+  "bgErrNoModel": {
+    "message": "还没有选择模型，先去设置页配置"
+  },
+  "bgErrNoVision": {
+    "message": "当前模型没有勾选「支持视觉」，图片已跳过"
+  },
+  "bgErrImageOff": {
+    "message": "图片翻译开关是关着的"
+  },
+  "bgErrNoBaseUrl": {
+    "message": "还没有填写 API 地址"
+  },
+  "bgErrNoProvider": {
+    "message": "找不到这个供应商，先在上面新建一个"
+  },
+  "bgErrModelsConnect": {
+    "message": "连不上 $URL$：$MSG$",
+    "placeholders": {
+      "url": { "content": "$1" },
+      "msg": { "content": "$2" }
+    }
+  },
+  "bgErrModelsAuth": {
+    "message": "密钥无效或没有权限"
+  },
+  "bgErrModelsNotFound": {
+    "message": "这个地址没有 /models 接口，直接手填模型名"
+  },
+  "bgErrModelsHttp": {
+    "message": "获取失败（$STATUS$）：$HINT$",
+    "placeholders": {
+      "status": { "content": "$1" },
+      "hint": { "content": "$2" }
+    }
+  },
+  "bgErrModelsNotJson": {
+    "message": "返回的不是 JSON，直接手填模型名"
+  },
+  "bgErrModelsEmpty": {
+    "message": "接口没返回任何模型，直接手填模型名"
   }
 }

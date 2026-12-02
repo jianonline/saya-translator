@@ -196,29 +196,35 @@ async function translateBatchSafe(indices, texts, settings, signal) {
     return toResults(out);
   }
 
+  const newlyTranslated = [];
   try {
     const parsed = await requestBatch(missing, texts, settings, signal);
     const leftovers = [];
     for (const index of missing) {
       const value = parsed.get(index);
-      if (value) out.set(index, value);
-      else leftovers.push(index);
+      if (value) {
+        out.set(index, value);
+        newlyTranslated.push([index, value]);
+      } else {
+        leftovers.push(index);
+      }
     }
     if (leftovers.length) await fillIndividually(leftovers, texts, settings, out, signal);
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
-    // 整批失败（例如模型不认 [n] 格式）→ 逐段重来
+    // 整批失败（例如模型不认格式）→ 逐段重来（fillIndividually 内部已各自写缓存）
     await fillIndividually(missing, texts, settings, out, signal);
   }
 
-  // 批量成功的结果也要回写缓存，否则整页翻译第二次仍然全量重付费
-  if (settings.cacheEnabled !== false) {
-    for (const [index, text] of out) {
-      const source = normalizeSource(texts[index]);
-      if (source && text) {
-        cache.put(cache.cacheKey(source, settings), text, settings.maxCacheEntries).catch(() => {});
-      }
-    }
+  // 只把本批新译出的结果回写缓存，并 await 完成后再返回，确保上层 flush() 不会漏掉最后一批
+  if (settings.cacheEnabled !== false && newlyTranslated.length) {
+    await Promise.all(
+      newlyTranslated.map(([index, text]) => {
+        const source = normalizeSource(texts[index]);
+        if (!source || !text) return Promise.resolve();
+        return cache.put(cache.cacheKey(source, settings), text, settings.maxCacheEntries).catch(() => {});
+      })
+    );
   }
 
   return toResults(out);

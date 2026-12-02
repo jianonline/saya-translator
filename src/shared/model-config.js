@@ -154,6 +154,11 @@ export function countModelsOf(settings, providerId) {
 /** 当前模型的展示文案，如「DeepSeek Chat · DeepSeek」 */
 export function describeActiveModel(settings) {
   const config = resolveApiConfig(settings);
-  if (!config) return '未配置模型';
+  if (!config) {
+    const lang = typeof globalThis.chrome?.i18n?.getUILanguage === 'function'
+      ? globalThis.chrome.i18n.getUILanguage()
+      : (globalThis.navigator?.language || '');
+    return !lang || /^zh/i.test(lang) ? '未配置模型' : 'No model configured';
+  }
   return `${config.modelLabel} · ${config.providerLabel}`;
 }

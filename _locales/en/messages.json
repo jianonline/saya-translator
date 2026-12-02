@@ -727,5 +727,46 @@
   },
   "aBack": {
     "message": "Back to settings"
+  },
+  "bgErrNoModel": {
+    "message": "No model selected yet. Configure one in Settings first."
+  },
+  "bgErrNoVision": {
+    "message": "The current model does not have Vision enabled; images were skipped."
+  },
+  "bgErrImageOff": {
+    "message": "Image translation is turned off."
+  },
+  "bgErrNoBaseUrl": {
+    "message": "API base URL is not set."
+  },
+  "bgErrNoProvider": {
+    "message": "Provider not found. Add one above first."
+  },
+  "bgErrModelsConnect": {
+    "message": "Cannot reach $URL$: $MSG$",
+    "placeholders": {
+      "url": { "content": "$1" },
+      "msg": { "content": "$2" }
+    }
+  },
+  "bgErrModelsAuth": {
+    "message": "Invalid API key or insufficient permissions"
+  },
+  "bgErrModelsNotFound": {
+    "message": "No /models endpoint at this URL — type the model name manually"
+  },
+  "bgErrModelsHttp": {
+    "message": "Fetch failed ($STATUS$): $HINT$",
+    "placeholders": {
+      "status": { "content": "$1" },
+      "hint": { "content": "$2" }
+    }
+  },
+  "bgErrModelsNotJson": {
+    "message": "Response is not JSON — type the model name manually"
+  },
+  "bgErrModelsEmpty": {
+    "message": "Endpoint returned no models — type the model name manually"
   }
 }

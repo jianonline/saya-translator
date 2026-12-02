@@ -222,7 +222,7 @@ console.log('\n[9/9] 消息体与图片加载');
   } catch (err) {
     error = err;
   }
-  check(error instanceof Error && /不是图片/.test(error.message), '非图片 content-type 抛「不是图片」', error?.message);
+  check(error instanceof Error && /不是图片|not an image/i.test(error.message), '非图片 content-type 抛「不是图片」', error?.message);
 
   let svgError = null;
   try {
@@ -238,7 +238,7 @@ console.log('\n[9/9] 消息体与图片加载');
   } catch (err) {
     emptyError = err;
   }
-  check(emptyError instanceof Error && /图片地址为空/.test(emptyError.message), '空地址抛「图片地址为空」', emptyError?.message);
+  check(emptyError instanceof Error && /图片地址为空|url is empty/i.test(emptyError.message), '空地址抛「图片地址为空」', emptyError?.message);
 
   const controller = new AbortController();
   controller.abort();
@@ -248,7 +248,7 @@ console.log('\n[9/9] 消息体与图片加载');
   } catch (err) {
     abortError = err;
   }
-  check(abortError instanceof Error && /已取消加载图片/.test(abortError.message), '外部 AbortSignal 取消时抛「已取消加载图片」', abortError?.message);
+  check(abortError instanceof Error && /已取消加载图片|cancelled/i.test(abortError.message), '外部 AbortSignal 取消时抛「已取消加载图片」', abortError?.message);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

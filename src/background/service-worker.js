@@ -26,27 +26,28 @@ const MENU_RESTORE = 'saya-restore-page';
 /* ------------------------------------------------------------------ */
 
 function setupMenus() {
+  const ignoreErr = () => void chrome.runtime.lastError;
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_SELECTION,
       title: t('menuSelection'),
       contexts: ['selection'],
-    });
+    }, ignoreErr);
     chrome.contextMenus.create({
       id: MENU_PAGE,
       title: t('menuPage'),
       contexts: ['page'],
-    });
+    }, ignoreErr);
     chrome.contextMenus.create({
       id: MENU_IMAGES,
       title: t('menuImages'),
       contexts: ['page'],
-    });
+    }, ignoreErr);
     chrome.contextMenus.create({
       id: MENU_RESTORE,
       title: t('menuRestore'),
       contexts: ['page'],
-    });
+    }, ignoreErr);
   });
 }
 
@@ -189,9 +190,9 @@ chrome.runtime.onConnect.addListener((port) => {
         const maxImages = Math.max(1, Math.min(Number(settings.imageMaxPerPage) || 12, 100));
         const images = Array.isArray(msg.images) ? msg.images.slice(0, maxImages) : [];
         const config = resolveApiConfig(settings);
-        if (!config) throw new Error('还没有选择模型，先去设置页配置');
-        if (!config.vision) throw new Error('当前模型没有勾选「支持视觉」，图片已跳过');
-        if (!settings.imageTranslate && msg.force !== true) throw new Error('图片翻译开关是关着的');
+        if (!config) throw new Error(t('bgErrNoModel'));
+        if (!config.vision) throw new Error(t('bgErrNoVision'));
+        if (!settings.imageTranslate && msg.force !== true) throw new Error(t('bgErrImageOff'));
 
         let cursor = 0;
         // 视觉请求比文本贵，2 并发足够；再多容易触发限流
@@ -242,7 +243,7 @@ chrome.runtime.onConnect.addListener((port) => {
 
 function modelsEndpoint(baseUrl) {
   const base = String(baseUrl || '').trim().replace(/\/+$/, '');
-  if (!base) throw new Error('还没有填写 API 地址');
+  if (!base) throw new Error(t('bgErrNoBaseUrl'));
   return base.replace(/\/chat\/completions$/i, '') + '/models';
 }
 
@@ -253,7 +254,7 @@ async function handleModelsList(msg) {
   const provider = msg.providerId
     ? providers.find((p) => p.id === msg.providerId)
     : providers.find((p) => p.id === active?.providerId) || providers[0];
-  if (!provider) return { ok: false, error: '找不到这个供应商，先在上面新建一个' };
+  if (!provider) return { ok: false, error: t('bgErrNoProvider') };
 
   const url = modelsEndpoint(provider.apiBaseUrl);
   const headers = { Accept: 'application/json' };
@@ -263,24 +264,24 @@ async function handleModelsList(msg) {
   try {
     res = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
   } catch (err) {
-    return { ok: false, error: `连不上 ${url}：${err?.message || err}` };
+    return { ok: false, error: t('bgErrModelsConnect', [url, String(err?.message || err)]) };
   }
 
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     const hint = res.status === 401 || res.status === 403
-      ? '密钥无效或没有权限'
+      ? t('bgErrModelsAuth')
       : res.status === 404
-        ? '这个地址没有 /models 接口，直接手填模型名'
+        ? t('bgErrModelsNotFound')
         : body.slice(0, 120);
-    return { ok: false, error: `获取失败（${res.status}）：${hint}` };
+    return { ok: false, error: t('bgErrModelsHttp', [String(res.status), hint]) };
   }
 
   let data;
   try {
     data = await res.json();
   } catch {
-    return { ok: false, error: '返回的不是 JSON，直接手填模型名' };
+    return { ok: false, error: t('bgErrModelsNotJson') };
   }
 
   const raw = data?.data || data?.models || [];
@@ -293,7 +294,7 @@ async function handleModelsList(msg) {
 
   return models.length
     ? { ok: true, models }
-    : { ok: false, error: '接口没返回任何模型，直接手填模型名' };
+    : { ok: false, error: t('bgErrModelsEmpty') };
 }
 
 /* ------------------------------------------------------------------ */
@@ -320,22 +321,31 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const ready = msg.type === 'options:test' && msg.settings
       ? Promise.resolve(msg.settings)
       : getSettings();
-    ready.then(handleTest).then(sendResponse);
+    ready
+      .then(handleTest)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err), ms: 0 }));
     return true;
   }
 
   if (msg.type === 'cache:clear') {
-    cache.clear().then(() => sendResponse({ ok: true }));
+    cache.clear()
+      .then(() => sendResponse({ ok: true }))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;
   }
 
   if (msg.type === 'cache:size') {
-    cache.size().then((size) => sendResponse({ ok: true, size }));
+    cache.size()
+      .then((size) => sendResponse({ ok: true, size }))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;
   }
 
   if (msg.type === 'settings:get') {
-    getSettings().then(sendResponse);
+    getSettings()
+      .then(sendResponse)
+      .catch(() => sendResponse(DEFAULT_SETTINGS));
     return true;
   }
 

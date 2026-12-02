@@ -57,6 +57,16 @@ function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
+/** Node 环境下无 navigator.language 时默认中文，保持 verify-image.mjs 稳定 */
+function isZhLocale() {
+  const lang = typeof globalThis.navigator?.language === 'string' ? globalThis.navigator.language : '';
+  return !lang || /^zh/i.test(lang);
+}
+
+function msg(zh, en) {
+  return isZhLocale() ? zh : en;
+}
+
 /**
  * 下载一张图片并规整成 base64 JPEG。
  *
@@ -69,7 +79,7 @@ function bytesToBase64(bytes) {
  */
 export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, timeoutMs = 20000, signal } = {}) {
   const src = typeof url === 'string' ? url.trim() : '';
-  if (!src) throw new ImageLoadError('图片地址为空');
+  if (!src) throw new ImageLoadError(msg('图片地址为空', 'Image URL is empty'));
 
   const guard = withTimeout(signal, timeoutMs);
   let blob;
@@ -79,9 +89,13 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
         return await fetch(src, { signal: guard.signal, credentials });
       } catch (err) {
         if (err?.name === 'AbortError' || guard.signal.aborted) {
-          throw new ImageLoadError(signal?.aborted ? '已取消加载图片' : '加载图片超时');
+          throw new ImageLoadError(
+            signal?.aborted
+              ? msg('已取消加载图片', 'Image loading cancelled')
+              : msg('加载图片超时', 'Timed out loading image')
+          );
         }
-        throw new ImageLoadError(`下载图片失败：${err?.message || err}`);
+        throw new ImageLoadError(msg(`下载图片失败：${err?.message || err}`, `Failed to download image: ${err?.message || err}`));
       }
     };
 
@@ -98,20 +112,21 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
     }
 
     if (!response.ok) {
-      throw new ImageLoadError(`图片下载失败（HTTP ${response.status}）`);
+      throw new ImageLoadError(msg(`图片下载失败（HTTP ${response.status}）`, `Image download failed (HTTP ${response.status})`));
     }
 
     const type = (response.headers.get('content-type') || '').toLowerCase();
     if (!type.startsWith('image/')) {
-      throw new ImageLoadError(`不是图片：${type || '未知 content-type'}`);
+      throw new ImageLoadError(msg(`不是图片：${type || '未知 content-type'}`, `Not an image: ${type || 'unknown content-type'}`));
     }
     if (type.startsWith('image/svg')) {
-      throw new ImageLoadError('不支持 SVG 矢量图');
+      throw new ImageLoadError(msg('不支持 SVG 矢量图', 'SVG images are not supported'));
     }
 
     const declared = Number(response.headers.get('content-length') || 0);
     if (declared > MAX_IMAGE_BYTES) {
-      throw new ImageLoadError(`图片太大：${(declared / 1024 / 1024).toFixed(1)}MB，上限 8MB`);
+      const mb = (declared / 1024 / 1024).toFixed(1);
+      throw new ImageLoadError(msg(`图片太大：${mb}MB，上限 8MB`, `Image too large: ${mb}MB (max 8MB)`));
     }
 
     blob = await response.blob();
@@ -119,26 +134,27 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
     guard.cleanup();
   }
 
-  if (!blob || blob.size === 0) throw new ImageLoadError('图片下载失败：文件为空');
+  if (!blob || blob.size === 0) throw new ImageLoadError(msg('图片下载失败：文件为空', 'Image download failed: empty file'));
   if (blob.size > MAX_IMAGE_BYTES) {
-    throw new ImageLoadError(`图片太大：${(blob.size / 1024 / 1024).toFixed(1)}MB，上限 8MB`);
+    const mb = (blob.size / 1024 / 1024).toFixed(1);
+    throw new ImageLoadError(msg(`图片太大：${mb}MB，上限 8MB`, `Image too large: ${mb}MB (max 8MB)`));
   }
 
   if (typeof createImageBitmap !== 'function') {
-    throw new ImageLoadError('当前环境不支持 createImageBitmap，无法读取图片');
+    throw new ImageLoadError(msg('当前环境不支持 createImageBitmap，无法读取图片', 'createImageBitmap is not supported in this environment'));
   }
 
   let bitmap;
   try {
     bitmap = await createImageBitmap(blob);
   } catch (err) {
-    throw new ImageLoadError(`无法解码图片：${err?.message || err}`);
+    throw new ImageLoadError(msg(`无法解码图片：${err?.message || err}`, `Failed to decode image: ${err?.message || err}`));
   }
 
   try {
     const originalWidth = bitmap.width;
     const originalHeight = bitmap.height;
-    if (!originalWidth || !originalHeight) throw new ImageLoadError('图片宽高无效');
+    if (!originalWidth || !originalHeight) throw new ImageLoadError(msg('图片宽高无效', 'Invalid image dimensions'));
 
     const limit = Number(maxSide) > 0 ? Number(maxSide) : DEFAULT_MAX_SIDE;
     const scale = Math.min(1, limit / Math.max(originalWidth, originalHeight));
@@ -146,12 +162,12 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
     const height = Math.max(1, Math.round(originalHeight * scale));
 
     if (typeof OffscreenCanvas !== 'function') {
-      throw new ImageLoadError('当前环境不支持 OffscreenCanvas，无法压缩图片');
+      throw new ImageLoadError(msg('当前环境不支持 OffscreenCanvas，无法压缩图片', 'OffscreenCanvas is not supported in this environment'));
     }
 
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new ImageLoadError('无法创建 2D 画布，图片压缩失败');
+    if (!ctx) throw new ImageLoadError(msg('无法创建 2D 画布，图片压缩失败', 'Failed to create 2D canvas for image compression'));
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     // JPEG 没有透明通道，先铺白底，避免 PNG 的透明区域变成黑块
