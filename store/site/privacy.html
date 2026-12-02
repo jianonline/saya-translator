@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>隐私政策 · Saya 翻译</title>
+<style>
+  :root{--bg:#0d0c16;--fg:#eeedf6;--dim:#a6a3ba;--line:#23203a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:780px;margin:0 auto;padding:56px 22px 90px}
+  h1{font-size:28px;margin:0 0 4px}
+  h2{font-size:19px;margin:34px 0 10px}
+  h3{font-size:16px;margin:22px 0 8px;color:#cfc9ff}
+  p,li{color:var(--dim)}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14.5px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;color:var(--dim)}
+  th{background:#161326;color:var(--fg)}
+  code{background:#1d1a30;padding:1px 6px;border-radius:6px;color:#cfc9ff}
+  .date{color:#6f6c85;font-size:14px}
+  hr{border:0;border-top:1px solid var(--line);margin:44px 0}
+  a{color:#9db4ff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>隐私政策 · Privacy Policy</h1>
+  <p class="date">Saya 翻译 / Saya Translate · 最后更新 2026-12-02</p>
+
+  <h2>中文</h2>
+
+  <h3>一句话概括</h3>
+  <p>Saya 翻译不运营任何服务器，不收集、不出售、不分析你的数据。你翻译的内容只会发送到<strong>你自己在设置里填写的接口地址</strong>。</p>
+
+  <h3>我们处理哪些数据</h3>
+  <table>
+    <tr><th>数据</th><th>何时</th><th>去哪</th><th>是否存留</th></tr>
+    <tr><td>网页正文、选中文字</td><td>你触发划词或整页翻译时</td><td>发往你配置的模型接口</td><td>不存留；译文按原文哈希缓存在本地</td></tr>
+    <tr><td>图片（缩放后的 JPEG）</td><td>你触发图片翻译且模型支持视觉时</td><td>发往你配置的模型接口</td><td>不存留</td></tr>
+    <tr><td>接口地址、API Key、模型名</td><td>你保存设置时</td><td>仅写入浏览器本地 <code>chrome.storage.local</code></td><td>保留到你删除</td></tr>
+    <tr><td>翻译缓存</td><td>每次翻译成功</td><td>本地 <code>chrome.storage.local</code></td><td>最多 2000 条，可清空</td></tr>
+  </table>
+
+  <h3>我们不做什么</h3>
+  <ul>
+    <li>不收集浏览历史，不记录你访问过哪些网站，不统计使用行为；</li>
+    <li>不向开发者或任何第三方回传使用数据、崩溃日志或设备标识；</li>
+    <li>不含广告、推广链接，不做用户画像；</li>
+    <li>不出售、不共享数据给除你配置的模型服务商以外的任何一方。</li>
+  </ul>
+
+  <h3>第三方模型服务</h3>
+  <p>翻译请求由浏览器直接发往你填写的接口地址（例如 <code>https://api.deepseek.com/v1</code>）。该服务商如何处理请求取决于它自己的隐私政策，与开发者无关。请不要填写你不信任的接口地址。</p>
+
+  <h3>关于 API Key</h3>
+  <p>API Key 以明文保存在扩展的本地存储中，只有本扩展能读取；不会发送给开发者，只作为请求头随翻译请求发给你配置的服务商。共享电脑上使用请自行注意。</p>
+
+  <h3>权限用途</h3>
+  <ul>
+    <li><code>storage</code>：保存设置、密钥与本地缓存。</li>
+    <li><code>contextMenus</code>：右键菜单入口。</li>
+    <li><code>activeTab</code> / <code>scripting</code>：在你主动触发时操作当前标签页。</li>
+    <li><code>&lt;all_urls&gt;</code>：在任意网页注入翻译界面、读取正文，并调用你自定义的任意接口地址。</li>
+  </ul>
+  <p>扩展不含远程代码，所有逻辑都打包在安装包内。</p>
+
+  <h3>变更与联系</h3>
+  <p>政策更新会同步修改本页日期。联系：<a href="https://github.com/jianonline/saya-translator/issues">GitHub Issues</a>。</p>
+
+  <hr>
+
+  <h2>English</h2>
+
+  <h3>Summary</h3>
+  <p>Saya Translate runs no servers. It does not collect, sell, or analyze your data. Translated content is sent only to <strong>the endpoint you configure yourself</strong>.</p>
+
+  <h3>What is processed</h3>
+  <table>
+    <tr><th>Data</th><th>When</th><th>Where it goes</th><th>Retention</th></tr>
+    <tr><td>Page text, selected text</td><td>When you trigger selection or full-page translation</td><td>The model endpoint you configured</td><td>Not retained; translations cached locally keyed by a hash of the source</td></tr>
+    <tr><td>Images (resized JPEG)</td><td>When you trigger image translation and the model supports vision</td><td>The model endpoint you configured</td><td>Not retained</td></tr>
+    <tr><td>Endpoint URL, API key, model names</td><td>When you save settings</td><td><code>chrome.storage.local</code> only</td><td>Kept until you delete them</td></tr>
+    <tr><td>Translation cache</td><td>After each successful translation</td><td>Local <code>chrome.storage.local</code></td><td>Up to 2000 entries; clearable</td></tr>
+  </table>
+
+  <h3>What we do not do</h3>
+  <ul>
+    <li>No browsing history, no site logs, no usage analytics;</li>
+    <li>No data, crash reports, or device identifiers sent to the developer;</li>
+    <li>No ads, no affiliate links, no profiling;</li>
+    <li>No selling or sharing with anyone other than the model provider you chose.</li>
+  </ul>
+
+  <h3>Third-party model providers</h3>
+  <p>Requests go directly from your browser to the endpoint you enter. How that provider handles the request is governed by its own privacy policy. Do not configure an endpoint you do not trust.</p>
+
+  <h3>API keys</h3>
+  <p>Your API key is stored in plain text in the extension's local storage, readable only by this extension. It is never sent to the developer; it is sent to your provider as an authorization header with each request.</p>
+
+  <h3>Permissions</h3>
+  <ul>
+    <li><code>storage</code>: settings, credentials, local cache.</li>
+    <li><code>contextMenus</code>: right-click entry points.</li>
+    <li><code>activeTab</code> / <code>scripting</code>: act on the current tab when you invoke the extension.</li>
+    <li><code>&lt;all_urls&gt;</code>: inject the translation UI on any page, read page content, and call any endpoint you configure.</li>
+  </ul>
+  <p>The extension contains no remote code; all logic ships inside the package.</p>
+
+  <h3>Changes &amp; contact</h3>
+  <p>Updates will be reflected in the date above. Contact: <a href="https://github.com/jianonline/saya-translator/issues">GitHub Issues</a>.</p>
+</div>
+</body>
+</html>

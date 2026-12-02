@@ -227,6 +227,19 @@ crx 签名密钥在本地 `.keys/crx-key.pem`（已被 gitignore），上传方�
 > **别丢这份 pem**：签名密钥决定扩展 ID，换了密钥 ID 就变，已安装的用户得重新加载。
 > Chrome 对「拖 crx 安装」有来源限制，普通用户建议走 zip 解压加载。
 
+## 上架 Chrome Web Store
+
+商店页要用的材料都在 `store/`：
+
+- `listing-zh.md` / `listing-en.md`：名称、简短说明（≤132 字符）、详细说明，含「它做什么 / 为什么值得装 / 三步开始」；
+- `icon-128.png`：商店图标；`promo-440x280.png`：小型宣传图块；
+- `privacy-policy.md`：隐私政策正文；`site/privacy.html`：可直接托管的 HTML 版；
+- `permissions-justification.md`：权限与数据用途说明，审核发信时直接引用；
+- `checklist.md`：从注册开发者控制台到提交审核的完整步骤；
+- `site/`：落地页 + 隐私政策页，丢到 GitHub Pages 即可得到商店要求的公网 URL。
+
+重新生成图标与宣传图：`powershell -File tools\make-store-assets.ps1`
+
 ## 已知限制
 
 - 只翻译**静态文本节点**；动态加载的内容需要等页面渲染完再点一次「翻译本页」（后续可加 MutationObserver）。
