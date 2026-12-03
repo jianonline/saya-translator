@@ -154,6 +154,34 @@ async function requestBatch(indices, texts, settings, signal) {
   return out;
 }
 
+/** 不可恢复的配置/鉴权错误：立刻中止，避免白发一堆必败请求 */
+function isFatalError(err) {
+  if (!err) return false;
+  if (err.status === 400 || err.status === 401 || err.status === 403 || err.status === 404) return true;
+  if (err.name === 'LlmError' && err.status === 0 && /API 地址|base URL/i.test(err.message || '')) return true;
+  return false;
+}
+
+/** 限流或服务端临时故障：退避重试一次，而不是拆成逐段狂轰滥炸 */
+function isRetryableError(err) {
+  return Boolean(err && (err.status === 429 || (err.status >= 500 && err.status <= 599)));
+}
+
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException('已取消', 'AbortError'));
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('已取消', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /** 逐段兜底：批量失败或某段缺失时使用 */
 async function fillIndividually(indices, texts, settings, out, signal) {
   let consecutiveFails = 0;
@@ -161,12 +189,15 @@ async function fillIndividually(indices, texts, settings, out, signal) {
   for (const index of indices) {
     if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
     try {
-      const value = await translateOne(texts[index], settings, { signal });
+      const value = await translateOne(texts[index], settings, {
+        signal,
+        overrides: { stream: false },
+      });
       if (value) out.set(index, value);
       consecutiveFails = 0;
     } catch (err) {
-      if (err?.name === 'AbortError') throw err;
-      // 连续失败多半是 key / 地址 / 额度整体不可用，继续逐段重试只会让整页卡更久
+      if (err?.name === 'AbortError' || isFatalError(err)) throw err;
+      // 连续失败多半是服务整体不可用，继续逐段重试只会让整页卡更久
       if (++consecutiveFails >= 3) throw err;
       // 偶发单段失败不阻断整页，留空由上层显示原文
     }
@@ -197,7 +228,7 @@ async function translateBatchSafe(indices, texts, settings, signal) {
   }
 
   const newlyTranslated = [];
-  try {
+  const runBatch = async () => {
     const parsed = await requestBatch(missing, texts, settings, signal);
     const leftovers = [];
     for (const index of missing) {
@@ -210,10 +241,20 @@ async function translateBatchSafe(indices, texts, settings, signal) {
       }
     }
     if (leftovers.length) await fillIndividually(leftovers, texts, settings, out, signal);
+  };
+
+  try {
+    await runBatch();
   } catch (err) {
-    if (err?.name === 'AbortError') throw err;
-    // 整批失败（例如模型不认格式）→ 逐段重来（fillIndividually 内部已各自写缓存）
-    await fillIndividually(missing, texts, settings, out, signal);
+    if (err?.name === 'AbortError' || isFatalError(err)) throw err;
+    if (isRetryableError(err)) {
+      // 429 / 5xx 退避重试一次，仍失败直接抛错，避免拆成逐段加重限流
+      await sleep(err.status === 429 ? 1500 : 800, signal);
+      await runBatch();
+    } else {
+      // 整批失败（例如模型不认格式）→ 逐段重来（fillIndividually 内部已各自写缓存）
+      await fillIndividually(missing, texts, settings, out, signal);
+    }
   }
 
   // 只把本批新译出的结果回写缓存，并 await 完成后再返回，确保上层 flush() 不会漏掉最后一批
@@ -236,30 +277,71 @@ function toResults(map) {
 
 /**
  * 整页翻译入口。
+ * 发送前按归一化原文去重，只翻译唯一文本再扇出回所有下标，避免重复扣费。
  * @param {string[]} texts 待翻译文本，索引与调用方对齐
  * @param {object} settings
  * @param {{onResults?:(results:Array<{index:number,text:string}>)=>void, signal?:AbortSignal}} opts
  */
 export async function translateNodes(texts, settings, { onResults, signal, overrides } = {}) {
   settings = withApi(settings, overrides);
-  const batches = splitIntoBatches(texts, settings.chunkSize || 1200);
+
+  const uniqueTexts = [];
+  const groups = [];
+  const seen = new Map();
+  for (let i = 0; i < texts.length; i++) {
+    const source = normalizeSource(texts[i]);
+    if (!source) continue;
+    let uid = seen.get(source);
+    if (uid === undefined) {
+      uid = uniqueTexts.length;
+      seen.set(source, uid);
+      uniqueTexts.push(source);
+      groups.push([i]);
+    } else {
+      groups[uid].push(i);
+    }
+  }
+
+  const batches = splitIntoBatches(uniqueTexts, settings.chunkSize || 1200);
   if (!batches.length) return;
 
   const limit = Math.max(1, Math.min(8, Number(settings.concurrency) || 3));
   let cursor = 0;
 
+  // 某个 worker 遇到致命错误时立刻中止其余并发 worker，避免继续浪费额度
+  const groupController = new AbortController();
+  const onOuterAbort = () => groupController.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) groupController.abort(signal.reason);
+    else signal.addEventListener('abort', onOuterAbort, { once: true });
+  }
+
   const worker = async () => {
     while (cursor < batches.length) {
-      if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
+      if (groupController.signal.aborted) throw new DOMException('已取消', 'AbortError');
       const batch = batches[cursor++];
-      const results = await translateBatchSafe(batch, texts, settings, signal);
-      if (results.length) onResults?.(results);
+      try {
+        const results = await translateBatchSafe(batch, uniqueTexts, settings, groupController.signal);
+        if (results.length) {
+          const expanded = [];
+          for (const { index: uid, text } of results) {
+            for (const origIdx of groups[uid]) {
+              expanded.push({ index: origIdx, text });
+            }
+          }
+          onResults?.(expanded);
+        }
+      } catch (err) {
+        if (!groupController.signal.aborted) groupController.abort(err);
+        throw err;
+      }
     }
   };
 
   try {
     await Promise.all(Array.from({ length: Math.min(limit, batches.length) }, worker));
   } finally {
+    if (signal) signal.removeEventListener('abort', onOuterAbort);
     await cache.flush().catch(() => {});
   }
 }

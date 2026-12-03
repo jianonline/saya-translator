@@ -195,12 +195,35 @@ chrome.runtime.onConnect.addListener((port) => {
         if (!settings.imageTranslate && msg.force !== true) throw new Error(t('bgErrImageOff'));
 
         let cursor = 0;
+        const cacheSettings = { ...settings, ...config };
         // 视觉请求比文本贵，2 并发足够；再多容易触发限流
         const worker = async () => {
           while (cursor < images.length) {
             if (controller.signal.aborted) return;
             const index = cursor++;
             try {
+              const imgKey = cache.cacheKey(`img:${images[index]}`, cacheSettings);
+              if (settings.cacheEnabled !== false) {
+                const hit = await cache.get(imgKey);
+                if (hit) {
+                  try {
+                    const cached = JSON.parse(hit);
+                    if (cached && Array.isArray(cached.items)) {
+                      post({
+                        type: 'image',
+                        index,
+                        ok: true,
+                        items: cached.items,
+                        image: cached.image || {},
+                      });
+                      continue;
+                    }
+                  } catch {
+                    /* 缓存损坏，忽略重拉 */
+                  }
+                }
+              }
+
               const result = await translateImage({
                 config,
                 imageUrl: images[index],
@@ -212,12 +235,20 @@ chrome.runtime.onConnect.addListener((port) => {
                 },
                 signal: controller.signal,
               });
+              const imageMeta = { width: result.image?.width, height: result.image?.height };
+              if (settings.cacheEnabled !== false) {
+                await cache.put(
+                  imgKey,
+                  JSON.stringify({ items: result.items, image: imageMeta }),
+                  settings.maxCacheEntries
+                ).catch(() => {});
+              }
               post({
                 type: 'image',
                 index,
                 ok: true,
                 items: result.items,
-                image: { width: result.image?.width, height: result.image?.height },
+                image: imageMeta,
               });
             } catch (err) {
               if (controller.signal.aborted) return;
@@ -225,7 +256,11 @@ chrome.runtime.onConnect.addListener((port) => {
             }
           }
         };
-        await Promise.all([worker(), worker()]);
+        try {
+          await Promise.all([worker(), worker()]);
+        } finally {
+          await cache.flush().catch(() => {});
+        }
         post({ type: 'done' });
       }
     } catch (err) {

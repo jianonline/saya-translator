@@ -758,6 +758,7 @@
 
       let ok = 0;
       let failed = 0;
+      let firstError = '';
       toast(t('cToastImgStart', [String(images.length)]));
 
       await request('translate-images', { images: images.map((item) => item.src), force: true }, {
@@ -768,6 +769,7 @@
         onImage: (msg) => {
           if (!msg.ok) {
             failed += 1;
+            if (!firstError && msg.error) firstError = String(msg.error);
             return;
           }
           const item = images[msg.index];
@@ -776,7 +778,14 @@
           ok += 1;
         },
       });
-      toast(failed ? t('cToastImgDoneFailed', [String(ok), String(failed)]) : t('cToastImgDone', [String(ok)]));
+      if (failed) {
+        const summary = ok === 0 && firstError
+          ? t('cToastImgFailed', [firstError])
+          : t('cToastImgDoneFailed', [String(ok), String(failed)]) + (firstError ? ` (${firstError})` : '');
+        toast(summary, ok === 0);
+      } else {
+        toast(t('cToastImgDone', [String(ok)]));
+      }
     } catch (err) {
       if (err?.name === 'AbortError') return; // 用户还原/取消，不用报错
       toast(t('cToastImgFailed', [String(err?.message || err)]), true);
@@ -800,7 +809,7 @@
 
   const INLINE_CODE_TAGS = new Set(['CODE', 'KBD', 'SAMP', 'VAR']);
 
-  const SKIP_ELEMENT_SELECTOR = '[contenteditable="true"], [translate="no"], .notranslate, .saya-translation, #saya-translator-root';
+  const SKIP_ELEMENT_SELECTOR = '[contenteditable="true"], [translate="no"], [aria-hidden="true"], .notranslate, .saya-translation, #saya-translator-root';
 
   function isMeaningfulText(text) {
     if (!text) return false;
@@ -821,11 +830,25 @@
       const style = getComputedStyle(el);
       // `display: contents` 没有自己的布局盒，getClientRects() 会是空数组，
       // 但它的子节点仍正常显示（GitHub Releases 的 rails-partial 就使用该布局）。
-      const hasLayoutBox = el.getClientRects().length > 0;
+      const rects = el.getClientRects();
+      const hasLayoutBox = rects.length > 0;
+      const isDisplayContents = style.display === 'contents';
+      // 跳过 .sr-only / .visually-hidden 等屏幕阅读器隐藏文案
+      const isScreenReaderOnly = !isDisplayContents && (
+        style.clip === 'rect(0px, 0px, 0px, 0px)'
+        || style.clipPath === 'inset(50%)'
+        || (
+          (style.overflow === 'hidden' || style.overflow === 'clip')
+          && hasLayoutBox
+          && rects[0].width <= 1
+          && rects[0].height <= 1
+        )
+      );
       const ok = style.display !== 'none'
         && style.visibility !== 'hidden'
         && style.opacity !== '0'
-        && (hasLayoutBox || style.display === 'contents');
+        && !isScreenReaderOnly
+        && (hasLayoutBox || isDisplayContents);
       visibilityCache.set(el, ok);
       return ok;
     };
@@ -930,7 +953,22 @@
     };
 
     visit(document.body);
-    return units;
+
+    // 视口优先排序：当前屏幕内可见的段落最先翻译，其次下方临近段落，最后上方已滚过的段落
+    const vh = window.innerHeight || 800;
+    const ranked = units.map((unit, order) => {
+      const target = unit.kind === 'block' ? unit.el : unit.node.parentElement;
+      let dist = vh * 10;
+      if (target) {
+        const rect = target.getBoundingClientRect();
+        if (rect.bottom >= 0 && rect.top <= vh) dist = 0;
+        else if (rect.top > vh) dist = rect.top - vh;
+        else dist = -rect.bottom + vh * 2;
+      }
+      return { unit, dist, order };
+    });
+    ranked.sort((a, b) => (a.dist - b.dist) || (a.order - b.order));
+    return ranked.map((r) => r.unit);
   }
 
   function applyResults(results) {
