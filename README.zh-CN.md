@@ -234,8 +234,8 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 推送 `v` 开头的 tag 会自动触发 [`.github/workflows/release.yml`](.github/workflows/release.yml) 编译并发布 Release：
 
 ```bash
-git tag v0.5.4
-git push origin v0.5.4
+git tag v0.6.0
+git push origin v0.6.0
 ```
 
 流水线会自动校验 tag 与 `manifest.json` 版本一致、运行全部自检、打包 `saya-translator.zip`（如配置了 `CRX_PRIVATE_KEY` 也会签出 `crx`）、生成 `SHA256SUMS.txt` 并发布 Release。
@@ -252,7 +252,6 @@ git push origin v0.5.4
 
 ## 已知限制
 
-- 只翻译触发时的**静态 DOM 内容**；动态加载的内容需要等页面渲染完再点一次「翻译本页」。
 - 单段超过 `chunkSize` 的文本会独占一次请求，超长文章建议分段。
 - 双语模式下在极少数紧凑 flex/grid 容器里追加译文块可能影响排版，可切换到「直接替换」模式。
 - 图片翻译只处理 `<img>`（含 `srcset`），不含 CSS 背景图和 `<canvas>`，且以不透明底板覆盖原文而非图像重绘。
@@ -262,7 +261,7 @@ git push origin v0.5.4
 - [x] 多供应商 / 多模型配置切换
 - [x] 图片文字翻译
 - [x] i18n：中英文界面
-- [ ] MutationObserver 自动翻译动态内容
+- [x] MutationObserver + IntersectionObserver 自动翻译动态加载内容
 - [ ] 输入框 / 评论框内 `Alt+Enter` 翻译
 - [ ] 悬浮原文对照（鼠标悬停显示原文）
 - [ ] 按模型能力自动选择：普通文本用便宜的、超长段落用贵的

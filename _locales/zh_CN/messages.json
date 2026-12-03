@@ -354,6 +354,9 @@
   "oAutoBubble": {
     "message": "划词后自动出现气泡"
   },
+  "oDynamicTranslate": {
+    "message": "整页翻译后自动翻译动态加载内容（滚动流 / 评论区）"
+  },
   "oGlossaryLabel": {
     "message": "术语表"
   },

@@ -55,6 +55,7 @@ export const DEFAULT_SETTINGS = {
   imageOverlayOpacity: 0.92,// 覆盖译文底板的不透明度
 
   // —— 整页翻译 ——
+  dynamicTranslate: true,   // 整页翻译后自动翻译动态加载的新内容
   chunkSize: 1200,          // 每次请求合并的最大字符数
   concurrency: 3,           // 并发请求数
 

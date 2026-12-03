@@ -309,6 +309,7 @@ try {
     'shared/defaults.js 导出默认模型', DEFAULT_SETTINGS?.models?.length);
   check(Number.isFinite(DEFAULT_SETTINGS?.maxCacheEntries), '默认设置包含 maxCacheEntries', DEFAULT_SETTINGS?.maxCacheEntries);
   check(DEFAULT_SETTINGS?.imageTranslate === false, '默认不翻译图片', DEFAULT_SETTINGS?.imageTranslate);
+  check(DEFAULT_SETTINGS?.dynamicTranslate === true, '默认开启整页动态续翻', DEFAULT_SETTINGS?.dynamicTranslate);
   check(Array.isArray(DEFAULT_SETTINGS?.rules?.blockSites) && Array.isArray(DEFAULT_SETTINGS?.rules?.neverLangs),
     '默认设置包含四类规则', Object.keys(DEFAULT_SETTINGS?.rules || {}));
 
@@ -320,6 +321,7 @@ try {
   check(/__sayaTranslatorLoaded/.test(content), 'content.js 具备重复注入保护');
   check(/pageEpoch/.test(content), 'content.js 有整页任务世代号（还原能作废旧任务）');
   check(/style\.display === 'contents'/.test(content), '整页翻译会继续遍历 display:contents 容器');
+  check(/new MutationObserver/.test(content), 'content.js 支持 MutationObserver 动态内容续翻');
   check(/type: 'abort'/.test(content), 'content.js 会主动取消请求');
 
   const sw = fs.readFileSync(path.join(root, 'src/background/service-worker.js'), 'utf8');

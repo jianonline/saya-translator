@@ -56,6 +56,7 @@
     ui: null,
     lastRect: null,
     pageEpoch: 0,          // 整页任务世代号：还原时 +1，旧任务的结果全部作废
+    pageActive: false,     // 用户是否处于「整页已翻译」状态（用于控制动态内容自动续翻）
     pageRequestId: null,
     selectionRequestId: null,
     imageRequestId: null,
@@ -66,6 +67,7 @@
     autoTranslate: false,  // 命中「按网址 / 按语言自动翻译」
     settings: {
       autoBubble: true,
+      dynamicTranslate: true,
       displayMode: 'bilingual',
       targetLang: defaultTargetLang(),
       imageTranslate: false,
@@ -81,6 +83,7 @@
 
   function applySharedSettings(settings) {
     state.settings.autoBubble = settings.autoBubble !== false;
+    state.settings.dynamicTranslate = settings.dynamicTranslate !== false;
     state.settings.displayMode = settings.displayMode === 'replace' ? 'replace' : 'bilingual';
     state.settings.targetLang = settings.targetLang || defaultTargetLang();
     state.settings.imageTranslate = settings.imageTranslate === true;
@@ -88,6 +91,7 @@
     state.settings.imageMinSide = Math.max(16, Number(settings.imageMinSide) || 80);
     const opacity = Number(settings.imageOverlayOpacity);
     state.settings.imageOverlayOpacity = Number.isFinite(opacity) ? opacity : 0.92;
+    if (!state.settings.dynamicTranslate) stopDynamicObserver();
   }
 
   async function loadSettings() {
@@ -820,7 +824,7 @@
   }
 
   /** 按块级段落收集可翻译单元：[{ kind: 'block', el, text } | { kind: 'text', node, text }] */
-  function collectTranslationUnits() {
+  function collectTranslationUnits(roots = null, maxCount = MAX_NODES) {
     if (!document.body) return [];
     const units = [];
     const visibilityCache = new WeakMap();
@@ -916,7 +920,7 @@
     };
 
     const visit = (el) => {
-      if (units.length >= MAX_NODES) return;
+      if (units.length >= maxCount) return;
       if (isSkippedElement(el)) return;
       if (el !== document.body && !isElementVisible(el)) return;
 
@@ -927,7 +931,7 @@
         && !hasBlockDescendant(el)
         && !isLayoutContainer(el)
       ) {
-        if (!el.__sayaApplied) {
+        if (!el.__sayaApplied && !el.__sayaPending) {
           const text = extractBlockText(el);
           if (isMeaningfulText(text)) {
             units.push({ kind: 'block', el, text });
@@ -939,9 +943,9 @@
       // 混合容器（如 <li>标题 <ul>...</ul></li> 或 <div>散落文本 <p>...</p></div>）：
       // 子元素继续递归，直接挂在容器下的散落文本节点降级为 text 单元，不漏翻
       for (const child of el.childNodes) {
-        if (units.length >= MAX_NODES) return;
+        if (units.length >= maxCount) return;
         if (child.nodeType === Node.TEXT_NODE) {
-          if (child.__sayaApplied) continue;
+          if (child.__sayaApplied || child.__sayaPending) continue;
           const text = (child.nodeValue || '').replace(/\s+/g, ' ').trim();
           if (isMeaningfulText(text) && isElementVisible(el)) {
             units.push({ kind: 'text', node: child, text });
@@ -952,7 +956,11 @@
       }
     };
 
-    visit(document.body);
+    const startRoots = Array.isArray(roots) && roots.length ? roots : [document.body];
+    for (const root of startRoots) {
+      if (units.length >= maxCount) break;
+      if (root?.isConnected) visit(root);
+    }
 
     // 视口优先排序：当前屏幕内可见的段落最先翻译，其次下方临近段落，最后上方已滚过的段落
     const vh = window.innerHeight || 800;
@@ -971,9 +979,13 @@
     return ranked.map((r) => r.unit);
   }
 
-  function applyResults(results) {
+  function unitTargetNode(unit) {
+    return unit.kind === 'block' ? unit.el : unit.node;
+  }
+
+  function applyResults(units, results) {
     for (const { index, text } of results) {
-      const unit = state.nodes[index];
+      const unit = units[index];
       if (!unit || !text) continue;
 
       try {
@@ -981,6 +993,7 @@
           const el = unit.el;
           if (!el || !el.isConnected || el.__sayaApplied) continue;
           el.__sayaApplied = true;
+          delete el.__sayaPending;
 
           if (state.settings.displayMode === 'replace') {
             // 用 DocumentFragment 暂存原始子节点，还原时可无损保留链接与事件监听
@@ -1005,6 +1018,7 @@
           const node = unit.node;
           if (!node || !node.isConnected || node.__sayaApplied) continue;
           node.__sayaApplied = true;
+          delete node.__sayaPending;
 
           if (state.settings.displayMode === 'replace') {
             state.applied.push({ kind: 'text', mode: 'replace', node, original: node.nodeValue });
@@ -1024,13 +1038,234 @@
     }
   }
 
+  /* ================================================================== */
+  /* 动态内容自动续翻（MutationObserver + IntersectionObserver 两级联动） */
+  /* ================================================================== */
+
+  const MAX_DYNAMIC_NODES = 3000;
+  const OWN_NODE_SELECTOR = '.saya-translation, .saya-translation-replace, #saya-translator-root, .saya-image-layer';
+
+  const dynamic = {
+    mutationObserver: null,
+    intersectionObserver: null,
+    pendingRoots: new Set(),
+    observedTargets: new Map(), // Element -> Set<unit>
+    queuedUnits: [],
+    mutationTimer: null,
+    queueTimer: null,
+    translatedCount: 0,
+    visibilityBound: false,
+  };
+
+  function isOwnNode(node) {
+    if (!node) return false;
+    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    return Boolean(el && (el.matches?.(OWN_NODE_SELECTOR) || el.closest?.(OWN_NODE_SELECTOR)));
+  }
+
+  /** 剔除已被其他候选节点包含的后代，避免重复扫描同一棵子树 */
+  function pruneNestedRoots(rootSet) {
+    const list = [...rootSet].filter((el) => el?.isConnected && !isOwnNode(el));
+    if (list.length <= 1) return list;
+    return list.filter((el) => !list.some((other) => other !== el && other.contains(el)));
+  }
+
+  function isNearViewport(el, margin = 400) {
+    if (!el?.isConnected) return false;
+    const rect = el.getBoundingClientRect();
+    const vh = window.innerHeight || 800;
+    return rect.bottom >= -margin && rect.top <= vh + margin;
+  }
+
+  function enqueueDynamicUnit(unit) {
+    const target = unitTargetNode(unit);
+    if (!target || !target.isConnected || target.__sayaApplied || target.__sayaPending) return;
+    target.__sayaPending = true;
+    dynamic.queuedUnits.push(unit);
+    scheduleDrainDynamicQueue();
+  }
+
+  function scheduleDrainDynamicQueue() {
+    if (dynamic.queueTimer || !state.pageActive) return;
+    dynamic.queueTimer = setTimeout(() => {
+      dynamic.queueTimer = null;
+      drainDynamicQueue();
+    }, 180);
+  }
+
+  async function drainDynamicQueue() {
+    if (!state.pageActive || state.blocked || !state.settings.dynamicTranslate) return;
+    if (state.busy || document.hidden) return;
+    if (!dynamic.queuedUnits.length) return;
+    if (dynamic.translatedCount >= MAX_DYNAMIC_NODES) {
+      stopDynamicObserver();
+      return;
+    }
+
+    const budget = Math.min(200, MAX_DYNAMIC_NODES - dynamic.translatedCount);
+    const batch = [];
+    while (dynamic.queuedUnits.length && batch.length < budget) {
+      const unit = dynamic.queuedUnits.shift();
+      const target = unitTargetNode(unit);
+      if (!target || !target.isConnected || target.__sayaApplied) {
+        if (target) delete target.__sayaPending;
+        continue;
+      }
+      batch.push(unit);
+    }
+    if (!batch.length) return;
+
+    dynamic.translatedCount += batch.length;
+    await runTranslationBatch(batch, { silent: true, epoch: state.pageEpoch });
+  }
+
+  function flushPendingRoots() {
+    dynamic.mutationTimer = null;
+    if (!state.pageActive || state.blocked || !state.settings.dynamicTranslate) {
+      dynamic.pendingRoots.clear();
+      return;
+    }
+    if (dynamic.translatedCount >= MAX_DYNAMIC_NODES) {
+      stopDynamicObserver();
+      return;
+    }
+
+    const roots = pruneNestedRoots(dynamic.pendingRoots);
+    dynamic.pendingRoots.clear();
+    if (!roots.length) return;
+
+    const remaining = Math.max(0, MAX_DYNAMIC_NODES - dynamic.translatedCount);
+    if (!remaining) return;
+
+    const units = collectTranslationUnits(roots, Math.min(300, remaining));
+    if (!units.length) return;
+
+    for (const unit of units) {
+      const observeEl = unit.kind === 'block' ? unit.el : unit.node.parentElement;
+      if (!observeEl || !observeEl.isConnected) continue;
+
+      if (!dynamic.intersectionObserver || isNearViewport(observeEl, 400)) {
+        enqueueDynamicUnit(unit);
+      } else {
+        let set = dynamic.observedTargets.get(observeEl);
+        if (!set) {
+          set = new Set();
+          dynamic.observedTargets.set(observeEl, set);
+          dynamic.intersectionObserver.observe(observeEl);
+        }
+        set.add(unit);
+      }
+    }
+  }
+
+  function onDynamicVisibilityChange() {
+    if (!document.hidden && state.pageActive) {
+      if (dynamic.pendingRoots.size) flushPendingRoots();
+      if (dynamic.queuedUnits.length) drainDynamicQueue();
+    }
+  }
+
+  function startDynamicObserver() {
+    if (!IS_TOP || !document.body || state.blocked || !state.settings.dynamicTranslate) return;
+    if (dynamic.mutationObserver) return;
+
+    if (typeof IntersectionObserver === 'function') {
+      dynamic.intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const el = entry.target;
+            dynamic.intersectionObserver?.unobserve(el);
+            const set = dynamic.observedTargets.get(el);
+            dynamic.observedTargets.delete(el);
+            if (!set) continue;
+            for (const unit of set) enqueueDynamicUnit(unit);
+          }
+        },
+        { rootMargin: '400px 0px', threshold: 0 }
+      );
+    }
+
+    dynamic.mutationObserver = new MutationObserver((mutations) => {
+      if (!state.pageActive || state.blocked || !state.settings.dynamicTranslate) return;
+      let added = false;
+      for (const m of mutations) {
+        if (m.type !== 'childList' || !m.addedNodes.length) continue;
+        if (isOwnNode(m.target)) continue;
+        for (const node of m.addedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            if (isOwnNode(node) || SKIP_TAGS.has(node.tagName)) continue;
+            dynamic.pendingRoots.add(node);
+            added = true;
+          } else if (node.nodeType === Node.TEXT_NODE && m.target?.nodeType === Node.ELEMENT_NODE) {
+            if (SKIP_TAGS.has(m.target.tagName)) continue;
+            if (isMeaningfulText(node.nodeValue)) {
+              dynamic.pendingRoots.add(m.target);
+              added = true;
+            }
+          }
+        }
+      }
+      if (added && !dynamic.mutationTimer) {
+        dynamic.mutationTimer = setTimeout(flushPendingRoots, 600);
+      }
+    });
+
+    dynamic.mutationObserver.observe(document.body, { childList: true, subtree: true });
+
+    if (!dynamic.visibilityBound) {
+      dynamic.visibilityBound = true;
+      document.addEventListener('visibilitychange', onDynamicVisibilityChange);
+    }
+  }
+
+  function stopDynamicObserver() {
+    if (dynamic.mutationObserver) {
+      dynamic.mutationObserver.disconnect();
+      dynamic.mutationObserver = null;
+    }
+    if (dynamic.intersectionObserver) {
+      dynamic.intersectionObserver.disconnect();
+      dynamic.intersectionObserver = null;
+    }
+    clearTimeout(dynamic.mutationTimer);
+    dynamic.mutationTimer = null;
+    clearTimeout(dynamic.queueTimer);
+    dynamic.queueTimer = null;
+    dynamic.pendingRoots.clear();
+    for (const set of dynamic.observedTargets.values()) {
+      for (const unit of set) {
+        const target = unitTargetNode(unit);
+        if (target) delete target.__sayaPending;
+      }
+    }
+    dynamic.observedTargets.clear();
+    for (const unit of dynamic.queuedUnits) {
+      const target = unitTargetNode(unit);
+      if (target) delete target.__sayaPending;
+    }
+    dynamic.queuedUnits = [];
+    dynamic.translatedCount = 0;
+    if (dynamic.visibilityBound) {
+      dynamic.visibilityBound = false;
+      document.removeEventListener('visibilitychange', onDynamicVisibilityChange);
+    }
+  }
+
   function restorePage() {
     // 作废进行中的整页任务：之后到达的 chunk 会被世代号丢掉
     state.pageEpoch++;
+    state.pageActive = false;
+    stopDynamicObserver();
     if (state.pageRequestId != null) abortRequest(state.pageRequestId);
     if (state.imageRequestId != null) abortRequest(state.imageRequestId);
     clearImageOverlays();
     state.busy = false;
+
+    for (const unit of state.nodes) {
+      const target = unitTargetNode(unit);
+      if (target) delete target.__sayaPending;
+    }
 
     for (const item of state.applied) {
       try {
@@ -1062,6 +1297,54 @@
     state.nodes = [];
   }
 
+  async function runTranslationBatch(units, { silent = false, epoch } = {}) {
+    state.busy = true;
+    state.nodes = units;
+    for (const unit of units) {
+      const target = unitTargetNode(unit);
+      if (target) target.__sayaPending = true;
+    }
+
+    const texts = units.map((u) => u.text);
+    let done = 0;
+    if (!silent) toast(t('cToastStart', [String(texts.length)]));
+
+    try {
+      await request('translate-nodes', { texts }, {
+        onStart: (requestId) => {
+          state.pageRequestId = requestId;
+        },
+        onChunk: (results) => {
+          if (epoch !== state.pageEpoch) return; // 已被「还原」废弃
+          done += results.length;
+          applyResults(units, results);
+          if (!silent) toast(t('cToastProgress', [String(done), String(texts.length)]));
+        },
+      });
+      if (epoch === state.pageEpoch && !silent) {
+        toast(t('cToastDone', [String(done), String(texts.length)]));
+      }
+      return true;
+    } catch (err) {
+      if (epoch !== state.pageEpoch) return false; // 用户点了还原，静默收场
+      if (!silent) toast(t('cErrTranslate', [String(err?.message || err)]), true);
+      return false;
+    } finally {
+      for (const unit of units) {
+        const target = unitTargetNode(unit);
+        if (target) delete target.__sayaPending;
+      }
+      if (epoch === state.pageEpoch) {
+        state.busy = false;
+        state.pageRequestId = null;
+        state.nodes = [];
+        if (state.pageActive && dynamic.queuedUnits.length && !document.hidden) {
+          scheduleDrainDynamicQueue();
+        }
+      }
+    }
+  }
+
   async function translatePage() {
     if (!IS_TOP) return;
     await ensureReady();
@@ -1077,43 +1360,17 @@
     // 已经插入译文的块/节点不再送一次，否则第二次点会重复请求、还显示假的完成数
     const units = collectTranslationUnits();
     if (!units.length) {
-      toast(state.applied.length ? t('cToastAlready') : t('cToastEmptyPage'));
+      toast(countConnectedApplied() > 0 ? t('cToastAlready') : t('cToastEmptyPage'));
       return;
     }
 
     const epoch = ++state.pageEpoch;
-    state.busy = true;
-    state.nodes = units;
-    const texts = units.map((u) => u.text);
-    let done = 0;
-
-    toast(t('cToastStart', [String(texts.length)]));
-
-    try {
-      await request('translate-nodes', { texts }, {
-        onStart: (requestId) => {
-          state.pageRequestId = requestId;
-        },
-        onChunk: (results) => {
-          if (epoch !== state.pageEpoch) return; // 已被「还原」废弃
-          done += results.length;
-          applyResults(results);
-          toast(t('cToastProgress', [String(done), String(texts.length)]));
-        },
-      });
-      if (epoch === state.pageEpoch) {
-        toast(t('cToastDone', [String(done), String(texts.length)]));
-        // 文本先落地，图片慢一点；开关关着就完全不动
-        if (state.settings.imageTranslate) translateImages().catch(() => {});
-      }
-    } catch (err) {
-      if (epoch !== state.pageEpoch) return; // 用户点了还原，静默收场
-      toast(t('cErrTranslate', [String(err?.message || err)]), true);
-    } finally {
-      if (epoch === state.pageEpoch) {
-        state.busy = false;
-        state.pageRequestId = null;
-      }
+    state.pageActive = true;
+    const ok = await runTranslationBatch(units, { silent: false, epoch });
+    if (ok && epoch === state.pageEpoch) {
+      if (state.settings.dynamicTranslate) startDynamicObserver();
+      // 文本先落地，图片慢一点；开关关着就完全不动
+      if (state.settings.imageTranslate) translateImages().catch(() => {});
     }
   }
 

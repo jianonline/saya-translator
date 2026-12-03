@@ -354,6 +354,9 @@
   "oAutoBubble": {
     "message": "Show bubble on text selection"
   },
+  "oDynamicTranslate": {
+    "message": "Auto-translate dynamically loaded content (feeds / comments)"
+  },
   "oGlossaryLabel": {
     "message": "Glossary"
   },

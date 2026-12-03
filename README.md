@@ -234,15 +234,14 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 ```bash
-git tag v0.5.4
-git push origin v0.5.4
+git tag v0.6.0
+git push origin v0.6.0
 ```
 
 The workflow verifies that the tag matches `manifest.json`, runs both verification scripts, packages `saya-translator.zip` (and `saya-translator.crx` if `CRX_PRIVATE_KEY` is configured), generates `SHA256SUMS.txt`, and publishes a GitHub Release.
 
 ## Known Limitations
 
-- Translates static DOM content at trigger time; dynamically loaded content requires clicking **Translate page** again.
 - Single paragraphs exceeding `chunkSize` are sent in their own request.
 - In bilingual mode, appending a block element inside tightly constrained flex/grid containers may occasionally affect alignment; switch to **Replace** mode if needed.
 - Image translation covers `<img>` (including `srcset`) only, not CSS background images or `<canvas>`, and uses an opaque overlay rather than inpainting.
@@ -252,7 +251,7 @@ The workflow verifies that the tag matches `manifest.json`, runs both verificati
 - [x] Multi-provider / multi-model switching
 - [x] Image text translation
 - [x] i18n: English & Simplified Chinese UI
-- [ ] MutationObserver for dynamically loaded content
+- [x] MutationObserver + IntersectionObserver for dynamically loaded content
 - [ ] `Alt+Enter` translation inside input/comment boxes
 - [ ] Hover to peek original text
 - [ ] Automatic model routing by paragraph length

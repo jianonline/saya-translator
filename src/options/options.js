@@ -35,7 +35,7 @@ const PROVIDER_PRESETS = {
 const SIMPLE_TEXT_IDS = ['glossary', 'extraPrompt'];
 const SIMPLE_NUMBER_IDS = ['temperature', 'timeoutMs', 'chunkSize', 'concurrency', 'imageMaxPerPage', 'imageMinSide'];
 const SIMPLE_SELECT_IDS = ['sourceLang', 'targetLang', 'displayMode'];
-const SIMPLE_CHECK_IDS = ['autoBubble', 'cacheEnabled', 'imageTranslate'];
+const SIMPLE_CHECK_IDS = ['autoBubble', 'dynamicTranslate', 'cacheEnabled', 'imageTranslate'];
 
 /** 整个设置对象（已迁移）；页面里所有渲染都从它读 */
 let settings = null;
