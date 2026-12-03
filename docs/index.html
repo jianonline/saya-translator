@@ -1,73 +1,154 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Saya 翻译 · AI 网页对照翻译</title>
+<title>Saya Translate · AI Bilingual Web Translator</title>
 <style>
-  :root{--bg:#0d0c16;--card:#171528;--fg:#f2f1f8;--dim:#a9a7bd;--acc:#7c5cff;--acc2:#38aaff}
+  :root{--bg:#0d0c16;--card:#171528;--fg:#f2f1f8;--dim:#a9a7bd;--acc:#7c5cff;--acc2:#38aaff;--line:#23203a}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-  .wrap{max-width:760px;margin:0 auto;padding:64px 22px 80px}
+  .wrap{max-width:760px;margin:0 auto;padding:48px 22px 80px}
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
   .icon{width:88px;height:88px;border-radius:20px;display:block;box-shadow:0 12px 40px rgba(124,92,255,.35)}
-  h1{font-size:34px;margin:26px 0 6px;letter-spacing:.5px}
+  .lang-switch{display:inline-flex;border:1px solid #34304d;border-radius:999px;overflow:hidden;font-size:13px}
+  .lang-switch button{border:0;background:transparent;color:var(--dim);padding:6px 12px;cursor:pointer;font:inherit}
+  .lang-switch button.active{background:#231f3d;color:var(--fg);font-weight:600}
+  h1{font-size:34px;margin:10px 0 6px;letter-spacing:.3px}
   .sub{color:var(--dim);margin:0 0 30px}
   .btns{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 44px}
   a.btn{padding:11px 20px;border-radius:10px;text-decoration:none;font-weight:600}
   a.primary{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
   a.ghost{border:1px solid #34304d;color:var(--fg)}
-  section{border-top:1px solid #23203a;padding:26px 0}
+  section{border-top:1px solid var(--line);padding:26px 0}
   h2{font-size:19px;margin:0 0 12px}
   ul{padding-left:20px;color:var(--dim)}
+  li{margin-bottom:6px}
   code{background:#1d1a30;padding:2px 6px;border-radius:6px;font-size:14px;color:#cfc9ff}
-  footer{color:#6f6c85;font-size:14px;margin-top:40px}
+  footer{color:#6f6c85;font-size:14px;margin-top:40px;border-top:1px solid var(--line);padding-top:20px}
   a{color:#9db4ff}
+  [data-lang="zh"]{display:none}
+  html[data-ui="zh"] [data-lang="en"]{display:none}
+  html[data-ui="zh"] [data-lang="zh"]{display:block}
+  html[data-ui="zh"] span[data-lang="zh"],html[data-ui="zh"] a[data-lang="zh"]{display:inline}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <img class="icon" src="icon-128.png" alt="Saya 翻译图标">
-  <h1>Saya 翻译</h1>
-  <p class="sub">用你自己的大模型翻译网页：划词即译、整页双语对照、图片文字也能翻。</p>
-
-  <div class="btns">
-    <a class="primary" href="https://github.com/jianonline/saya-translator/releases/latest">下载安装包</a>
-    <a class="ghost" href="privacy.html">隐私政策</a>
+  <div class="topbar">
+    <img class="icon" src="icon-128.png" alt="Saya Translate icon">
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button type="button" id="btn-en" class="active">English</button>
+      <button type="button" id="btn-zh">简体中文</button>
+    </div>
   </div>
 
-  <section>
-    <h2>为什么用它</h2>
-    <ul>
-      <li>不绑定服务商：任何 OpenAI 兼容接口都能接，换供应商只改设置。</li>
-      <li>用你自己的额度：请求直接发到你填的地址，接本地模型还能完全离线。</li>
-      <li>双语对照：原文保留，译文逐段插入，代码块与输入框自动跳过。</li>
-      <li>图片翻译：视觉模型识别后用覆盖层贴在原位置，滚动不跑位。</li>
-      <li>密钥只在本地：不经过开发者，也不收集任何使用统计。</li>
-    </ul>
-  </section>
+  <div data-lang="en">
+    <h1>Saya Translate</h1>
+    <p class="sub">Translate any webpage with your own LLM: selection popups, block-level bilingual pages, and image text overlays.</p>
 
-  <section>
-    <h2>三步开始</h2>
-    <ul>
-      <li>装好后点工具栏图标，进入设置。</li>
-      <li>在「供应商」填接口地址与 API Key，例如 <code>https://api.deepseek.com/v1</code>。</li>
-      <li>在「模型」新增模型名，勾选是否支持视觉，保存。</li>
-    </ul>
-  </section>
+    <div class="btns">
+      <a class="btn primary" href="https://github.com/jianonline/saya-translator/releases/latest">Download Latest Release</a>
+      <a class="btn ghost" href="privacy.html">Privacy Policy</a>
+      <a class="btn ghost" href="https://github.com/jianonline/saya-translator">GitHub</a>
+    </div>
 
-  <section>
-    <h2>快捷键</h2>
-    <ul>
-      <li><code>Alt+T</code> 翻译选中文字</li>
-      <li><code>Alt+Shift+T</code> 翻译 / 还原整页</li>
-      <li><code>Alt+Shift+I</code> 翻译本页图片</li>
-    </ul>
-  </section>
+    <section>
+      <h2>Why Saya Translate</h2>
+      <ul>
+        <li>Provider-agnostic: works with any OpenAI-compatible API (DeepSeek, OpenAI, SiliconFlow, OpenRouter, Ollama, llama.cpp).</li>
+        <li>Bring your own quota: requests go straight from your browser to your configured endpoint, with zero relay servers.</li>
+        <li>Block-level bilingual reading: keeps original paragraphs intact, preserves inline links/code context, and skips code blocks automatically.</li>
+        <li>Image text translation: detects text in images via vision-capable models and overlays translations in place.</li>
+        <li>Local-first privacy: API keys stay in <code>chrome.storage.local</code>; no analytics, no tracking, no remote code.</li>
+      </ul>
+    </section>
 
-  <footer>
-    Saya 翻译不提供翻译服务，也不代收费用；译文质量取决于你接入的模型。<br>
-    <a href="privacy.html">隐私政策</a> · <a href="https://github.com/jianonline/saya-translator">源代码</a>
-  </footer>
+    <section>
+      <h2>Get Started in 3 Steps</h2>
+      <ul>
+        <li>Install the extension, click the toolbar icon, and open <strong>Settings</strong>.</li>
+        <li>Add a <strong>Provider</strong> with your API base URL and key (for example <code>https://api.deepseek.com/v1</code>).</li>
+        <li>Add or select a <strong>Model</strong> (enable <strong>Vision</strong> if it supports images) and click <strong>Test connection</strong>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Shortcuts</h2>
+      <ul>
+        <li><code>Alt+T</code> Translate selected text</li>
+        <li><code>Alt+Shift+T</code> Translate / restore whole page</li>
+        <li><code>Alt+Shift+I</code> Translate text in page images</li>
+      </ul>
+    </section>
+
+    <footer>
+      Saya Translate does not provide translation hosting or charge fees; translation quality depends on the model you configure.<br>
+      <a href="privacy.html">Privacy Policy</a> · <a href="https://github.com/jianonline/saya-translator">Source Code</a>
+    </footer>
+  </div>
+
+  <div data-lang="zh">
+    <h1>Saya 翻译</h1>
+    <p class="sub">用你自己的大模型翻译网页：划词即译、块级整页双语对照、图片文字也能翻。</p>
+
+    <div class="btns">
+      <a class="btn primary" href="https://github.com/jianonline/saya-translator/releases/latest">下载安装包</a>
+      <a class="btn ghost" href="privacy.html">隐私政策</a>
+      <a class="btn ghost" href="https://github.com/jianonline/saya-translator">GitHub</a>
+    </div>
+
+    <section>
+      <h2>为什么用它</h2>
+      <ul>
+        <li>不绑定服务商：任何 OpenAI 兼容接口都能接，换供应商只改设置。</li>
+        <li>用你自己的额度：请求直接发到你填的地址，接本地模型还能完全离线。</li>
+        <li>块级双语对照：按段落整句翻译，保留句内链接与行内代码上下文，代码块与输入框自动跳过。</li>
+        <li>图片翻译：视觉模型识别后用覆盖层贴在原位置，滚动和缩放不跑位。</li>
+        <li>密钥只在本地：不经过开发者，也不收集任何使用统计。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>三步开始</h2>
+      <ul>
+        <li>装好后点工具栏图标，进入设置。</li>
+        <li>在「供应商」填接口地址与 API Key，例如 <code>https://api.deepseek.com/v1</code>。</li>
+        <li>在「模型」新增模型名，勾选是否支持视觉，保存并测试连接。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>快捷键</h2>
+      <ul>
+        <li><code>Alt+T</code> 翻译选中文字</li>
+        <li><code>Alt+Shift+T</code> 翻译 / 还原整页</li>
+        <li><code>Alt+Shift+I</code> 翻译本页图片</li>
+      </ul>
+    </section>
+
+    <footer>
+      Saya 翻译不提供翻译服务，也不代收费用；译文质量取决于你接入的模型。<br>
+      <a href="privacy.html">隐私政策</a> · <a href="https://github.com/jianonline/saya-translator">源代码</a>
+    </footer>
+  </div>
 </div>
+<script>
+  (function () {
+    var btnEn = document.getElementById('btn-en');
+    var btnZh = document.getElementById('btn-zh');
+    function setLang(lang) {
+      var isZh = lang === 'zh';
+      document.documentElement.setAttribute('data-ui', isZh ? 'zh' : 'en');
+      document.documentElement.lang = isZh ? 'zh-CN' : 'en';
+      document.title = isZh ? 'Saya 翻译 · AI 网页对照翻译' : 'Saya Translate · AI Bilingual Web Translator';
+      btnZh.classList.toggle('active', isZh);
+      btnEn.classList.toggle('active', !isZh);
+    }
+    btnEn.addEventListener('click', function () { setLang('en'); });
+    btnZh.addEventListener('click', function () { setLang('zh'); });
+    if (/^zh/i.test(navigator.language || '')) setLang('zh');
+  })();
+</script>
 </body>
 </html>

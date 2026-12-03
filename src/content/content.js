@@ -881,13 +881,26 @@
       return full.replace(/[ \t\r\n]+/g, ' ').trim();
     };
 
+    const LAYOUT_DISPLAYS = new Set(['flex', 'inline-flex', 'grid', 'inline-grid']);
+
+    const isLayoutContainer = (el) => {
+      if (el.children.length <= 1) return false;
+      if (el.tagName === 'NAV' || el.tagName === 'HEADER') return true;
+      return LAYOUT_DISPLAYS.has(getComputedStyle(el).display);
+    };
+
     const visit = (el) => {
       if (units.length >= MAX_NODES) return;
       if (isSkippedElement(el)) return;
       if (el !== document.body && !isElementVisible(el)) return;
 
-      // 叶子块级元素（内部没有嵌套块级子元素）：整块作为一个翻译单元
-      if (el !== document.body && BLOCK_TAGS.has(el.tagName) && !hasBlockDescendant(el)) {
+      // 叶子块级元素（内部没有嵌套块级子元素，且不是多子项 flex/grid/nav 布局栏）：整块作为一个翻译单元
+      if (
+        el !== document.body
+        && BLOCK_TAGS.has(el.tagName)
+        && !hasBlockDescendant(el)
+        && !isLayoutContainer(el)
+      ) {
         if (!el.__sayaApplied) {
           const text = extractBlockText(el);
           if (isMeaningfulText(text)) {

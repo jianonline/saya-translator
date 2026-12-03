@@ -234,8 +234,8 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 推送 `v` 开头的 tag 会自动触发 [`.github/workflows/release.yml`](.github/workflows/release.yml) 编译并发布 Release：
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.5.1
+git push origin v0.5.1
 ```
 
 流水线会自动校验 tag 与 `manifest.json` 版本一致、运行全部自检、打包 `saya-translator.zip`（如配置了 `CRX_PRIVATE_KEY` 也会签出 `crx`）、生成 `SHA256SUMS.txt` 并发布 Release。

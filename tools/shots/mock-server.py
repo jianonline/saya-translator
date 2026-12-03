@@ -347,6 +347,21 @@ class Handler(BaseHTTPRequestHandler):
             user_text = text_parts[-1].strip() if text_parts else ""
             out = translate_text(user_text, lang)
 
+        if payload.get("stream") is False:
+            body = {
+                "id": "chatcmpl-demo",
+                "object": "chat.completion",
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": out}}],
+            }
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self._cors()
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
