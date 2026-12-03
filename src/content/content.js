@@ -1117,8 +1117,20 @@
     }
   }
 
+  /** 清理 SPA 切页后已脱离文档的旧记录，返回当前页仍存活的已翻译条目数 */
+  function countConnectedApplied() {
+    if (!state.applied.length) return 0;
+    const alive = state.applied.filter((item) => (
+      item.kind === 'block'
+        ? Boolean(item.span?.isConnected || (item.mode === 'replace' && item.el?.isConnected))
+        : Boolean(item.span?.isConnected || (item.mode === 'replace' && item.node?.isConnected))
+    ));
+    if (alive.length !== state.applied.length) state.applied = alive;
+    return alive.length;
+  }
+
   async function togglePage() {
-    if (state.applied.length) {
+    if (countConnectedApplied() > 0) {
       restorePage();
       toast(t('cToastRestored'));
     } else {
@@ -1203,7 +1215,7 @@
     }
 
     if (msg.type === 'page:status') {
-      sendResponse({ ok: true, translated: state.applied.length, busy: state.busy });
+      sendResponse({ ok: true, translated: countConnectedApplied(), busy: state.busy });
       return undefined;
     }
 

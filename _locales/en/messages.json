@@ -633,6 +633,23 @@
       }
     }
   },
+  "pStatusBlocked": {
+    "message": "Disabled on this site"
+  },
+  "pStatusBusy": {
+    "message": "Translating this page…"
+  },
+  "pStatusTranslated": {
+    "message": "Translated $N$ blocks · $LANG$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "lang": {
+        "content": "$2"
+      }
+    }
+  },
   "pNoVision": {
     "message": "Current model has no vision support"
   },

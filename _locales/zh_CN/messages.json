@@ -633,6 +633,23 @@
       }
     }
   },
+  "pStatusBlocked": {
+    "message": "当前网站在禁用名单里"
+  },
+  "pStatusBusy": {
+    "message": "正在翻译当前页面…"
+  },
+  "pStatusTranslated": {
+    "message": "本页已翻译 $N$ 段 · $LANG$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "lang": {
+        "content": "$2"
+      }
+    }
+  },
   "pNoVision": {
     "message": "当前模型未勾选视觉"
   },

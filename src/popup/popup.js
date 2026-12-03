@@ -16,6 +16,7 @@ const $ = (id) => document.getElementById(id);
 
 let settings = null;
 let activeTab = null;
+let pageStatus = null;
 let toastTimer = null;
 
 /* ------------------------------------------------------------------ */
@@ -85,6 +86,21 @@ function renderStatus() {
   if (!isConfigReady(config)) {
     node.className = 'status warn';
     node.textContent = t('pMissingKey');
+    return;
+  }
+  if (pageStatus?.blocked) {
+    node.className = 'status warn';
+    node.textContent = t('pStatusBlocked');
+    return;
+  }
+  if (pageStatus?.busy) {
+    node.className = 'status';
+    node.textContent = t('pStatusBusy');
+    return;
+  }
+  if (pageStatus?.translated > 0) {
+    node.className = 'status';
+    node.textContent = t('pStatusTranslated', [String(pageStatus.translated), settings.targetLang]);
     return;
   }
 
@@ -162,6 +178,14 @@ async function init() {
       $('host').textContent = new URL(tab.url).hostname;
     } catch {
       $('host').textContent = tab.url.slice(0, 40);
+    }
+  }
+  if (tab?.id && /^https?:/i.test(tab.url || '')) {
+    try {
+      pageStatus = await chrome.tabs.sendMessage(tab.id, { type: 'page:status' }, { frameId: 0 });
+      renderStatus();
+    } catch {
+      /* 页面未注入或不支持，保持默认就绪状态 */
     }
   }
 
