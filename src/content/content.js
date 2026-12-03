@@ -819,10 +819,13 @@
     const isElementVisible = (el) => {
       if (visibilityCache.has(el)) return visibilityCache.get(el);
       const style = getComputedStyle(el);
+      // `display: contents` 没有自己的布局盒，getClientRects() 会是空数组，
+      // 但它的子节点仍正常显示（GitHub Releases 的 rails-partial 就使用该布局）。
+      const hasLayoutBox = el.getClientRects().length > 0;
       const ok = style.display !== 'none'
         && style.visibility !== 'hidden'
         && style.opacity !== '0'
-        && el.getClientRects().length > 0;
+        && (hasLayoutBox || style.display === 'contents');
       visibilityCache.set(el, ok);
       return ok;
     };

@@ -319,6 +319,7 @@ try {
   check(/saya-translation/.test(content), 'content.js 使用 .saya-translation 类名');
   check(/__sayaTranslatorLoaded/.test(content), 'content.js 具备重复注入保护');
   check(/pageEpoch/.test(content), 'content.js 有整页任务世代号（还原能作废旧任务）');
+  check(/style\.display === 'contents'/.test(content), '整页翻译会继续遍历 display:contents 容器');
   check(/type: 'abort'/.test(content), 'content.js 会主动取消请求');
 
   const sw = fs.readFileSync(path.join(root, 'src/background/service-worker.js'), 'utf8');
