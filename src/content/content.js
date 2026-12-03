@@ -931,7 +931,7 @@
         && !hasBlockDescendant(el)
         && !isLayoutContainer(el)
       ) {
-        if (!el.__sayaApplied && !el.__sayaPending) {
+        if (!el.__sayaApplied && !el.__sayaPending && !el.__sayaObserved) {
           const text = extractBlockText(el);
           if (isMeaningfulText(text)) {
             units.push({ kind: 'block', el, text });
@@ -945,7 +945,7 @@
       for (const child of el.childNodes) {
         if (units.length >= maxCount) return;
         if (child.nodeType === Node.TEXT_NODE) {
-          if (child.__sayaApplied || child.__sayaPending) continue;
+          if (child.__sayaApplied || child.__sayaPending || child.__sayaObserved) continue;
           const text = (child.nodeValue || '').replace(/\s+/g, ' ').trim();
           if (isMeaningfulText(text) && isElementVisible(el)) {
             units.push({ kind: 'text', node: child, text });
@@ -1054,6 +1054,7 @@
     mutationTimer: null,
     queueTimer: null,
     translatedCount: 0,
+    consecutiveFails: 0,
     visibilityBound: false,
   };
 
@@ -1070,6 +1071,20 @@
     return list.filter((el) => !list.some((other) => other !== el && other.contains(el)));
   }
 
+  /** 清理虚拟滚动场景下已脱离文档的观察项，防止 observedTargets 持续增长 */
+  function pruneDetachedObserved() {
+    if (!dynamic.observedTargets.size) return;
+    for (const [el, set] of dynamic.observedTargets) {
+      if (el.isConnected) continue;
+      dynamic.intersectionObserver?.unobserve(el);
+      for (const unit of set) {
+        const target = unitTargetNode(unit);
+        if (target) delete target.__sayaObserved;
+      }
+      dynamic.observedTargets.delete(el);
+    }
+  }
+
   function isNearViewport(el, margin = 400) {
     if (!el?.isConnected) return false;
     const rect = el.getBoundingClientRect();
@@ -1079,7 +1094,9 @@
 
   function enqueueDynamicUnit(unit) {
     const target = unitTargetNode(unit);
-    if (!target || !target.isConnected || target.__sayaApplied || target.__sayaPending) return;
+    if (!target) return;
+    delete target.__sayaObserved;
+    if (!target.isConnected || target.__sayaApplied || target.__sayaPending) return;
     target.__sayaPending = true;
     dynamic.queuedUnits.push(unit);
     scheduleDrainDynamicQueue();
@@ -1116,7 +1133,16 @@
     if (!batch.length) return;
 
     dynamic.translatedCount += batch.length;
-    await runTranslationBatch(batch, { silent: true, epoch: state.pageEpoch });
+    const result = await runTranslationBatch(batch, { silent: true, epoch: state.pageEpoch });
+    if (result.ok) {
+      dynamic.consecutiveFails = 0;
+    } else if (!result.aborted) {
+      dynamic.consecutiveFails += 1;
+      if (dynamic.consecutiveFails >= 2) {
+        stopDynamicObserver();
+        if (result.error) toast(t('cErrTranslate', [result.error]), true);
+      }
+    }
   }
 
   function flushPendingRoots() {
@@ -1130,6 +1156,8 @@
       return;
     }
 
+    pruneDetachedObserved();
+
     const roots = pruneNestedRoots(dynamic.pendingRoots);
     dynamic.pendingRoots.clear();
     if (!roots.length) return;
@@ -1142,11 +1170,13 @@
 
     for (const unit of units) {
       const observeEl = unit.kind === 'block' ? unit.el : unit.node.parentElement;
-      if (!observeEl || !observeEl.isConnected) continue;
+      const target = unitTargetNode(unit);
+      if (!observeEl || !observeEl.isConnected || !target) continue;
 
       if (!dynamic.intersectionObserver || isNearViewport(observeEl, 400)) {
         enqueueDynamicUnit(unit);
       } else {
+        target.__sayaObserved = true;
         let set = dynamic.observedTargets.get(observeEl);
         if (!set) {
           set = new Set();
@@ -1236,7 +1266,10 @@
     for (const set of dynamic.observedTargets.values()) {
       for (const unit of set) {
         const target = unitTargetNode(unit);
-        if (target) delete target.__sayaPending;
+        if (target) {
+          delete target.__sayaPending;
+          delete target.__sayaObserved;
+        }
       }
     }
     dynamic.observedTargets.clear();
@@ -1246,6 +1279,7 @@
     }
     dynamic.queuedUnits = [];
     dynamic.translatedCount = 0;
+    dynamic.consecutiveFails = 0;
     if (dynamic.visibilityBound) {
       dynamic.visibilityBound = false;
       document.removeEventListener('visibilitychange', onDynamicVisibilityChange);
@@ -1324,11 +1358,14 @@
       if (epoch === state.pageEpoch && !silent) {
         toast(t('cToastDone', [String(done), String(texts.length)]));
       }
-      return true;
+      return { ok: true };
     } catch (err) {
-      if (epoch !== state.pageEpoch) return false; // 用户点了还原，静默收场
-      if (!silent) toast(t('cErrTranslate', [String(err?.message || err)]), true);
-      return false;
+      if (epoch !== state.pageEpoch || err?.name === 'AbortError') {
+        return { ok: false, aborted: true };
+      }
+      const message = String(err?.message || err);
+      if (!silent) toast(t('cErrTranslate', [message]), true);
+      return { ok: false, error: message };
     } finally {
       for (const unit of units) {
         const target = unitTargetNode(unit);
@@ -1366,8 +1403,8 @@
 
     const epoch = ++state.pageEpoch;
     state.pageActive = true;
-    const ok = await runTranslationBatch(units, { silent: false, epoch });
-    if (ok && epoch === state.pageEpoch) {
+    const result = await runTranslationBatch(units, { silent: false, epoch });
+    if (result.ok && epoch === state.pageEpoch) {
       if (state.settings.dynamicTranslate) startDynamicObserver();
       // 文本先落地，图片慢一点；开关关着就完全不动
       if (state.settings.imageTranslate) translateImages().catch(() => {});
