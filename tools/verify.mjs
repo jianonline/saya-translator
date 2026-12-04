@@ -299,6 +299,150 @@ try {
   bad('import rules.mjs', err.message);
 }
 
+try {
+  const { measureParagraphLength, normalizeModelRouting, pickRouteTarget, isRoutingActive } =
+    await load('src/shared/routing.js');
+  const { resolveRoutedApiConfig, removeModel, removeProvider } =
+    await load('src/shared/model-config.js');
+
+  check(measureParagraphLength('  <b>Hello</b>  {{0}} world  ', 'chars') === 11,
+    'measureParagraphLength: 剥离 HTML/占位符并折叠空白', measureParagraphLength('  <b>Hello</b>  {{0}} world  ', 'chars'));
+  check(measureParagraphLength('你好ab', 'weighted_chars') === 6,
+    'measureParagraphLength: CJK 字符按 2 加权', measureParagraphLength('你好ab', 'weighted_chars'));
+  check(measureParagraphLength('你好ab', 'chars') === 4,
+    'measureParagraphLength: chars 模式按纯字符数计', measureParagraphLength('你好ab', 'chars'));
+
+  const norm = normalizeModelRouting(
+    { enabled: true, shortMaxLength: 300, longMinLength: 200, shortModelId: 'm-gone', longModelId: 'm-long' },
+    ['m-mid', 'm-long']
+  );
+  check(norm.longMinLength === 301, 'normalizeModelRouting: 保证 longMinLength > shortMaxLength', norm.longMinLength);
+  check(norm.shortModelId === '' && norm.longModelId === 'm-long',
+    'normalizeModelRouting: 清理已删除的模型引用', norm);
+
+  const routingCfg = {
+    enabled: true,
+    metric: 'chars',
+    shortMaxLength: 20,
+    longMinLength: 50,
+    shortModelId: 'm-short',
+    longModelId: 'm-long',
+  };
+  check(pickRouteTarget('short text', routingCfg, 'm-mid').modelId === 'm-short', 'pickRouteTarget: 短段落命中短模型');
+  check(pickRouteTarget('a'.repeat(30), routingCfg, 'm-mid').modelId === 'm-mid', 'pickRouteTarget: 中段落走当前模型');
+  check(pickRouteTarget('a'.repeat(60), routingCfg, 'm-mid').modelId === 'm-long', 'pickRouteTarget: 长段落命中长模型');
+  check(pickRouteTarget('short', { ...routingCfg, enabled: false }, 'm-mid').modelId === 'm-mid',
+    'pickRouteTarget: 关闭开关时走当前模型');
+  check(isRoutingActive(routingCfg, 'm-mid') === true, 'isRoutingActive: 路由开启且配置了不同模型');
+  check(isRoutingActive({ ...routingCfg, shortModelId: 'm-mid', longModelId: '' }, 'm-mid') === false,
+    'isRoutingActive: 目标与当前模型相同时不标为生效');
+
+  const routedSettings = {
+    providers: [
+      { id: 'p-local', label: 'Local', apiBaseUrl: 'http://127.0.0.1:8092/v1', apiKey: '' },
+      { id: 'p-cloud', label: 'Cloud', apiBaseUrl: 'https://cloud.test/v1', apiKey: 'sk-ok' },
+      { id: 'p-nokey', label: 'NoKey', apiBaseUrl: 'https://nokey.test/v1', apiKey: '' },
+    ],
+    models: [
+      { id: 'm-short', label: 'Fast', providerId: 'p-local', model: 'qwen-fast', vision: false },
+      { id: 'm-mid', label: 'Balanced', providerId: 'p-cloud', model: 'mid-model', vision: false },
+      { id: 'm-long', label: 'Strong', providerId: 'p-cloud', model: 'strong-model', vision: false },
+      { id: 'm-unready', label: 'Unready', providerId: 'p-nokey', model: 'unready-model', vision: false },
+    ],
+    activeModelId: 'm-mid',
+    chunkSize: 1200,
+    modelRouting: routingCfg,
+  };
+  check(resolveRoutedApiConfig('hi', routedSettings)?.model === 'qwen-fast',
+    'resolveRoutedApiConfig: 短段落切到本地快模型');
+  check(resolveRoutedApiConfig('a'.repeat(30), routedSettings)?.model === 'mid-model',
+    'resolveRoutedApiConfig: 中段落走当前模型');
+  check(resolveRoutedApiConfig('a'.repeat(60), routedSettings)?.model === 'strong-model',
+    'resolveRoutedApiConfig: 长段落切到高质量模型');
+  check(
+    resolveRoutedApiConfig('hi', { ...routedSettings, modelRouting: { ...routingCfg, shortModelId: 'm-unready' } })?.model === 'mid-model',
+    'resolveRoutedApiConfig: 路由目标缺少远程 Key 时自动回退当前模型'
+  );
+
+  const afterDelModel = removeModel(routedSettings, 'm-short');
+  check(afterDelModel.modelRouting.shortModelId === '', 'removeModel: 同步清理路由中的已删模型');
+  const afterDelProv = removeProvider(routedSettings, 'p-local');
+  check(afterDelProv.modelRouting.shortModelId === '', 'removeProvider: 同步清理路由中的已删供应商模型');
+
+  const { resolveVisionApiConfig } = await load('src/shared/model-config.js');
+  const visionSettings = {
+    providers: [{ id: 'p-1', label: 'P', apiBaseUrl: 'https://p.test/v1', apiKey: 'sk-1' }],
+    models: [
+      { id: 'm-text', label: 'Text', providerId: 'p-1', model: 'text-only', vision: false },
+      { id: 'm-vis', label: 'Vision', providerId: 'p-1', model: 'vision-pro', vision: true },
+    ],
+    activeModelId: 'm-text',
+    imageModelId: 'm-vis',
+  };
+  check(resolveVisionApiConfig(visionSettings)?.model === 'vision-pro',
+    'resolveVisionApiConfig: 优先使用独立指定的视觉模型');
+  check(resolveVisionApiConfig({ ...visionSettings, imageModelId: '' })?.model === 'text-only',
+    'resolveVisionApiConfig: 未指定时跟随当前模型');
+  check(removeModel(visionSettings, 'm-vis').imageModelId === '',
+    'removeModel: 删除独立视觉模型时自动清空 imageModelId');
+
+  if (translator?.planRoutedBatches) {
+    const tasks = translator.planRoutedBatches(
+      ['hi', 'a'.repeat(30), 'ok', 'a'.repeat(60)],
+      routedSettings
+    );
+    check(tasks.length === 3, 'planRoutedBatches: 按目标模型分成 3 个桶', tasks.length);
+    const byModel = new Map(tasks.map((task) => [task.apiConfig?.model, task.indices]));
+    check(JSON.stringify(byModel.get('qwen-fast')) === '[0,2]', 'planRoutedBatches: 短段落聚成同批', byModel.get('qwen-fast'));
+    check(JSON.stringify(byModel.get('mid-model')) === '[1]', 'planRoutedBatches: 中段落独立分桶', byModel.get('mid-model'));
+    check(JSON.stringify(byModel.get('strong-model')) === '[3]', 'planRoutedBatches: 长段落独立分桶', byModel.get('strong-model'));
+    const skipped = translator.planRoutedBatches(['hi', 'a'.repeat(60)], routedSettings, { skipRouting: true });
+    check(skipped.length === 1 && skipped[0].apiConfig?.model === 'mid-model', 'planRoutedBatches: skipRouting 跳过分桶');
+  }
+} catch (err) {
+  bad('import routing.mjs / routed batching', err.message);
+}
+
+try {
+  const { sanitizeSettingsForExport, parseImportedSettings, packForChromeSync, unpackFromChromeSync } =
+    await load('src/shared/sync.js');
+
+  const localCfg = {
+    providers: [
+      { id: 'p-ds', label: 'DeepSeek', apiBaseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-local-secret' },
+    ],
+    models: [
+      { id: 'm-ds', label: 'DeepSeek', providerId: 'p-ds', model: 'deepseek-chat', vision: false },
+    ],
+    activeModelId: 'm-ds',
+    glossary: 'prompt=提示词',
+  };
+
+  const stripped = sanitizeSettingsForExport(localCfg, { includeKeys: false });
+  check(stripped.settings.providers[0].apiKey === '', 'sanitizeSettingsForExport: 默认剥离 API Key');
+  const withKey = sanitizeSettingsForExport(localCfg, { includeKeys: true });
+  check(withKey.settings.providers[0].apiKey === 'sk-local-secret', 'sanitizeSettingsForExport: 勾选时保留 API Key');
+
+  const imported = parseImportedSettings(JSON.stringify(stripped), localCfg);
+  check(imported.settings.providers[0].apiKey === 'sk-local-secret' && imported.preservedKeysCount === 1,
+    'parseImportedSettings: 导入无密钥配置时自动保留本机 Key', imported.preservedKeysCount);
+
+  let badJsonThrew = false;
+  try { parseImportedSettings('{bad json', localCfg); } catch (e) { badJsonThrew = e?.code === 'INVALID_JSON'; }
+  check(badJsonThrew, 'parseImportedSettings: 非法 JSON 抛 INVALID_JSON');
+
+  const shards = packForChromeSync(localCfg, { includeKeys: false });
+  const unpacked = unpackFromChromeSync(shards, localCfg);
+  check(unpacked?.settings?.glossary === 'prompt=提示词' && unpacked.preservedKeysCount === 1,
+    'pack/unpackForChromeSync: 分片往返一致并保留本机 Key');
+
+  let quotaThrew = false;
+  try { packForChromeSync({ ...localCfg, glossary: 'a=b\n'.repeat(3000) }); } catch (e) { quotaThrew = e?.code === 'SYNC_QUOTA_EXCEEDED'; }
+  check(quotaThrew, 'packForChromeSync: 超单键配额抛 SYNC_QUOTA_EXCEEDED');
+} catch (err) {
+  bad('import sync.mjs', err.message);
+}
+
 // ---------------------------------------------------------------- 4. 一致性
 console.log('\n[4/5] 其他一致性');
 try {
@@ -310,8 +454,12 @@ try {
   check(Number.isFinite(DEFAULT_SETTINGS?.maxCacheEntries), '默认设置包含 maxCacheEntries', DEFAULT_SETTINGS?.maxCacheEntries);
   check(DEFAULT_SETTINGS?.imageTranslate === false, '默认不翻译图片', DEFAULT_SETTINGS?.imageTranslate);
   check(DEFAULT_SETTINGS?.dynamicTranslate === true, '默认开启整页动态续翻', DEFAULT_SETTINGS?.dynamicTranslate);
+  check(DEFAULT_SETTINGS?.inputTranslate === true && DEFAULT_SETTINGS?.inputTargetLang === 'English',
+    '默认开启输入框 Alt+Enter 翻译且默认目标语言为 English', [DEFAULT_SETTINGS?.inputTranslate, DEFAULT_SETTINGS?.inputTargetLang]);
   check(Array.isArray(DEFAULT_SETTINGS?.rules?.blockSites) && Array.isArray(DEFAULT_SETTINGS?.rules?.neverLangs),
     '默认设置包含四类规则', Object.keys(DEFAULT_SETTINGS?.rules || {}));
+  check(DEFAULT_SETTINGS?.modelRouting?.enabled === false && DEFAULT_SETTINGS?.modelRouting?.shortMaxLength === 120,
+    '默认设置包含 modelRouting 且默认关闭', DEFAULT_SETTINGS?.modelRouting);
 
   const css = fs.readFileSync(path.join(root, 'src/content/content.css'), 'utf8');
   check(/\.saya-translation/.test(css), 'content.css 定义了 .saya-translation 样式');
@@ -321,6 +469,12 @@ try {
   check(/__sayaTranslatorLoaded/.test(content), 'content.js 具备重复注入保护');
   check(/pageEpoch/.test(content), 'content.js 有整页任务世代号（还原能作废旧任务）');
   check(/style\.display === 'contents'/.test(content), '整页翻译会继续遍历 display:contents 容器');
+  check(/LINK_SELECTOR/.test(content) && /findSoleLink/.test(content), 'content.js 保护含链接段落不被替换成纯文本');
+  check(/function translateEditable/.test(content) && /e\.key === 'Enter'/.test(content), 'content.js 支持输入框 Alt+Enter 翻译');
+  check(/sayaModel/.test(content), 'content.js 在译文节点写入 data-saya-model 标记');
+  check(/syncDynamicHref/.test(content), 'content.js 支持 SPA 切页重置动态续翻计数');
+  const trCode = fs.readFileSync(path.join(root, 'src/background/translator.js'), 'utf8');
+  check(/failedModelIds/.test(trCode), 'translator.js 支持整页路由熔断降级');
   check(/new MutationObserver/.test(content), 'content.js 支持 MutationObserver 动态内容续翻');
   check(/type: 'abort'/.test(content), 'content.js 会主动取消请求');
 

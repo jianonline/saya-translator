@@ -5,6 +5,7 @@
 
 import { DEFAULT_PROVIDERS, DEFAULT_MODELS, DEFAULT_SETTINGS } from './defaults.js';
 import { normalizeRules } from './rules.js';
+import { normalizeModelRouting, pickRouteTarget } from './routing.js';
 
 let counter = 0;
 
@@ -65,13 +66,15 @@ export function migrateSettings(saved) {
   }
   // rules 是对象，浅合并会把「只写过 blockSites」的旧数据变成另外三项 undefined
   settings.rules = normalizeRules({ ...DEFAULT_SETTINGS.rules, ...(raw.rules || {}) });
+  settings.modelRouting = normalizeModelRouting(raw.modelRouting, settings.models.map((m) => m.id));
+  const rawImageModelId = typeof raw.imageModelId === 'string' ? raw.imageModelId.trim() : '';
+  settings.imageModelId = settings.models.some((m) => m.id === rawImageModelId && m.vision)
+    ? rawImageModelId
+    : '';
   return settings;
 }
 
-/** 当前选中的模型 + 它所属的供应商；没配好时返回 null */
-export function resolveApiConfig(saved) {
-  const settings = migrateSettings(saved);
-  const model = settings.models.find((m) => m.id === settings.activeModelId) || settings.models[0];
+function buildApiConfig(settings, model) {
   if (!model) return null;
   const provider = settings.providers.find((p) => p.id === model.providerId);
   if (!provider || !provider.apiBaseUrl || !model.model) return null;
@@ -88,6 +91,49 @@ export function resolveApiConfig(saved) {
     timeoutMs: settings.timeoutMs,
     stream: settings.stream,
   };
+}
+
+/** 按指定 modelId 解析模型与供应商配置；找不到或未配好时返回 null */
+export function resolveApiConfigById(saved, modelId) {
+  if (!modelId) return null;
+  const settings = migrateSettings(saved);
+  const model = settings.models.find((m) => m.id === modelId);
+  return buildApiConfig(settings, model);
+}
+
+/** 当前选中的模型 + 它所属的供应商；没配好时返回 null */
+export function resolveApiConfig(saved) {
+  const settings = migrateSettings(saved);
+  const model = settings.models.find((m) => m.id === settings.activeModelId) || settings.models[0];
+  return buildApiConfig(settings, model);
+}
+
+/** 解析图片翻译使用的模型配置：优先使用单独指定的视觉模型，未指定则跟随当前模型 */
+export function resolveVisionApiConfig(saved) {
+  const settings = migrateSettings(saved);
+  if (settings.imageModelId) {
+    const dedicated = resolveApiConfigById(settings, settings.imageModelId);
+    if (dedicated && dedicated.vision) return dedicated;
+  }
+  return resolveApiConfig(settings);
+}
+
+/**
+ * 根据段落长度解析本次翻译应使用的模型配置。
+ * 若命中规则对应的模型未配好（如缺远程 API Key），自动回落到当前默认模型。
+ */
+export function resolveRoutedApiConfig(text, saved) {
+  const settings = migrateSettings(saved);
+  const active = resolveApiConfig(settings);
+  if (!active) return null;
+  const route = pickRouteTarget(text, settings.modelRouting, active.modelId);
+  if (route.modelId && route.modelId !== active.modelId) {
+    const target = resolveApiConfigById(settings, route.modelId);
+    if (target && isConfigReady(target)) {
+      return { ...target, routeTier: route.tier, routeLength: route.length, routed: true };
+    }
+  }
+  return { ...active, routeTier: route.tier, routeLength: route.length, routed: false };
 }
 
 /** 本地地址一般不强制要 key */
@@ -134,7 +180,11 @@ export function removeProvider(settings, providerId) {
   const activeModelId = models.some((m) => m.id === settings.activeModelId)
     ? settings.activeModelId
     : models[0]?.id || '';
-  return { providers, models, activeModelId };
+  const modelRouting = normalizeModelRouting(settings.modelRouting, models.map((m) => m.id));
+  const imageModelId = models.some((m) => m.id === settings.imageModelId && m.vision)
+    ? settings.imageModelId
+    : '';
+  return { providers, models, activeModelId, modelRouting, imageModelId };
 }
 
 /** 删除一个模型，选中项若被删则顺延 */
@@ -143,7 +193,11 @@ export function removeModel(settings, modelId) {
   const activeModelId = models.some((m) => m.id === settings.activeModelId)
     ? settings.activeModelId
     : models[0]?.id || '';
-  return { models, activeModelId };
+  const modelRouting = normalizeModelRouting(settings.modelRouting, models.map((m) => m.id));
+  const imageModelId = models.some((m) => m.id === settings.imageModelId && m.vision)
+    ? settings.imageModelId
+    : '';
+  return { models, activeModelId, modelRouting, imageModelId };
 }
 
 /** 某个供应商下有几个模型（删除前提示用） */

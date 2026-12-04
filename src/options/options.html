@@ -145,6 +145,50 @@
       </div>
     </section>
 
+    <section class="card" id="section-routing">
+      <h2 data-i18n="oRoutingTitle">按段落长度自动路由</h2>
+      <p class="hint" data-i18n="oRoutingHint">短段落自动切轻量快模型，长段落切高质量模型，中间区间使用当前模型；路由模型异常时自动回退当前模型。</p>
+
+      <label class="field checkbox">
+        <span data-i18n="oRoutingToggle">启用按段落长度自动路由</span>
+        <input id="routingEnabled" type="checkbox" />
+      </label>
+
+      <div class="routing-panel hidden" id="routingPanel">
+        <label class="field">
+          <span><span data-i18n="oRoutingMetric">长度计算方式</span> <em data-i18n="oRoutingMetricHint">自动忽略内联标签与多余空白</em></span>
+          <select id="routingMetric">
+            <option value="weighted_chars" data-i18n="oRoutingMetricWeighted">CJK 加权字符数（推荐，1 汉字 ≈ 2 字符）</option>
+            <option value="chars" data-i18n="oRoutingMetricChars">纯字符数</option>
+          </select>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span data-i18n="oRoutingShortMax">短段落上限（≤ N）</span>
+            <input id="routingShortMax" type="number" min="10" max="10000" step="10" />
+          </label>
+          <label class="field">
+            <span data-i18n="oRoutingShortModel">短段落模型</span>
+            <select id="routingShortModel"></select>
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span data-i18n="oRoutingLongMin">长段落起点（≥ N）</span>
+            <input id="routingLongMin" type="number" min="20" max="50000" step="50" />
+          </label>
+          <label class="field">
+            <span data-i18n="oRoutingLongModel">长段落模型</span>
+            <select id="routingLongModel"></select>
+          </label>
+        </div>
+
+        <div class="routing-summary" id="routingSummary"></div>
+      </div>
+    </section>
+
     <section class="card">
       <h2 data-i18n="oImageTitle">图片翻译</h2>
 
@@ -153,6 +197,11 @@
       <label class="field checkbox">
         <span data-i18n="oImageTranslateToggle">整页翻译时同时翻译图片里的文字</span>
         <input id="imageTranslate" type="checkbox" />
+      </label>
+
+      <label class="field">
+        <span><span data-i18n="oImageModel">视觉模型</span> <em data-i18n="oImageModelHint">仅列出已勾选「支持视觉」的模型</em></span>
+        <select id="imageModelId"></select>
       </label>
 
       <div class="grid-2">
@@ -221,6 +270,28 @@
         <input id="dynamicTranslate" type="checkbox" />
       </label>
 
+      <div class="grid-2">
+        <label class="field checkbox">
+          <span data-i18n="oInputTranslate">输入框 / 评论框内按 Alt+Enter 翻译</span>
+          <input id="inputTranslate" type="checkbox" />
+        </label>
+        <label class="field">
+          <span data-i18n="oInputTargetLang">输入框翻译目标语言</span>
+          <select id="inputTargetLang">
+            <option value="" data-i18n="oInputFollowTarget">跟随目标语言</option>
+            <option>English</option>
+            <option>简体中文</option>
+            <option>繁體中文</option>
+            <option>日本語</option>
+            <option>한국어</option>
+            <option>Français</option>
+            <option>Deutsch</option>
+            <option>Español</option>
+            <option>Русский</option>
+          </select>
+        </label>
+      </div>
+
       <label class="field">
         <span><span data-i18n="oGlossaryLabel">术语表</span> <em data-i18n="oGlossaryHint">每行一条，例如：Transformer=变换器</em></span>
         <textarea id="glossary" rows="4" spellcheck="false" placeholder="prompt=提示词&#10;token=词元" data-i18n-placeholder="oGlossaryPlaceholder"></textarea>
@@ -286,6 +357,65 @@
         <button class="ghost" id="clearCache" type="button" data-i18n="oClearCache">清空缓存</button>
         <span class="result" id="cacheResult"></span>
       </div>
+    </section>
+
+    <section class="card" id="section-sync">
+      <h2 data-i18n="oSyncTitle">备份与多设备同步</h2>
+      <p class="hint" data-i18n="oSyncHint">导出 JSON 文件或通过 Chrome 账号同步供应商、模型、长度路由、术语表与站点规则。导入或拉取不含密钥的配置时，本机已有 API Key 会自动保留。</p>
+
+      <label class="field checkbox">
+        <span data-i18n="oSyncIncludeKeys">导出 / 同步时包含 API Key</span>
+        <input id="syncIncludeKeys" type="checkbox" />
+      </label>
+
+      <div class="actions">
+        <button class="ghost" id="exportSettings" type="button" data-i18n="oExportJson">导出配置（JSON）</button>
+        <button class="ghost" id="importSettings" type="button" data-i18n="oImportJson">导入配置（JSON）</button>
+        <input class="hidden" id="importFile" type="file" accept=".json,application/json" />
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="actions">
+        <button class="ghost" id="syncPush" type="button" data-i18n="oSyncPush">推送到 Chrome 同步</button>
+        <button class="ghost" id="syncPull" type="button" data-i18n="oSyncPull">从 Chrome 同步拉取</button>
+      </div>
+      <div class="result" id="syncResult" style="margin-top: 8px;"></div>
+
+      <div class="divider" style="margin-top: 14px;"></div>
+
+      <p class="hint" data-i18n="oWebdavHint">WebDAV 同步（支持坚果云、Nextcloud、群晖、Unraid 等；账号密码仅保存在本机，不会随配置导出）</p>
+
+      <div class="grid-2">
+        <label class="field">
+          <span data-i18n="oWebdavUrl">WebDAV 地址</span>
+          <input id="webdavUrl" type="text" placeholder="https://example.com/dav/" spellcheck="false" autocomplete="off" />
+        </label>
+        <label class="field">
+          <span data-i18n="oWebdavFilename">文件名</span>
+          <input id="webdavFilename" type="text" placeholder="saya-translator-settings.json" spellcheck="false" autocomplete="off" />
+        </label>
+      </div>
+
+      <div class="grid-2">
+        <label class="field">
+          <span data-i18n="oWebdavUser">用户名</span>
+          <input id="webdavUser" type="text" spellcheck="false" autocomplete="off" />
+        </label>
+        <label class="field">
+          <span data-i18n="oWebdavPass">密码 / 应用密码</span>
+          <div class="input-row">
+            <input id="webdavPass" type="password" spellcheck="false" autocomplete="off" />
+            <button class="mini" id="toggleWebdavPass" type="button" data-i18n="oShowKey">显示</button>
+          </div>
+        </label>
+      </div>
+
+      <div class="actions">
+        <button class="ghost" id="webdavPush" type="button" data-i18n="oWebdavPush">推送到 WebDAV</button>
+        <button class="ghost" id="webdavPull" type="button" data-i18n="oWebdavPull">从 WebDAV 拉取</button>
+      </div>
+      <div class="result" id="webdavResult" style="margin-top: 8px;"></div>
     </section>
 
     <footer class="foot">

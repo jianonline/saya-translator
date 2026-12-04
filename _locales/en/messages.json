@@ -140,6 +140,23 @@
   "cToastBlocked": {
     "message": "This site is disabled — remove it from the rules first"
   },
+  "cToastInputEmpty": {
+    "message": "No text to translate in this input"
+  },
+  "cToastInputTranslating": {
+    "message": "Translating input → $LANG$…",
+    "placeholders": {
+      "lang": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastInputDone": {
+    "message": "Replaced with translation (Ctrl/⌘+Z to undo)"
+  },
+  "cToastInputChanged": {
+    "message": "Input changed while translating — skipped overwrite"
+  },
   "cToastImgBusy": {
     "message": "Images are still being recognized"
   },
@@ -312,6 +329,66 @@
   "oTimeout": {
     "message": "Timeout (ms)"
   },
+  "oRoutingTitle": {
+    "message": "Auto model routing by length"
+  },
+  "oRoutingHint": {
+    "message": "Route short paragraphs to a fast model and long paragraphs to a stronger model; medium paragraphs use the active model. Falls back to the active model on error."
+  },
+  "oRoutingToggle": {
+    "message": "Enable automatic routing by paragraph length"
+  },
+  "oRoutingMetric": {
+    "message": "Length metric"
+  },
+  "oRoutingMetricHint": {
+    "message": "Inline tags and extra whitespace are ignored"
+  },
+  "oRoutingMetricWeighted": {
+    "message": "CJK-weighted characters (recommended, 1 CJK ≈ 2 chars)"
+  },
+  "oRoutingMetricChars": {
+    "message": "Plain character count"
+  },
+  "oRoutingShortMax": {
+    "message": "Short paragraph max (≤ N)"
+  },
+  "oRoutingShortModel": {
+    "message": "Short paragraph model"
+  },
+  "oRoutingLongMin": {
+    "message": "Long paragraph min (≥ N)"
+  },
+  "oRoutingLongModel": {
+    "message": "Long paragraph model"
+  },
+  "oRoutingFollowActive": {
+    "message": "Follow active model"
+  },
+  "oRoutingSummary": {
+    "message": "≤ $SMAX$: $SMODEL$ · $MMIN$–$MMAX$: $MMODEL$ · ≥ $LMIN$: $LMODEL$",
+    "placeholders": {
+      "smax": { "content": "$1" },
+      "smodel": { "content": "$2" },
+      "mmin": { "content": "$3" },
+      "mmax": { "content": "$4" },
+      "mmodel": { "content": "$5" },
+      "lmin": { "content": "$6" },
+      "lmodel": { "content": "$7" }
+    }
+  },
+  "oRoutingSummaryTwoTier": {
+    "message": "≤ $SMAX$: $SMODEL$ · ≥ $LMIN$: $LMODEL$",
+    "placeholders": {
+      "smax": { "content": "$1" },
+      "smodel": { "content": "$2" },
+      "lmin": { "content": "$3" },
+      "lmodel": { "content": "$4" }
+    }
+  },
+  "pAutoRouteBadge": {
+    "message": "Auto-route"
+  },
   "oImageTitle": {
     "message": "Image translation"
   },
@@ -320,6 +397,12 @@
   },
   "oImageTranslateToggle": {
     "message": "Translate text inside images during full-page translation"
+  },
+  "oImageModel": {
+    "message": "Vision model"
+  },
+  "oImageModelHint": {
+    "message": "Only models with Vision support enabled are listed"
   },
   "oImageMax": {
     "message": "Max images per page"
@@ -356,6 +439,15 @@
   },
   "oDynamicTranslate": {
     "message": "Auto-translate dynamically loaded content (feeds / comments)"
+  },
+  "oInputTranslate": {
+    "message": "Press Alt+Enter to translate inside input / comment boxes"
+  },
+  "oInputTargetLang": {
+    "message": "Input translation target language"
+  },
+  "oInputFollowTarget": {
+    "message": "Follow target language"
   },
   "oGlossaryLabel": {
     "message": "Glossary"
@@ -565,6 +657,144 @@
   "oCacheClearFailed": {
     "message": "Clear failed — no response from the background"
   },
+  "oSyncTitle": {
+    "message": "Backup & sync"
+  },
+  "oSyncHint": {
+    "message": "Export/import JSON or sync providers, models, length routing, glossary, and rules via your Chrome account. Local API keys are automatically preserved when importing or pulling key-stripped configs."
+  },
+  "oSyncIncludeKeys": {
+    "message": "Include API keys when exporting / syncing"
+  },
+  "oExportJson": {
+    "message": "Export JSON"
+  },
+  "oImportJson": {
+    "message": "Import JSON"
+  },
+  "oSyncPush": {
+    "message": "Push to Chrome Sync"
+  },
+  "oSyncPull": {
+    "message": "Pull from Chrome Sync"
+  },
+  "oExportOk": {
+    "message": "Settings exported (API keys excluded)"
+  },
+  "oExportOkWithKeys": {
+    "message": "Settings exported (includes API keys — keep it safe)"
+  },
+  "oImportConfirm": {
+    "message": "Overwrite current settings with the imported file? (Local API keys are kept for providers without keys)"
+  },
+  "oImportOk": {
+    "message": "Settings imported"
+  },
+  "oImportOkKeptKeys": {
+    "message": "Settings imported (kept $N$ local API keys)",
+    "placeholders": {
+      "n": { "content": "$1" }
+    }
+  },
+  "oImportErrJson": {
+    "message": "Import failed: invalid JSON file"
+  },
+  "oImportErrFormat": {
+    "message": "Import failed: not a valid Saya Translate settings file"
+  },
+  "oImportErrTooLarge": {
+    "message": "Import failed: file exceeds 2 MB limit"
+  },
+  "oSyncUnavailable": {
+    "message": "Chrome Sync is not available in this browser"
+  },
+  "oSyncEmpty": {
+    "message": "No settings found in Chrome Sync yet — push from a device first"
+  },
+  "oSyncQuotaExceeded": {
+    "message": "Settings exceed Chrome Sync per-item limit (large glossary or rules) — use JSON export instead"
+  },
+  "oSyncLastTime": {
+    "message": "Last cloud sync: $TIME$",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oSyncPushOk": {
+    "message": "Pushed to Chrome Sync ($TIME$)",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oSyncPullConfirm": {
+    "message": "Pull from Chrome Sync and overwrite current settings? (Local API keys are kept for providers without keys)"
+  },
+  "oSyncPullOk": {
+    "message": "Pulled from Chrome Sync ($TIME$)",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oSyncPullOkKeptKeys": {
+    "message": "Pulled from Chrome Sync (kept $N$ local API keys)",
+    "placeholders": {
+      "n": { "content": "$1" }
+    }
+  },
+  "oSyncFailedPrefix": {
+    "message": "Sync failed: "
+  },
+  "oWebdavHint": {
+    "message": "WebDAV sync (works with Jianguoyun, Nextcloud, Synology, Unraid, etc.; credentials stay local and are never exported)"
+  },
+  "oWebdavUrl": {
+    "message": "WebDAV URL"
+  },
+  "oWebdavFilename": {
+    "message": "Filename"
+  },
+  "oWebdavUser": {
+    "message": "Username"
+  },
+  "oWebdavPass": {
+    "message": "Password / app password"
+  },
+  "oWebdavPush": {
+    "message": "Push to WebDAV"
+  },
+  "oWebdavPull": {
+    "message": "Pull from WebDAV"
+  },
+  "oWebdavPushing": {
+    "message": "Pushing to WebDAV…"
+  },
+  "oWebdavPulling": {
+    "message": "Pulling from WebDAV…"
+  },
+  "oWebdavLastTime": {
+    "message": "Last WebDAV sync: $TIME$",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oWebdavPushOk": {
+    "message": "Pushed to WebDAV ($TIME$)",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oWebdavPullConfirm": {
+    "message": "Pull from WebDAV and overwrite current settings? (Local API keys are kept for providers without keys)"
+  },
+  "oWebdavPullOk": {
+    "message": "Settings pulled from WebDAV"
+  },
+  "oWebdavPullOkKeptKeys": {
+    "message": "Settings pulled from WebDAV (kept $N$ local API keys)",
+    "placeholders": {
+      "n": { "content": "$1" }
+    }
+  },
   "pPageTitle": {
     "message": "Saya Translate"
   },
@@ -730,6 +960,9 @@
   "aShortcutImages": {
     "message": "Translate images on this page"
   },
+  "aShortcutInput": {
+    "message": "Translate active input / comment box"
+  },
   "aShortcutHint": {
     "message": "Change these in Chrome under Extensions → Keyboard shortcuts."
   },
@@ -753,6 +986,9 @@
   },
   "bgErrNoVision": {
     "message": "The current model does not have Vision enabled; images were skipped."
+  },
+  "bgErrNoVisionKey": {
+    "message": "The vision model is missing an API key. Add one in Settings first."
   },
   "bgErrImageOff": {
     "message": "Image translation is turned off."
@@ -788,5 +1024,29 @@
   },
   "bgErrModelsEmpty": {
     "message": "Endpoint returned no models — type the model name manually"
+  },
+  "bgErrWebdavUrl": {
+    "message": "Enter a valid WebDAV URL starting with http:// or https://"
+  },
+  "bgErrWebdavAuth": {
+    "message": "WebDAV authentication failed (401/403) — check username or app password"
+  },
+  "bgErrWebdavDirMissing": {
+    "message": "Target folder not found (404/409) — create the folder on your WebDAV server first"
+  },
+  "bgErrWebdavNotFound": {
+    "message": "No settings file found on WebDAV yet — push from a device first"
+  },
+  "bgErrWebdavConnect": {
+    "message": "Cannot reach WebDAV: $MSG$",
+    "placeholders": {
+      "msg": { "content": "$1" }
+    }
+  },
+  "bgErrWebdavHttp": {
+    "message": "WebDAV returned an error (HTTP $STATUS$)",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   }
 }

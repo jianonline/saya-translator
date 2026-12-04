@@ -4,8 +4,8 @@
  */
 
 const STORE_KEY = 'translationCache';
-const FLUSH_DELAY = 250;
-const FLUSH_EVERY = 20;
+const FLUSH_DELAY = 1000;
+const FLUSH_EVERY = 50;
 
 let memory = null;          // Map<string, {v: string, t: number}>
 let loadPromise = null;     // 防止并发冷启动互相覆盖 memory

@@ -108,6 +108,7 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
       isHttp &&
       (response.status === 401 || response.status === 403 || (response.ok && !firstType.startsWith('image/')))
     ) {
+      response.body?.cancel?.().catch(() => {});
       response = await fetchOnce('include');
     }
 

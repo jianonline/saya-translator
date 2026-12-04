@@ -9,6 +9,7 @@
 import {
   migrateSettings,
   resolveApiConfig,
+  resolveVisionApiConfig,
   isConfigReady,
   upsertProvider,
   upsertModel,
@@ -19,6 +20,15 @@ import {
   newId,
 } from '../shared/model-config.js';
 import { normalizeRules } from '../shared/rules.js';
+import { normalizeModelRouting } from '../shared/routing.js';
+import {
+  SYNC_KEYS,
+  DEFAULT_WEBDAV_FILENAME,
+  sanitizeSettingsForExport,
+  parseImportedSettings,
+  packForChromeSync,
+  unpackFromChromeSync,
+} from '../shared/sync.js';
 import { t, localizeDom } from '../shared/i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,8 +44,8 @@ const PROVIDER_PRESETS = {
 
 const SIMPLE_TEXT_IDS = ['glossary', 'extraPrompt'];
 const SIMPLE_NUMBER_IDS = ['temperature', 'timeoutMs', 'chunkSize', 'concurrency', 'imageMaxPerPage', 'imageMinSide'];
-const SIMPLE_SELECT_IDS = ['sourceLang', 'targetLang', 'displayMode'];
-const SIMPLE_CHECK_IDS = ['autoBubble', 'dynamicTranslate', 'cacheEnabled', 'imageTranslate'];
+const SIMPLE_SELECT_IDS = ['sourceLang', 'targetLang', 'displayMode', 'inputTargetLang'];
+const SIMPLE_CHECK_IDS = ['autoBubble', 'dynamicTranslate', 'inputTranslate', 'cacheEnabled', 'imageTranslate'];
 
 /** 整个设置对象（已迁移）；页面里所有渲染都从它读 */
 let settings = null;
@@ -45,6 +55,8 @@ let editingModelId = null;
 
 let saveTimer = null;
 let rulesTimer = null;
+let routingTimer = null;
+let persistChain = Promise.resolve();
 
 /* ------------------------------------------------------------------ */
 /* 存取                                                                */
@@ -55,17 +67,31 @@ async function loadSettings() {
   return migrateSettings(stored?.settings || {});
 }
 
-/** 合并补丁、落盘、顺手修正当前模型指向（写前重读，避免盖掉 popup 的并发修改） */
-async function persist(patch) {
-  const current = await loadSettings();
-  const next = { ...current, ...patch };
-  // 规则表单在页面上时，整份落盘也带最新规则，免得别的字段先存一次把刚存的规则盖回旧值
-  if ($('section-rules')) next.rules = collectRules();
-  if (next.models.length && !next.models.some((m) => m.id === next.activeModelId)) {
-    next.activeModelId = next.models[0].id;
-  }
-  settings = next;
-  await chrome.storage.local.set({ settings });
+/** 合并补丁、落盘、顺手修正当前模型指向（串行化写前重读，避免并发保存互相覆盖） */
+function persist(patch) {
+  const run = async () => {
+    const current = await loadSettings();
+    const next = { ...current, ...patch };
+    // 规则/路由表单在页面上时，仅当 patch 未显式提供对应字段才从 DOM 补齐，避免导入/同步时覆盖新规则
+    if ($('section-rules') && !Object.prototype.hasOwnProperty.call(patch, 'rules')) {
+      next.rules = collectRules();
+    }
+    if ($('section-routing') && !Object.prototype.hasOwnProperty.call(patch, 'modelRouting')) {
+      next.modelRouting = collectRouting(next.models);
+    }
+    if (next.models.length && !next.models.some((m) => m.id === next.activeModelId)) {
+      next.activeModelId = next.models[0].id;
+    }
+    next.rules = normalizeRules(next.rules);
+    next.modelRouting = normalizeModelRouting(next.modelRouting, next.models.map((m) => m.id));
+    next.imageModelId = next.models.some((m) => m.id === next.imageModelId && m.vision)
+      ? next.imageModelId
+      : '';
+    settings = next;
+    await chrome.storage.local.set({ settings });
+  };
+  persistChain = persistChain.then(run, run);
+  return persistChain;
 }
 
 /* ------------------------------------------------------------------ */
@@ -130,8 +156,9 @@ function renderActive() {
     detail.classList.toggle('warn-text', !ready);
   }
 
-  // 图片翻译区域：当前模型没有视觉能力时给一条黄条
-  $('visionWarn').classList.toggle('hidden', Boolean(config?.vision));
+  // 图片翻译区域：当前生效的视觉模型没有视觉能力时给一条黄条
+  const visionConfig = resolveVisionApiConfig(settings);
+  $('visionWarn').classList.toggle('hidden', Boolean(visionConfig?.vision));
 }
 
 /* ------------------------------------------------------------------ */
@@ -274,6 +301,8 @@ async function saveProvider() {
   closeProviderForm();
   renderProviders();
   renderModels();
+  renderRouting();
+  renderVisionModelSelect();
   renderActive();
   flashSaved();
 }
@@ -300,6 +329,8 @@ async function removeProviderById(providerId) {
   if (editingProviderId === providerId) closeProviderForm();
   renderProviders();
   renderModels();
+  renderRouting();
+  renderVisionModelSelect();
   renderActive();
 }
 
@@ -380,6 +411,8 @@ async function saveModel() {
   closeModelForm();
   renderProviders();
   renderModels();
+  renderRouting();
+  renderVisionModelSelect();
   renderActive();
   flashSaved();
 }
@@ -400,6 +433,8 @@ async function removeModelById(modelId) {
   if (editingModelId === modelId) closeModelForm();
   renderProviders();
   renderModels();
+  renderRouting();
+  renderVisionModelSelect();
   renderActive();
 }
 
@@ -524,19 +559,10 @@ function collectRules() {
   });
 }
 
-/**
- * 规则单独走「读 → 只改 rules → 写回」：这样别的地方刚改过的字段不会被一份旧
- * settings 冲掉。写完顺手把内存里的那份对齐，后续整份落盘不会写回旧规则。
- */
+/** 规则统一走 persist 串行队列落盘，避免与模型/路由保存发生并发覆盖 */
 async function saveRules() {
-  // 规则分区不在页面上时别动已有规则，免得把存储里的清空
   if (!$('section-rules')) return;
-
-  const rules = collectRules();
-  const stored = await chrome.storage.local.get('settings');
-  const base = stored?.settings && typeof stored.settings === 'object' ? stored.settings : {};
-  await chrome.storage.local.set({ settings: { ...base, rules } });
-  settings = { ...settings, rules };
+  await persist({ rules: collectRules() });
 }
 
 function queueRulesSave() {
@@ -545,6 +571,136 @@ function queueRulesSave() {
     rulesTimer = null;
     saveRules();
   }, 400);
+}
+
+/* ------------------------------------------------------------------ */
+/* 按段落长度自动路由                                                   */
+/* ------------------------------------------------------------------ */
+
+function modelDisplayName(modelId) {
+  if (!modelId) return describeActiveModel(settings);
+  const model = settings.models.find((m) => m.id === modelId);
+  if (!model) return describeActiveModel(settings);
+  const provider = settings.providers.find((p) => p.id === model.providerId);
+  return `${model.label || model.model || t('oUnnamedModel')} · ${provider?.label || t('oUnnamedProvider')}`;
+}
+
+function fillRoutingSelect(selectId, selectedId) {
+  const select = $(selectId);
+  if (!select) return;
+  select.textContent = '';
+
+  const followOpt = el('option', '', t('oRoutingFollowActive'));
+  followOpt.value = '';
+  select.append(followOpt);
+
+  for (const model of settings.models) {
+    const provider = settings.providers.find((p) => p.id === model.providerId);
+    const opt = el('option', '', `${model.label || model.model || t('oUnnamedModel')} · ${provider?.label || t('oUnnamedProvider')}`);
+    opt.value = model.id;
+    select.append(opt);
+  }
+
+  select.value = selectedId && settings.models.some((m) => m.id === selectedId) ? selectedId : '';
+}
+
+function updateRoutingSummary(routing) {
+  const node = $('routingSummary');
+  if (!node) return;
+  const shortName = modelDisplayName(routing.shortModelId);
+  const activeName = describeActiveModel(settings);
+  const longName = modelDisplayName(routing.longModelId);
+
+  if (routing.shortMaxLength + 1 >= routing.longMinLength) {
+    node.textContent = t('oRoutingSummaryTwoTier', [
+      String(routing.shortMaxLength),
+      shortName,
+      String(routing.longMinLength),
+      longName,
+    ]);
+  } else {
+    node.textContent = t('oRoutingSummary', [
+      String(routing.shortMaxLength),
+      shortName,
+      String(routing.shortMaxLength + 1),
+      String(routing.longMinLength - 1),
+      activeName,
+      String(routing.longMinLength),
+      longName,
+    ]);
+  }
+}
+
+function renderRouting() {
+  if (!$('section-routing')) return;
+  const routing = normalizeModelRouting(settings.modelRouting, settings.models.map((m) => m.id));
+  $('routingEnabled').checked = routing.enabled;
+  $('routingPanel').classList.toggle('hidden', !routing.enabled);
+  $('routingMetric').value = routing.metric;
+  $('routingShortMax').value = routing.shortMaxLength;
+  $('routingLongMin').value = routing.longMinLength;
+  fillRoutingSelect('routingShortModel', routing.shortModelId);
+  fillRoutingSelect('routingLongModel', routing.longModelId);
+  updateRoutingSummary(routing);
+}
+
+function collectRouting(models = settings.models) {
+  const base = normalizeModelRouting(settings.modelRouting, models.map((m) => m.id));
+  const shortMaxLength = readNumber('routingShortMax', base.shortMaxLength);
+  const longMinLength = readNumber('routingLongMin', base.longMinLength);
+  return normalizeModelRouting(
+    {
+      enabled: Boolean($('routingEnabled')?.checked),
+      metric: $('routingMetric')?.value || base.metric,
+      shortMaxLength,
+      longMinLength,
+      shortModelId: $('routingShortModel')?.value || '',
+      longModelId: $('routingLongModel')?.value || '',
+    },
+    models.map((m) => m.id)
+  );
+}
+
+async function saveRouting() {
+  if (!$('section-routing')) return;
+  const modelRouting = collectRouting();
+  await persist({ modelRouting });
+  updateRoutingSummary(modelRouting);
+}
+
+function queueRoutingSave() {
+  if (!$('section-routing')) return;
+  const preview = collectRouting();
+  $('routingPanel').classList.toggle('hidden', !preview.enabled);
+  updateRoutingSummary(preview);
+  clearTimeout(routingTimer);
+  routingTimer = setTimeout(() => {
+    routingTimer = null;
+    saveRouting();
+  }, 300);
+}
+
+/** 图片翻译独立视觉模型下拉框：仅列出支持视觉的模型 */
+function renderVisionModelSelect() {
+  const select = $('imageModelId');
+  if (!select) return;
+  select.textContent = '';
+
+  const followOpt = el('option', '', t('oRoutingFollowActive'));
+  followOpt.value = '';
+  select.append(followOpt);
+
+  const visionModels = settings.models.filter((m) => m.vision === true);
+  for (const model of visionModels) {
+    const provider = settings.providers.find((p) => p.id === model.providerId);
+    const opt = el('option', '', `${model.label || model.model || t('oUnnamedModel')} · ${provider?.label || t('oUnnamedProvider')}`);
+    opt.value = model.id;
+    select.append(opt);
+  }
+
+  select.value = settings.imageModelId && visionModels.some((m) => m.id === settings.imageModelId)
+    ? settings.imageModelId
+    : '';
 }
 
 /* ------------------------------------------------------------------ */
@@ -610,9 +766,9 @@ async function flushSave() {
   saveTimer = null;
   clearTimeout(rulesTimer);
   rulesTimer = null;
+  clearTimeout(routingTimer);
+  routingTimer = null;
   await persist(collectSimpleFields());
-  // 规则再单独落一次：按「读改写」写，顺便兜住没被 input 事件记下的编辑
-  await saveRules();
 }
 
 function flashSaved() {
@@ -622,9 +778,38 @@ function flashSaved() {
   setTimeout(() => tip.classList.remove('show'), 1600);
 }
 
-/** 只关心供应商 / 模型 / 当前项是否变了，避免自己存普通字段时也重绘列表 */
+/** 只关心供应商 / 模型 / 路由 / 视觉模型是否变了，避免自己存普通字段时也重绘列表 */
 function profileSignature(value) {
-  return JSON.stringify([value.activeModelId, value.providers, value.models]);
+  return JSON.stringify([value.activeModelId, value.providers, value.models, value.modelRouting, value.imageModelId]);
+}
+
+/** 跨页同步：别的标签页或 Popup 改了普通设置时，同步未聚焦的控件避免反向覆盖 */
+function syncSimpleFieldsFromStorage() {
+  const active = document.activeElement;
+  for (const id of SIMPLE_TEXT_IDS) {
+    const node = $(id);
+    if (node && node !== active) node.value = settings[id] ?? '';
+  }
+  for (const id of SIMPLE_NUMBER_IDS) {
+    const node = $(id);
+    if (node && node !== active) node.value = settings[id] ?? '';
+  }
+  for (const id of SIMPLE_SELECT_IDS) {
+    const node = $(id);
+    if (!node || node === active) continue;
+    if (![...node.options].some((o) => o.value === settings[id])) {
+      const opt = el('option', '', String(settings[id] ?? ''));
+      opt.value = String(settings[id] ?? '');
+      node.append(opt);
+    }
+    node.value = settings[id];
+  }
+  for (const id of SIMPLE_CHECK_IDS) {
+    const node = $(id);
+    if (node && node !== active) {
+      node.checked = id === 'imageTranslate' ? settings[id] === true : settings[id] !== false;
+    }
+  }
 }
 
 async function refreshCacheInfo() {
@@ -734,6 +919,14 @@ function bind() {
     if (!radio.matches?.('input[name="activeModelId"]')) return;
     await persist({ activeModelId: radio.value });
     renderModels();
+    renderRouting();
+    renderVisionModelSelect();
+    renderActive();
+    flashSaved();
+  });
+
+  $('imageModelId')?.addEventListener('change', async (event) => {
+    await persist({ imageModelId: event.target.value || '' });
     renderActive();
     flashSaved();
   });
@@ -742,6 +935,25 @@ function bind() {
   $('modelSave').addEventListener('click', saveModel);
   $('modelCancel').addEventListener('click', closeModelForm);
   $('model-fetch').addEventListener('click', fetchModelList);
+
+  // —— 按段落长度自动路由 ——
+  for (const id of ['routingEnabled', 'routingMetric', 'routingShortModel', 'routingLongModel']) {
+    const node = $(id);
+    if (node) node.addEventListener('change', queueRoutingSave);
+  }
+  for (const id of ['routingShortMax', 'routingLongMin']) {
+    const node = $(id);
+    if (node) {
+      node.addEventListener('input', queueRoutingSave);
+      node.addEventListener('change', () => {
+        // 失焦/提交时把被自动校正后的阈值回填到输入框（例如 longMin <= shortMax 时）
+        const normalized = collectRouting();
+        $('routingShortMax').value = normalized.shortMaxLength;
+        $('routingLongMin').value = normalized.longMinLength;
+        queueRoutingSave();
+      });
+    }
+  }
 
   // —— 使用规则 ——
   for (const id of ['rules-block', 'rules-auto', 'rules-always', 'rules-never']) {
@@ -763,41 +975,79 @@ function bind() {
     refreshCacheInfo();
   });
 
+  // —— 配置导入 / 导出（JSON）、Chrome 账号同步与 WebDAV ——
+  $('exportSettings')?.addEventListener('click', exportSettingsJson);
+  $('importSettings')?.addEventListener('click', () => $('importFile')?.click());
+  $('importFile')?.addEventListener('change', handleImportFile);
+  $('syncPush')?.addEventListener('click', pushToChromeSync);
+  $('syncPull')?.addEventListener('click', pullFromChromeSync);
+
+  for (const id of ['webdavUrl', 'webdavFilename', 'webdavUser', 'webdavPass']) {
+    $(id)?.addEventListener('input', queueWebdavSave);
+  }
+  $('toggleWebdavPass')?.addEventListener('click', () => {
+    const input = $('webdavPass');
+    if (!input) return;
+    const showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    $('toggleWebdavPass').textContent = showing ? t('oShowKey') : t('oHideKey');
+  });
+  $('webdavPush')?.addEventListener('click', pushToWebdav);
+  $('webdavPull')?.addEventListener('click', pullFromWebdav);
+
   $('saveBtn').addEventListener('click', async () => {
     await flushSave();
     flashSaved();
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && (saveTimer || rulesTimer)) {
-      flushSave().catch(() => {});
+    if (document.visibilityState === 'hidden') {
+      if (saveTimer || rulesTimer || routingTimer) flushSave().catch(() => {});
+      if (webdavTimer) saveWebdavConfig().catch(() => {});
     }
   });
   window.addEventListener('beforeunload', () => {
-    if (saveTimer || rulesTimer) {
+    if (saveTimer || rulesTimer || routingTimer) {
       clearTimeout(saveTimer);
       clearTimeout(rulesTimer);
+      clearTimeout(routingTimer);
       saveTimer = null;
       rulesTimer = null;
+      routingTimer = null;
       chrome.storage.local.set({
-        settings: { ...settings, ...collectSimpleFields(), rules: collectRules() },
+        settings: {
+          ...settings,
+          ...collectSimpleFields(),
+          rules: collectRules(),
+          modelRouting: collectRouting(),
+        },
+      });
+    }
+    if (webdavTimer) {
+      clearTimeout(webdavTimer);
+      webdavTimer = null;
+      chrome.storage.local.set({
+        [WEBDAV_KEY]: { ...webdavCache, ...collectWebdavConfig() },
       });
     }
   });
 
-  // 别的页面（popup / 另一个设置页）改了模型配置时跟着刷新，
-  // 只比签名，避免自己存普通字段时也重绘列表打断输入。
+  // 别的页面（popup / 另一个设置页）改了设置时跟着同步：
+  // 普通字段只同步未聚焦的控件；模型/路由/视觉模型变化时重绘对应列表。
   chrome.storage.onChanged?.addListener((changes, area) => {
     if (area !== 'local' || !changes.settings) return;
     const next = migrateSettings(changes.settings.newValue || {});
-    const changed = profileSignature(next) !== profileSignature(settings);
+    const profileChanged = profileSignature(next) !== profileSignature(settings);
     settings = next;
-    if (!changed) return;
+    syncSimpleFieldsFromStorage();
+    if (!profileChanged) return;
 
     if (editingProviderId && !settings.providers.some((p) => p.id === editingProviderId)) closeProviderForm();
     if (editingModelId && !settings.models.some((m) => m.id === editingModelId)) closeModelForm();
     renderProviders();
     renderModels();
+    renderRouting();
+    renderVisionModelSelect();
     renderActive();
   });
 }
@@ -806,6 +1056,266 @@ function bind() {
 /* 启动                                                                */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* 备份与多设备同步（JSON / Chrome Sync）                               */
+/* ------------------------------------------------------------------ */
+
+function setSyncResult(text, kind = '') {
+  const node = $('syncResult');
+  if (!node) return;
+  node.textContent = text;
+  node.className = `result${kind ? ` ${kind}` : ''}`;
+}
+
+function formatSyncTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function rerenderAll() {
+  fillSimpleFields();
+  fillRules();
+  renderProviders();
+  renderModels();
+  renderRouting();
+  renderVisionModelSelect();
+  renderActive();
+}
+
+async function refreshSyncInfo() {
+  if (!chrome.storage?.sync) return;
+  try {
+    const data = await chrome.storage.sync.get('sayaSyncMeta');
+    const updatedAt = data?.sayaSyncMeta?.updatedAt;
+    if (updatedAt) setSyncResult(t('oSyncLastTime', [formatSyncTime(updatedAt)]), '');
+  } catch {
+    /* 忽略云端读取失败 */
+  }
+}
+
+async function exportSettingsJson() {
+  await flushSave();
+  const includeKeys = Boolean($('syncIncludeKeys')?.checked);
+  const pkg = sanitizeSettingsForExport(settings, { includeKeys });
+  const json = JSON.stringify(pkg, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const date = new Date().toISOString().slice(0, 10);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `saya-translator-settings-${date}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setSyncResult(includeKeys ? t('oExportOkWithKeys') : t('oExportOk'), 'ok');
+}
+
+async function handleImportFile(event) {
+  const input = event.target;
+  const file = input?.files?.[0];
+  if (!file) return;
+  input.value = '';
+
+  if (file.size > 2 * 1024 * 1024) {
+    setSyncResult(t('oImportErrTooLarge'), 'err');
+    return;
+  }
+
+  try {
+    const text = await file.text();
+    await flushSave();
+    const parsed = parseImportedSettings(text, settings);
+    if (!window.confirm(t('oImportConfirm'))) return;
+
+    await persist(parsed.settings);
+    rerenderAll();
+    const msg = parsed.preservedKeysCount > 0
+      ? t('oImportOkKeptKeys', [String(parsed.preservedKeysCount)])
+      : t('oImportOk');
+    setSyncResult(msg, 'ok');
+    flashSaved();
+  } catch (err) {
+    if (err?.code === 'INVALID_JSON') setSyncResult(t('oImportErrJson'), 'err');
+    else if (err?.code === 'INVALID_FORMAT') setSyncResult(t('oImportErrFormat'), 'err');
+    else setSyncResult(t('oSyncFailedPrefix') + (err?.message || err), 'err');
+  }
+}
+
+async function pushToChromeSync() {
+  if (!chrome.storage?.sync) {
+    setSyncResult(t('oSyncUnavailable'), 'err');
+    return;
+  }
+  const btn = $('syncPush');
+  btn.disabled = true;
+  try {
+    await flushSave();
+    const includeKeys = Boolean($('syncIncludeKeys')?.checked);
+    const shards = packForChromeSync(settings, { includeKeys });
+    await chrome.storage.sync.set(shards);
+    setSyncResult(t('oSyncPushOk', [formatSyncTime(shards.sayaSyncMeta.updatedAt)]), 'ok');
+  } catch (err) {
+    if (err?.code === 'SYNC_QUOTA_EXCEEDED') setSyncResult(t('oSyncQuotaExceeded'), 'err');
+    else setSyncResult(t('oSyncFailedPrefix') + (err?.message || err), 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function pullFromChromeSync() {
+  if (!chrome.storage?.sync) {
+    setSyncResult(t('oSyncUnavailable'), 'err');
+    return;
+  }
+  const btn = $('syncPull');
+  btn.disabled = true;
+  try {
+    await flushSave();
+    const stored = await chrome.storage.sync.get(SYNC_KEYS);
+    const unpacked = unpackFromChromeSync(stored, settings);
+    if (!unpacked) {
+      setSyncResult(t('oSyncEmpty'), 'err');
+      return;
+    }
+    if (!window.confirm(t('oSyncPullConfirm'))) return;
+
+    await persist(unpacked.settings);
+    rerenderAll();
+    const msg = unpacked.preservedKeysCount > 0
+      ? t('oSyncPullOkKeptKeys', [String(unpacked.preservedKeysCount)])
+      : t('oSyncPullOk', [formatSyncTime(unpacked.updatedAt)]);
+    setSyncResult(msg, 'ok');
+    flashSaved();
+  } catch (err) {
+    setSyncResult(t('oSyncFailedPrefix') + (err?.message || err), 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* WebDAV 同步（凭据单独存 chrome.storage.local.webdavConfig）          */
+/* ------------------------------------------------------------------ */
+
+const WEBDAV_KEY = 'webdavConfig';
+let webdavTimer = null;
+let webdavCache = {};
+
+function setWebdavResult(text, kind = '') {
+  const node = $('webdavResult');
+  if (!node) return;
+  node.textContent = text;
+  node.className = `result${kind ? ` ${kind}` : ''}`;
+}
+
+function collectWebdavConfig() {
+  return {
+    url: ($('webdavUrl')?.value || '').trim(),
+    filename: ($('webdavFilename')?.value || '').trim() || DEFAULT_WEBDAV_FILENAME,
+    username: ($('webdavUser')?.value || '').trim(),
+    password: $('webdavPass')?.value || '',
+  };
+}
+
+async function loadWebdavConfig() {
+  try {
+    const data = await chrome.storage.local.get(WEBDAV_KEY);
+    const cfg = data?.[WEBDAV_KEY] || {};
+    webdavCache = { ...cfg };
+    if ($('webdavUrl')) $('webdavUrl').value = cfg.url || '';
+    if ($('webdavFilename')) $('webdavFilename').value = cfg.filename || DEFAULT_WEBDAV_FILENAME;
+    if ($('webdavUser')) $('webdavUser').value = cfg.username || '';
+    if ($('webdavPass')) $('webdavPass').value = cfg.password || '';
+    if (cfg.lastSyncAt) setWebdavResult(t('oWebdavLastTime', [formatSyncTime(cfg.lastSyncAt)]), '');
+  } catch {
+    /* ignore */
+  }
+}
+
+async function saveWebdavConfig(extra = {}) {
+  clearTimeout(webdavTimer);
+  webdavTimer = null;
+  const prev = (await chrome.storage.local.get(WEBDAV_KEY).catch(() => ({})))?.[WEBDAV_KEY] || webdavCache;
+  const next = { ...prev, ...collectWebdavConfig(), ...extra };
+  webdavCache = next;
+  await chrome.storage.local.set({ [WEBDAV_KEY]: next });
+  return next;
+}
+
+function queueWebdavSave() {
+  clearTimeout(webdavTimer);
+  webdavTimer = setTimeout(() => {
+    saveWebdavConfig().catch(() => {});
+  }, 300);
+}
+
+async function pushToWebdav() {
+  const btn = $('webdavPush');
+  btn.disabled = true;
+  setWebdavResult(t('oWebdavPushing'), '');
+  try {
+    await flushSave();
+    const cfg = await saveWebdavConfig();
+    const includeKeys = Boolean($('syncIncludeKeys')?.checked);
+    const res = await chrome.runtime.sendMessage({
+      type: 'webdav:push',
+      ...cfg,
+      includeKeys,
+    });
+    if (res?.ok) {
+      await saveWebdavConfig({ lastSyncAt: res.updatedAt });
+      setWebdavResult(t('oWebdavPushOk', [formatSyncTime(res.updatedAt)]), 'ok');
+    } else {
+      setWebdavResult(t('oSyncFailedPrefix') + (res?.error || t('oTestNoResult')), 'err');
+    }
+  } catch (err) {
+    setWebdavResult(t('oSyncFailedPrefix') + (err?.message || err), 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function pullFromWebdav() {
+  const btn = $('webdavPull');
+  btn.disabled = true;
+  setWebdavResult(t('oWebdavPulling'), '');
+  try {
+    await flushSave();
+    const cfg = await saveWebdavConfig();
+    const res = await chrome.runtime.sendMessage({
+      type: 'webdav:pull',
+      ...cfg,
+    });
+    if (!res?.ok) {
+      setWebdavResult(t('oSyncFailedPrefix') + (res?.error || t('oTestNoResult')), 'err');
+      return;
+    }
+    const parsed = parseImportedSettings(res.content, settings);
+    if (!window.confirm(t('oWebdavPullConfirm'))) {
+      setWebdavResult('', '');
+      return;
+    }
+    await persist(parsed.settings);
+    rerenderAll();
+    await saveWebdavConfig({ lastSyncAt: new Date().toISOString() });
+    const msg = parsed.preservedKeysCount > 0
+      ? t('oWebdavPullOkKeptKeys', [String(parsed.preservedKeysCount)])
+      : t('oWebdavPullOk');
+    setWebdavResult(msg, 'ok');
+    flashSaved();
+  } catch (err) {
+    if (err?.code === 'INVALID_JSON') setWebdavResult(t('oImportErrJson'), 'err');
+    else if (err?.code === 'INVALID_FORMAT') setWebdavResult(t('oImportErrFormat'), 'err');
+    else setWebdavResult(t('oSyncFailedPrefix') + (err?.message || err), 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function init() {
   settings = await loadSettings();
   seedModelSuggestions();
@@ -813,14 +1323,20 @@ async function init() {
   fillRules();
   renderProviders();
   renderModels();
+  renderRouting();
+  renderVisionModelSelect();
   renderActive();
   bind();
   // 静态文案先本地化；动态区域再渲染一次，避免被 data-i18n 的占位文案盖住
   localizeDom();
   renderProviders();
   renderModels();
+  renderRouting();
+  renderVisionModelSelect();
   renderActive();
   refreshCacheInfo();
+  refreshSyncInfo();
+  loadWebdavConfig();
 }
 
 document.addEventListener('DOMContentLoaded', init);

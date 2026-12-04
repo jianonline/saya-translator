@@ -7,9 +7,11 @@
 import {
   migrateSettings,
   resolveApiConfig,
+  resolveVisionApiConfig,
   isConfigReady,
   describeActiveModel,
 } from '../shared/model-config.js';
+import { isRoutingActive } from '../shared/routing.js';
 import { t, localizeDom } from '../shared/i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -98,18 +100,22 @@ function renderStatus() {
     node.textContent = t('pStatusBusy');
     return;
   }
+  const routeSuffix = isRoutingActive(settings.modelRouting, config.modelId)
+    ? ` · ${t('pAutoRouteBadge')}`
+    : '';
+
   if (pageStatus?.translated > 0) {
     node.className = 'status';
-    node.textContent = t('pStatusTranslated', [String(pageStatus.translated), settings.targetLang]);
+    node.textContent = t('pStatusTranslated', [String(pageStatus.translated), settings.targetLang]) + routeSuffix;
     return;
   }
 
   node.className = 'status';
-  node.textContent = t('pReady', [settings.targetLang]);
+  node.textContent = t('pReady', [settings.targetLang]) + routeSuffix;
 }
 
 function renderImageHint() {
-  const config = resolveApiConfig(settings);
+  const config = resolveVisionApiConfig(settings);
   $('imageHint').textContent = config && !config.vision ? t('pNoVision') : '';
 }
 

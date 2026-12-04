@@ -1,23 +1,24 @@
 /**
  * 翻译编排层：
- *  - translateOne  单段（支持流式）
- *  - translateNodes 多段（合并成批次并行请求，失败自动降级为逐段）
- * 缓存、重试、并发都在这一层处理，对外只暴露两个函数。
+ *  - translateOne  单段（支持流式，开启按长度路由失败时自动回退默认模型）
+ *  - translateNodes 多段（先按长度路由分桶，再合并成批次并行请求，失败自动降级）
+ * 缓存、重试、并发、路由都在这一层处理，对外暴露简洁入口。
  */
 
 import { chatCompletion } from './llm.js';
 import { buildSystemPrompt, buildBatchPrompt } from './prompt.js';
-import { resolveApiConfig } from '../shared/model-config.js';
+import { resolveApiConfig, resolveRoutedApiConfig } from '../shared/model-config.js';
 import * as cache from './cache.js';
 
 /**
  * 把「多模型设置」压平成调用层认识的形状（apiBaseUrl/apiKey/model…）。
  * 每层入口都过一遍是幂等的：已经压平过的设置再压一次结果不变。
  */
-function withApi(settings, overrides = {}) {
-  const config = resolveApiConfig(settings);
+function withApi(settings, overrides = {}, apiConfig = null) {
+  const { skipRouting: _skip, ...restOverrides } = overrides || {};
+  const config = apiConfig || resolveApiConfig(settings);
   // overrides 必须最后展开：调用方显式指定的 stream/timeoutMs 不能被模型默认值盖掉
-  return config ? { ...settings, ...config, ...overrides } : { ...settings, ...overrides };
+  return config ? { ...settings, ...config, ...restOverrides } : { ...settings, ...restOverrides };
 }
 
 function isQuoteWrapped(text) {
@@ -43,14 +44,9 @@ function normalizeSource(text) {
   return String(text ?? '').trim();
 }
 
-/** 单段翻译；命中缓存时直接回调全文并返回 */
-export async function translateOne(text, settings, { onDelta, onProgress, signal, overrides } = {}) {
-  settings = withApi(settings, overrides);
-  const source = normalizeSource(text);
-  if (!source) return '';
-
-  const key = cache.cacheKey(source, settings);
-  if (settings.cacheEnabled !== false) {
+async function runTranslateOneRequest(source, effectiveSettings, { onDelta, onProgress, signal } = {}) {
+  const key = cache.cacheKey(source, effectiveSettings);
+  if (effectiveSettings.cacheEnabled !== false) {
     const hit = await cache.get(key);
     if (hit != null) {
       onDelta?.(hit);
@@ -59,17 +55,60 @@ export async function translateOne(text, settings, { onDelta, onProgress, signal
   }
 
   const messages = [
-    { role: 'system', content: buildSystemPrompt(settings) },
+    { role: 'system', content: buildSystemPrompt(effectiveSettings) },
     { role: 'user', content: source },
   ];
-  const raw = await chatCompletion({ settings, messages, onDelta, onProgress, signal });
+  const raw = await chatCompletion({ settings: effectiveSettings, messages, onDelta, onProgress, signal });
   const out = cleanupOutput(raw, source);
 
-  if (settings.cacheEnabled !== false && out) {
-    await cache.put(key, out, settings.maxCacheEntries).catch(() => {});
+  if (effectiveSettings.cacheEnabled !== false && out) {
+    await cache.put(key, out, effectiveSettings.maxCacheEntries).catch(() => {});
     await cache.flush().catch(() => {});
   }
   return out;
+}
+
+/** 单段翻译；命中缓存时直接回调全文并返回。开启按长度路由失败且尚未流式输出时自动回退默认模型 */
+export async function translateOne(text, settings, { onDelta, onProgress, signal, overrides } = {}) {
+  const source = normalizeSource(text);
+  if (!source) return '';
+
+  const skipRouting = overrides?.skipRouting === true;
+  const activeConfig = resolveApiConfig(settings);
+  const routedConfig = skipRouting ? activeConfig : resolveRoutedApiConfig(source, settings);
+  const effectiveSettings = withApi(settings, overrides, routedConfig);
+
+  let emittedDelta = false;
+  const trackedOnDelta = onDelta
+    ? (delta) => {
+        emittedDelta = true;
+        onDelta(delta);
+      }
+    : undefined;
+
+  try {
+    return await runTranslateOneRequest(source, effectiveSettings, {
+      onDelta: trackedOnDelta,
+      onProgress,
+      signal,
+    });
+  } catch (err) {
+    const canFallback =
+      !skipRouting &&
+      routedConfig?.routed &&
+      activeConfig &&
+      routedConfig.modelId !== activeConfig.modelId &&
+      !emittedDelta &&
+      err?.name !== 'AbortError';
+
+    if (!canFallback) throw err;
+    const fallbackSettings = withApi(settings, overrides, activeConfig);
+    return await runTranslateOneRequest(source, fallbackSettings, {
+      onDelta,
+      onProgress,
+      signal,
+    });
+  }
 }
 
 /**
@@ -105,6 +144,44 @@ export function splitIntoBatches(texts, maxChars = 1200) {
 
   if (current.length) batches.push(current);
   return batches;
+}
+
+/**
+ * 先按段落长度路由分桶，再在每个模型桶内按字符预算切批。
+ * 避免同批里混入不同目标模型的段落导致路由失效或跨模型错配。
+ * 返回 Array<{ indices: number[], apiConfig: object|null, routed: boolean }>
+ */
+export function planRoutedBatches(texts, settings, { skipRouting = false } = {}) {
+  const activeConfig = resolveApiConfig(settings);
+  const buckets = new Map();
+
+  for (let i = 0; i < texts.length; i++) {
+    const source = normalizeSource(texts[i]);
+    if (!source) continue;
+    const cfg = skipRouting ? activeConfig : resolveRoutedApiConfig(source, settings);
+    const key = cfg?.modelId || '__default__';
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { indices: [], apiConfig: cfg, routed: Boolean(cfg?.routed) };
+      buckets.set(key, bucket);
+    }
+    bucket.indices.push(i);
+  }
+
+  const maxChars = settings.chunkSize || 1200;
+  const tasks = [];
+  for (const bucket of buckets.values()) {
+    const bucketTexts = bucket.indices.map((idx) => texts[idx]);
+    const localBatches = splitIntoBatches(bucketTexts, maxChars);
+    for (const localBatch of localBatches) {
+      tasks.push({
+        indices: localBatch.map((pos) => bucket.indices[pos]),
+        apiConfig: bucket.apiConfig,
+        routed: bucket.routed,
+      });
+    }
+  }
+  return tasks;
 }
 
 /** 解析模型返回的 <<<n>>> 或 [n] 分段结果 */
@@ -182,17 +259,17 @@ function sleep(ms, signal) {
   });
 }
 
-/** 逐段兜底：批量失败或某段缺失时使用 */
+/** 逐段兜底：批量失败或某段缺失时使用，严格沿用当前批次已解析的模型配置 */
 async function fillIndividually(indices, texts, settings, out, signal) {
   let consecutiveFails = 0;
+  const singleSettings = { ...settings, stream: false };
 
   for (const index of indices) {
     if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
+    const source = normalizeSource(texts[index]);
+    if (!source) continue;
     try {
-      const value = await translateOne(texts[index], settings, {
-        signal,
-        overrides: { stream: false },
-      });
+      const value = await runTranslateOneRequest(source, singleSettings, { signal });
       if (value) out.set(index, value);
       consecutiveFails = 0;
     } catch (err) {
@@ -278,12 +355,15 @@ function toResults(map) {
 /**
  * 整页翻译入口。
  * 发送前按归一化原文去重，只翻译唯一文本再扇出回所有下标，避免重复扣费。
+ * 开启按段落长度路由时，会先按目标模型分桶再切批；路由模型异常时自动回退默认模型。
  * @param {string[]} texts 待翻译文本，索引与调用方对齐
  * @param {object} settings
  * @param {{onResults?:(results:Array<{index:number,text:string}>)=>void, signal?:AbortSignal}} opts
  */
 export async function translateNodes(texts, settings, { onResults, signal, overrides } = {}) {
-  settings = withApi(settings, overrides);
+  const skipRouting = overrides?.skipRouting === true;
+  const activeConfig = resolveApiConfig(settings);
+  const fallbackSettings = withApi(settings, overrides, activeConfig);
 
   const uniqueTexts = [];
   const groups = [];
@@ -302,11 +382,13 @@ export async function translateNodes(texts, settings, { onResults, signal, overr
     }
   }
 
-  const batches = splitIntoBatches(uniqueTexts, settings.chunkSize || 1200);
-  if (!batches.length) return;
+  const planned = planRoutedBatches(uniqueTexts, settings, { skipRouting });
+  if (!planned.length) return;
 
   const limit = Math.max(1, Math.min(8, Number(settings.concurrency) || 3));
   let cursor = 0;
+  // 单次整页翻译内的路由熔断表：某个路由模型失败回退后，本轮剩余同模型批次直接走默认模型
+  const failedModelIds = new Set();
 
   // 某个 worker 遇到致命错误时立刻中止其余并发 worker，避免继续浪费额度
   const groupController = new AbortController();
@@ -317,16 +399,37 @@ export async function translateNodes(texts, settings, { onResults, signal, overr
   }
 
   const worker = async () => {
-    while (cursor < batches.length) {
+    while (cursor < planned.length) {
       if (groupController.signal.aborted) throw new DOMException('已取消', 'AbortError');
-      const batch = batches[cursor++];
+      const task = planned[cursor++];
+      const routedModelId = task.apiConfig?.modelId;
+      const canFallback =
+        !skipRouting &&
+        task.routed &&
+        activeConfig &&
+        routedModelId &&
+        routedModelId !== activeConfig.modelId;
+
+      const circuitOpen = canFallback && failedModelIds.has(routedModelId);
+      let usedSettings = circuitOpen ? fallbackSettings : withApi(settings, overrides, task.apiConfig);
+
       try {
-        const results = await translateBatchSafe(batch, uniqueTexts, settings, groupController.signal);
+        let results;
+        try {
+          results = await translateBatchSafe(task.indices, uniqueTexts, usedSettings, groupController.signal);
+        } catch (err) {
+          if (circuitOpen || !canFallback || err?.name === 'AbortError' || groupController.signal.aborted) throw err;
+          // 路由命中的模型不可用时，记录熔断并回退到默认主模型重试当前批次
+          failedModelIds.add(routedModelId);
+          usedSettings = fallbackSettings;
+          results = await translateBatchSafe(task.indices, uniqueTexts, fallbackSettings, groupController.signal);
+        }
         if (results.length) {
+          const usedModel = usedSettings.model || '';
           const expanded = [];
           for (const { index: uid, text } of results) {
             for (const origIdx of groups[uid]) {
-              expanded.push({ index: origIdx, text });
+              expanded.push({ index: origIdx, text, model: usedModel });
             }
           }
           onResults?.(expanded);
@@ -339,7 +442,7 @@ export async function translateNodes(texts, settings, { onResults, signal, overr
   };
 
   try {
-    await Promise.all(Array.from({ length: Math.min(limit, batches.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(limit, planned.length) }, worker));
   } finally {
     if (signal) signal.removeEventListener('abort', onOuterAbort);
     await cache.flush().catch(() => {});

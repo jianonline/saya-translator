@@ -10,20 +10,23 @@
 ## Features
 
 - **Selection Translation**: Highlight text to show a floating translate bubble; click to stream the translation in place.
-- **Block-Level Full-Page Translation**: Translates whole paragraphs/blocks (`<p>`, `<li>`, headings, table cells, etc.) while preserving inline `<a>`/`<strong>`/`<code>` context. Supports bilingual mode (appends a clean accent-bar block without mutating original text nodes, SPA-safe for React/Vue) and lossless replace mode (restores original DOM nodes and event listeners via `DocumentFragment`).
+- **Input / Comment Box Translation (`Alt+Enter`)**: Press `Alt+Enter` inside any `<input>`, `<textarea>`, or `contenteditable` editor (GitHub, X, Reddit, Gmail, Slack, etc.) to translate the selected text or full input in place with an independent target language (default `English`) and native `Ctrl/⌘+Z` undo support.
+- **Block-Level Full-Page Translation**: Translates whole paragraphs/blocks (`<p>`, `<li>`, headings, table cells, etc.) while preserving inline `<a>`/`<strong>`/`<code>` context. Supports bilingual mode (appends a clean accent-bar block without mutating original text nodes, SPA-safe for React/Vue; single-link headings/items append inside `<a>` so the translated line stays clickable) and link-safe replace mode (replaces text nodes in place for blocks containing links so `<a>` elements and click handlers remain clickable, and restores non-link blocks via `DocumentFragment`).
 - **Smart Batching & Concurrency**: Merges page segments by character budget and runs batches concurrently, saving tokens and latency compared to per-node requests.
 - **Automatic Fallback**: If a batch fails or parses partially, missing segments fall back to individual translation so one paragraph never breaks the whole page.
 - **Local Translation Cache**: Re-translating identical text hits `chrome.storage.local` immediately; automatically invalidates when switching model, endpoint, source/target language, glossary, or extra prompt.
 - **Any OpenAI-Compatible API**: Works with DeepSeek, OpenAI, SiliconFlow, OpenRouter, or local servers like llama.cpp, Ollama, and LM Studio.
 - **Reasoning Model Friendly**: Automatically omits `temperature` for reasoning models (`o1`/`o3`/`o4`/`gpt-5`/`deepseek-reasoner`), keeps connections alive with a thinking indicator during `reasoning_content`, and strips inline `<think>` blocks.
 - **Multi-Provider & Multi-Model**: Manage providers (base URL + API key) and models separately; switch active models anytime from the toolbar popup.
+- **Automatic Model Routing by Paragraph Length**: Route short paragraphs to a fast/lightweight model, medium paragraphs to the active model, and long paragraphs to a stronger model (supports CJK-weighted or plain character length, per-model batch bucketing, and automatic fallback to the active model on error).
 - **Auto-Fetch Model List**: Click **Fetch models** after entering a provider URL/key to pull available IDs from `/models`, or type any model name manually.
 - **Site & Language Rules**: Configure blocked sites (completely disabled), auto-translate sites, always-translate languages, and never-auto-translate languages (suppresses auto-translation while keeping manual translation available).
 - **Image Text Translation** *(optional)*: Detects text inside `<img>` elements via a vision-capable model and overlays translated text at the original coordinates, dynamically repositioning on scroll and resize.
 - **Code-Safe & Shadow DOM Isolated**: Extension UI lives inside a Shadow DOM; page traversal skips `<pre>`, `<code>`, `<svg>`, `<math>`, `[translate="no"]`, and `.notranslate` (including nested syntax-highlighting spans).
 - **Instant Fallback Injection**: Triggering via popup, context menu, or shortcuts automatically injects the content script into already-open tabs via `chrome.scripting` — no page reload required after install.
 - **Multi-Language UI**: Follows the browser UI language (`zh_CN` and `en` bundled; other locales fall back to English), and picks a sensible default target language on first install.
-- **Privacy First**: API keys stay in `chrome.storage.local`; requests go directly from your browser to the endpoint you configure.
+- **Backup & Multi-Device Sync**: Export/import settings as JSON, push/pull via Chrome Sync (`chrome.storage.sync`), or sync directly to any WebDAV server (Jianguoyun, Nextcloud, Synology, Unraid, etc.), with an optional toggle to include/exclude API keys (local keys are automatically preserved when importing or pulling key-stripped configs).
+- **Privacy First**: API keys stay in `chrome.storage.local` (and are excluded from exports/sync by default); requests go directly from your browser to the endpoint you configure.
 
 ## Quick Start
 
@@ -46,7 +49,8 @@ Customize anytime at `chrome://extensions/shortcuts`:
 | `Alt + T` | Translate selected text |
 | `Alt + Shift + T` | Translate / restore whole page |
 | `Alt + Shift + I` | Translate text in page images |
-| `Esc` | Close bubble/panel and cancel in-flight selection request |
+| `Alt + Enter` | Translate active input / comment box in place |
+| `Esc` | Close bubble/panel and cancel in-flight selection or input request |
 
 Context menu entries are also provided for **Translate selection**, **Translate page**, **Translate images**, and **Restore original**.
 
@@ -92,7 +96,7 @@ saya-translator/
 ├── src/
 │   ├── background/            # Service Worker
 │   │   ├── service-worker.js  #   Port routing, context menus, shortcuts, fallback injection
-│   │   ├── translator.js      #   Batching, concurrency, caching, fallback
+│   │   ├── translator.js      #   Length-routed bucketing, batching, concurrency, caching, fallback
 │   │   ├── llm.js             #   OpenAI-compatible client (SSE streaming & reasoning support)
 │   │   ├── vision.js          #   Image pipeline: fetch → resize → vision LLM → box parsing
 │   │   ├── prompt.js          #   Prompt templates
@@ -102,6 +106,8 @@ saya-translator/
 │   │   ├── defaults.js        # Single source of truth for default settings
 │   │   ├── i18n.js            # t(), localizeDom(), browser language → default target lang
 │   │   ├── rules.js           # Site & language rules engine
+│   │   ├── routing.js         # Paragraph-length measurement & model routing rules
+│   │   ├── sync.js            # JSON export/import & Chrome Sync sharding helpers
 │   │   └── model-config.js    # Pure helpers for migration, resolution, and CRUD
 │   ├── content/               # Content script
 │   │   ├── content.js         #   Bubble/panel UI (Shadow DOM), DOM collection, overlays
@@ -167,13 +173,16 @@ The parser matches `<<<n>>>` (with `[n]` fallback if a model ignores the format)
 | Setting | Description |
 | --- | --- |
 | Active Model | The provider + model pair used for requests (also switchable in the popup) |
+| Auto Model Routing | Optional length-based routing (short `≤ N` / medium / long `≥ N`, CJK-weighted or plain chars) with automatic fallback to the active model |
 | Max Chars per Batch | Character budget per batch request (default `1200`; lower for smaller models) |
 | Concurrency | Number of parallel batch requests (default `3`; lower if rate-limited) |
 | Display Mode | Bilingual (original + translation) or Replace |
+| Input Box Translation | Enable `Alt+Enter` in-place translation inside input/comment boxes (default on) |
+| Input Target Language | Target language for `Alt+Enter` input translation (default `English`, or follow page target language) |
 | Glossary | One `source=target` entry per line, injected into the system prompt |
 | Extra Prompt | Custom style/tone instructions appended to the system prompt |
 | Translation Cache | Local cache up to `2000` entries; auto-invalidates on config/prompt changes |
-| Image Translation | Translate text in `<img>` elements during full-page translation (requires Vision) |
+| Image Translation | Translate text in `<img>` elements during full-page translation (supports a dedicated Vision model or following the active model) |
 | Max Images / Page | Default `12` to control cost and rate limits |
 | Min Image Side | Default `80px` to skip small icons |
 | Overlay Opacity | Default `0.92` for translated text boxes over images |
@@ -234,8 +243,8 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 ```bash
-git tag v0.6.1
-git push origin v0.6.1
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 The workflow verifies that the tag matches `manifest.json`, runs both verification scripts, packages `saya-translator.zip` (and `saya-translator.crx` if `CRX_PRIVATE_KEY` is configured), generates `SHA256SUMS.txt`, and publishes a GitHub Release.
@@ -252,9 +261,9 @@ The workflow verifies that the tag matches `manifest.json`, runs both verificati
 - [x] Image text translation
 - [x] i18n: English & Simplified Chinese UI
 - [x] MutationObserver + IntersectionObserver for dynamically loaded content
-- [ ] `Alt+Enter` translation inside input/comment boxes
+- [x] `Alt+Enter` translation inside input/comment boxes
 - [ ] Hover to peek original text
-- [ ] Automatic model routing by paragraph length
+- [x] Automatic model routing by paragraph length
 - [ ] PDF & video subtitle (YouTube) translation
 
 ## Security & Privacy

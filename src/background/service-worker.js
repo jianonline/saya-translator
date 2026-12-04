@@ -9,7 +9,8 @@
 import { getSettings, DEFAULT_SETTINGS, resolveApiConfig } from './settings.js';
 import { translateOne, translateNodes } from './translator.js';
 import { translateImage } from './vision.js';
-import { migrateSettings } from '../shared/model-config.js';
+import { migrateSettings, resolveVisionApiConfig, isConfigReady } from '../shared/model-config.js';
+import { sanitizeSettingsForExport, buildWebdavFileUrl, buildBasicAuthHeader } from '../shared/sync.js';
 import { decidePage } from '../shared/rules.js';
 import { t, detectTargetLang } from '../shared/i18n.js';
 import * as cache from './cache.js';
@@ -54,9 +55,11 @@ function setupMenus() {
 chrome.runtime.onInstalled.addListener(async (details) => {
   const stored = await chrome.storage.local.get('settings');
   if (!stored?.settings) {
-    // 首次安装：目标语言跟随浏览器 UI 语言（中文浏览器翻成中文，英文浏览器翻成英文）
+    // 首次安装：目标语言跟随浏览器 UI 语言；英文浏览器避免输入框默认英译英
+    const targetLang = detectTargetLang();
+    const inputTargetLang = targetLang === 'English' ? '' : DEFAULT_SETTINGS.inputTargetLang;
     await chrome.storage.local.set({
-      settings: { ...DEFAULT_SETTINGS, targetLang: detectTargetLang() },
+      settings: { ...DEFAULT_SETTINGS, targetLang, inputTargetLang },
     });
   } else {
     // 老版本升级：迁移成 providers + models，别把老的地址/密钥丢掉
@@ -172,8 +175,14 @@ chrome.runtime.onConnect.addListener((port) => {
       const settings = await getSettings();
 
       if (msg.type === 'translate-text') {
+        const overrides = {};
+        if (typeof msg.targetLang === 'string' && msg.targetLang.trim()) {
+          overrides.targetLang = msg.targetLang.trim();
+        }
+        if (msg.stream === false) overrides.stream = false;
         const text = await translateOne(msg.text, settings, {
           signal: controller.signal,
+          overrides: Object.keys(overrides).length ? overrides : undefined,
           onDelta: (delta) => post({ type: 'delta', delta }),
           onProgress: (stage) => post({ type: 'progress', stage }),
         });
@@ -189,17 +198,24 @@ chrome.runtime.onConnect.addListener((port) => {
       } else if (msg.type === 'translate-images') {
         const maxImages = Math.max(1, Math.min(Number(settings.imageMaxPerPage) || 12, 100));
         const images = Array.isArray(msg.images) ? msg.images.slice(0, maxImages) : [];
-        const config = resolveApiConfig(settings);
+        const config = resolveVisionApiConfig(settings);
         if (!config) throw new Error(t('bgErrNoModel'));
         if (!config.vision) throw new Error(t('bgErrNoVision'));
+        if (!isConfigReady(config)) throw new Error(t('bgErrNoVisionKey'));
         if (!settings.imageTranslate && msg.force !== true) throw new Error(t('bgErrImageOff'));
 
+        const imageController = new AbortController();
+        const onOuterImageAbort = () => imageController.abort(controller.signal.reason);
+        if (controller.signal.aborted) onOuterImageAbort();
+        else controller.signal.addEventListener('abort', onOuterImageAbort, { once: true });
+
         let cursor = 0;
+        let fatalError = null;
         const cacheSettings = { ...settings, ...config };
-        // 视觉请求比文本贵，2 并发足够；再多容易触发限流
+        // 视觉请求比文本贵，2 并发足够；遇到 401/403/404 立刻中止其余图片避免白烧请求
         const worker = async () => {
           while (cursor < images.length) {
-            if (controller.signal.aborted) return;
+            if (imageController.signal.aborted) return;
             const index = cursor++;
             try {
               const imgKey = cache.cacheKey(`img:${images[index]}`, cacheSettings);
@@ -233,7 +249,7 @@ chrome.runtime.onConnect.addListener((port) => {
                   glossary: settings.glossary,
                   extraPrompt: settings.extraPrompt,
                 },
-                signal: controller.signal,
+                signal: imageController.signal,
               });
               const imageMeta = { width: result.image?.width, height: result.image?.height };
               if (settings.cacheEnabled !== false) {
@@ -251,7 +267,12 @@ chrome.runtime.onConnect.addListener((port) => {
                 image: imageMeta,
               });
             } catch (err) {
-              if (controller.signal.aborted) return;
+              if (imageController.signal.aborted || controller.signal.aborted) return;
+              if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+                fatalError = err;
+                imageController.abort(err);
+                return;
+              }
               post({ type: 'image', index, ok: false, error: err?.message || String(err) });
             }
           }
@@ -259,11 +280,14 @@ chrome.runtime.onConnect.addListener((port) => {
         try {
           await Promise.all([worker(), worker()]);
         } finally {
+          controller.signal.removeEventListener('abort', onOuterImageAbort);
           await cache.flush().catch(() => {});
         }
+        if (fatalError && !controller.signal.aborted) throw fatalError;
         post({ type: 'done' });
       }
     } catch (err) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) return;
       post({ type: 'error', message: err?.message || String(err) });
     } finally {
       portController.signal.removeEventListener('abort', onPortAbort);
@@ -336,11 +360,80 @@ async function handleModelsList(msg) {
 /* 一次性消息：popup / options                                          */
 /* ------------------------------------------------------------------ */
 
+async function handleWebdavPush(msg) {
+  let fileUrl;
+  try {
+    fileUrl = buildWebdavFileUrl(msg.url, msg.filename);
+  } catch {
+    return { ok: false, error: t('bgErrWebdavUrl') };
+  }
+
+  const settings = await getSettings();
+  const pkg = sanitizeSettingsForExport(settings, { includeKeys: msg.includeKeys === true });
+  const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+  const auth = buildBasicAuthHeader(msg.username, msg.password);
+  if (auth) headers.Authorization = auth;
+
+  let res;
+  try {
+    res = await fetch(fileUrl, {
+      method: 'PUT',
+      headers,
+      credentials: 'omit',
+      body: JSON.stringify(pkg, null, 2),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (err) {
+    return { ok: false, error: t('bgErrWebdavConnect', [String(err?.message || err)]) };
+  }
+
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) return { ok: false, error: t('bgErrWebdavAuth') };
+    if (res.status === 404 || res.status === 409) return { ok: false, error: t('bgErrWebdavDirMissing') };
+    return { ok: false, error: t('bgErrWebdavHttp', [String(res.status)]) };
+  }
+  return { ok: true, updatedAt: pkg.exportedAt };
+}
+
+async function handleWebdavPull(msg) {
+  let fileUrl;
+  try {
+    fileUrl = buildWebdavFileUrl(msg.url, msg.filename);
+  } catch {
+    return { ok: false, error: t('bgErrWebdavUrl') };
+  }
+
+  const headers = { Accept: 'application/json' };
+  const auth = buildBasicAuthHeader(msg.username, msg.password);
+  if (auth) headers.Authorization = auth;
+
+  let res;
+  try {
+    res = await fetch(fileUrl, {
+      method: 'GET',
+      headers,
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (err) {
+    return { ok: false, error: t('bgErrWebdavConnect', [String(err?.message || err)]) };
+  }
+
+  if (res.status === 404) return { ok: false, error: t('bgErrWebdavNotFound') };
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) return { ok: false, error: t('bgErrWebdavAuth') };
+    return { ok: false, error: t('bgErrWebdavHttp', [String(res.status)]) };
+  }
+  const content = await res.text();
+  return { ok: true, content };
+}
+
 async function handleTest(settings) {
   const started = Date.now();
   try {
     const sample = await translateOne('Hello, world. This is a connection test.', settings, {
-      overrides: { cacheEnabled: false, stream: false, timeoutMs: 30000 },
+      overrides: { cacheEnabled: false, stream: false, timeoutMs: 30000, skipRouting: true },
     });
     return { ok: true, sample, ms: Date.now() - started };
   } catch (err) {
@@ -397,6 +490,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .then((settings) => decidePage(settings.rules, { url: msg.url || '', lang: msg.lang || '' }))
       .then(sendResponse)
       .catch(() => sendResponse({ blocked: false, autoTranslate: false, reason: '' }));
+    return true;
+  }
+
+  if (msg.type === 'webdav:push') {
+    handleWebdavPush(msg)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return true;
+  }
+
+  if (msg.type === 'webdav:pull') {
+    handleWebdavPull(msg)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;
   }
 

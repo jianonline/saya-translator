@@ -140,6 +140,23 @@
   "cToastBlocked": {
     "message": "这个网站在禁用名单里，先去设置里移除"
   },
+  "cToastInputEmpty": {
+    "message": "当前输入框没有可翻译的文字"
+  },
+  "cToastInputTranslating": {
+    "message": "正在翻译输入框 → $LANG$…",
+    "placeholders": {
+      "lang": {
+        "content": "$1"
+      }
+    }
+  },
+  "cToastInputDone": {
+    "message": "已替换为译文（可 Ctrl/⌘+Z 撤销）"
+  },
+  "cToastInputChanged": {
+    "message": "输入框内容已变动，已取消自动替换"
+  },
   "cToastImgBusy": {
     "message": "图片还在识别中，等这一轮结束"
   },
@@ -312,6 +329,66 @@
   "oTimeout": {
     "message": "超时（毫秒）"
   },
+  "oRoutingTitle": {
+    "message": "按段落长度自动路由"
+  },
+  "oRoutingHint": {
+    "message": "短段落自动切轻量快模型，长段落切高质量模型，中间区间使用当前模型；路由模型异常时自动回退当前模型。"
+  },
+  "oRoutingToggle": {
+    "message": "启用按段落长度自动路由"
+  },
+  "oRoutingMetric": {
+    "message": "长度计算方式"
+  },
+  "oRoutingMetricHint": {
+    "message": "自动忽略内联标签与多余空白"
+  },
+  "oRoutingMetricWeighted": {
+    "message": "CJK 加权字符数（推荐，1 汉字 ≈ 2 字符）"
+  },
+  "oRoutingMetricChars": {
+    "message": "纯字符数"
+  },
+  "oRoutingShortMax": {
+    "message": "短段落上限（≤ N）"
+  },
+  "oRoutingShortModel": {
+    "message": "短段落模型"
+  },
+  "oRoutingLongMin": {
+    "message": "长段落起点（≥ N）"
+  },
+  "oRoutingLongModel": {
+    "message": "长段落模型"
+  },
+  "oRoutingFollowActive": {
+    "message": "跟随当前模型"
+  },
+  "oRoutingSummary": {
+    "message": "≤ $SMAX$：$SMODEL$ · $MMIN$–$MMAX$：$MMODEL$ · ≥ $LMIN$：$LMODEL$",
+    "placeholders": {
+      "smax": { "content": "$1" },
+      "smodel": { "content": "$2" },
+      "mmin": { "content": "$3" },
+      "mmax": { "content": "$4" },
+      "mmodel": { "content": "$5" },
+      "lmin": { "content": "$6" },
+      "lmodel": { "content": "$7" }
+    }
+  },
+  "oRoutingSummaryTwoTier": {
+    "message": "≤ $SMAX$：$SMODEL$ · ≥ $LMIN$：$LMODEL$",
+    "placeholders": {
+      "smax": { "content": "$1" },
+      "smodel": { "content": "$2" },
+      "lmin": { "content": "$3" },
+      "lmodel": { "content": "$4" }
+    }
+  },
+  "pAutoRouteBadge": {
+    "message": "自动路由"
+  },
   "oImageTitle": {
     "message": "图片翻译"
   },
@@ -320,6 +397,12 @@
   },
   "oImageTranslateToggle": {
     "message": "整页翻译时同时翻译图片里的文字"
+  },
+  "oImageModel": {
+    "message": "视觉模型"
+  },
+  "oImageModelHint": {
+    "message": "仅列出已勾选「支持视觉」的模型"
   },
   "oImageMax": {
     "message": "每页最多处理几张图"
@@ -356,6 +439,15 @@
   },
   "oDynamicTranslate": {
     "message": "整页翻译后自动翻译动态加载内容（滚动流 / 评论区）"
+  },
+  "oInputTranslate": {
+    "message": "输入框 / 评论框内按 Alt+Enter 翻译"
+  },
+  "oInputTargetLang": {
+    "message": "输入框翻译目标语言"
+  },
+  "oInputFollowTarget": {
+    "message": "跟随目标语言"
   },
   "oGlossaryLabel": {
     "message": "术语表"
@@ -565,6 +657,144 @@
   "oCacheClearFailed": {
     "message": "清空失败，后台没响应"
   },
+  "oSyncTitle": {
+    "message": "备份与多设备同步"
+  },
+  "oSyncHint": {
+    "message": "导出 JSON 文件或通过 Chrome 账号同步供应商、模型、长度路由、术语表与站点规则。导入或拉取不含密钥的配置时，本机已有 API Key 会自动保留。"
+  },
+  "oSyncIncludeKeys": {
+    "message": "导出 / 同步时包含 API Key"
+  },
+  "oExportJson": {
+    "message": "导出配置（JSON）"
+  },
+  "oImportJson": {
+    "message": "导入配置（JSON）"
+  },
+  "oSyncPush": {
+    "message": "推送到 Chrome 同步"
+  },
+  "oSyncPull": {
+    "message": "从 Chrome 同步拉取"
+  },
+  "oExportOk": {
+    "message": "已导出配置文件（不含 API Key）"
+  },
+  "oExportOkWithKeys": {
+    "message": "已导出配置文件（含 API Key，请妥善保管）"
+  },
+  "oImportConfirm": {
+    "message": "确定用导入的配置覆盖当前设置吗？（未包含密钥的供应商会保留本机已有 API Key）"
+  },
+  "oImportOk": {
+    "message": "配置已导入"
+  },
+  "oImportOkKeptKeys": {
+    "message": "配置已导入（已保留本机 $N$ 个 API Key）",
+    "placeholders": {
+      "n": { "content": "$1" }
+    }
+  },
+  "oImportErrJson": {
+    "message": "导入失败：文件不是有效的 JSON"
+  },
+  "oImportErrFormat": {
+    "message": "导入失败：不是 Saya 翻译的配置文件"
+  },
+  "oImportErrTooLarge": {
+    "message": "导入失败：文件超过 2MB 上限"
+  },
+  "oSyncUnavailable": {
+    "message": "当前浏览器环境不支持 Chrome 同步"
+  },
+  "oSyncEmpty": {
+    "message": "Chrome 同步里还没有保存过配置，先点「推送到 Chrome 同步」"
+  },
+  "oSyncQuotaExceeded": {
+    "message": "配置超出 Chrome 同步单条容量上限（术语表或规则过长），请改用 JSON 文件导出"
+  },
+  "oSyncLastTime": {
+    "message": "云端最近同步：$TIME$",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oSyncPushOk": {
+    "message": "已推送到 Chrome 同步（$TIME$）",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oSyncPullConfirm": {
+    "message": "确定从 Chrome 同步拉取并覆盖当前设置吗？（未包含密钥的供应商会保留本机已有 API Key）"
+  },
+  "oSyncPullOk": {
+    "message": "已从 Chrome 同步拉取（云端时间：$TIME$）",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oSyncPullOkKeptKeys": {
+    "message": "已从 Chrome 同步拉取（已保留本机 $N$ 个 API Key）",
+    "placeholders": {
+      "n": { "content": "$1" }
+    }
+  },
+  "oSyncFailedPrefix": {
+    "message": "同步失败："
+  },
+  "oWebdavHint": {
+    "message": "WebDAV 同步（支持坚果云、Nextcloud、群晖、Unraid 等；账号密码仅保存在本机，不会随配置导出）"
+  },
+  "oWebdavUrl": {
+    "message": "WebDAV 地址"
+  },
+  "oWebdavFilename": {
+    "message": "文件名"
+  },
+  "oWebdavUser": {
+    "message": "用户名"
+  },
+  "oWebdavPass": {
+    "message": "密码 / 应用密码"
+  },
+  "oWebdavPush": {
+    "message": "推送到 WebDAV"
+  },
+  "oWebdavPull": {
+    "message": "从 WebDAV 拉取"
+  },
+  "oWebdavPushing": {
+    "message": "正在推送到 WebDAV…"
+  },
+  "oWebdavPulling": {
+    "message": "正在从 WebDAV 拉取…"
+  },
+  "oWebdavLastTime": {
+    "message": "WebDAV 最近同步：$TIME$",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oWebdavPushOk": {
+    "message": "已推送到 WebDAV（$TIME$）",
+    "placeholders": {
+      "time": { "content": "$1" }
+    }
+  },
+  "oWebdavPullConfirm": {
+    "message": "确定从 WebDAV 拉取并覆盖当前设置吗？（未包含密钥的供应商会保留本机已有 API Key）"
+  },
+  "oWebdavPullOk": {
+    "message": "已从 WebDAV 拉取配置"
+  },
+  "oWebdavPullOkKeptKeys": {
+    "message": "已从 WebDAV 拉取配置（已保留本机 $N$ 个 API Key）",
+    "placeholders": {
+      "n": { "content": "$1" }
+    }
+  },
   "pPageTitle": {
     "message": "Saya 翻译"
   },
@@ -730,6 +960,9 @@
   "aShortcutImages": {
     "message": "翻译本页图片"
   },
+  "aShortcutInput": {
+    "message": "翻译当前输入框 / 评论框内容"
+  },
   "aShortcutHint": {
     "message": "快捷键可以在 Chrome 的「扩展程序 → 键盘快捷键」里改。"
   },
@@ -753,6 +986,9 @@
   },
   "bgErrNoVision": {
     "message": "当前模型没有勾选「支持视觉」，图片已跳过"
+  },
+  "bgErrNoVisionKey": {
+    "message": "视觉模型缺少 API Key，先去设置页补上"
   },
   "bgErrImageOff": {
     "message": "图片翻译开关是关着的"
@@ -788,5 +1024,29 @@
   },
   "bgErrModelsEmpty": {
     "message": "接口没返回任何模型，直接手填模型名"
+  },
+  "bgErrWebdavUrl": {
+    "message": "请先填写有效的 WebDAV 地址（需以 http:// 或 https:// 开头）"
+  },
+  "bgErrWebdavAuth": {
+    "message": "WebDAV 鉴权失败（401/403），检查用户名或应用密码"
+  },
+  "bgErrWebdavDirMissing": {
+    "message": "目标目录不存在（404/409），请先在 WebDAV 里建好该目录"
+  },
+  "bgErrWebdavNotFound": {
+    "message": "WebDAV 上还没有该配置文件，先点「推送到 WebDAV」"
+  },
+  "bgErrWebdavConnect": {
+    "message": "无法连接 WebDAV：$MSG$",
+    "placeholders": {
+      "msg": { "content": "$1" }
+    }
+  },
+  "bgErrWebdavHttp": {
+    "message": "WebDAV 返回错误（HTTP $STATUS$）",
+    "placeholders": {
+      "status": { "content": "$1" }
+    }
   }
 }

@@ -13,6 +13,11 @@
   cursor: auto !important;
 }
 
+a .saya-translation,
+[role="link"] .saya-translation {
+  cursor: inherit !important;
+}
+
 .saya-translation-block {
   display: block !important;
   margin-top: 0.35em !important;

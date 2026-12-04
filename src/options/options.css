@@ -522,6 +522,25 @@ button:disabled {
   margin-bottom: 12px;
 }
 
+/* —— 按段落长度自动路由 —— */
+.routing-panel {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.routing-summary {
+  margin-top: 2px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f9f6ff;
+  border: 1px solid rgba(124, 92, 255, 0.22);
+  color: #4a3fc0;
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
 @media (max-width: 560px) {
   .grid-2 {
     grid-template-columns: 1fr;

@@ -40,16 +40,29 @@ export const DEFAULT_SETTINGS = {
   timeoutMs: 60000,
   stream: true,
 
+  // —— 按段落长度自动路由 ——
+  modelRouting: {
+    enabled: false,
+    metric: 'weighted_chars', // weighted_chars=CJK加权字符数 | chars=纯字符数
+    shortMaxLength: 120,      // <= 此长度走短段落模型
+    longMinLength: 600,       // >= 此长度走长段落模型；中间走当前模型
+    shortModelId: '',         // 空表示跟随当前模型
+    longModelId: '',          // 空表示跟随当前模型
+  },
+
   // —— 翻译行为 ——
   targetLang: '简体中文',
   sourceLang: '自动识别',
   displayMode: 'bilingual', // bilingual=双语对照 | replace=直接替换
   autoBubble: true,         // 划词后自动出现「译」气泡
+  inputTranslate: true,     // 输入框 / 评论框内按 Alt+Enter 翻译
+  inputTargetLang: 'English', // 输入框翻译目标语言（空字符串表示跟随目标语言）
   glossary: '',             // 每行一条：原文=译文
   extraPrompt: '',          // 追加到 system prompt 的自定义要求
 
   // —— 图片翻译 ——
   imageTranslate: false,    // 整页翻译时是否顺带翻译图片里的文字
+  imageModelId: '',         // 独立视觉模型 id（空字符串表示跟随当前模型）
   imageMaxPerPage: 12,      // 每次最多处理多少张图
   imageMinSide: 80,         // 小于这个像素的图（图标）直接跳过
   imageOverlayOpacity: 0.92,// 覆盖译文底板的不透明度

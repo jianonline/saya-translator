@@ -59,6 +59,7 @@
     pageActive: false,     // 用户是否处于「整页已翻译」状态（用于控制动态内容自动续翻）
     pageRequestId: null,
     selectionRequestId: null,
+    inputRequestId: null,
     imageRequestId: null,
     imageBusy: false,
     imageLayer: null,
@@ -68,6 +69,8 @@
     settings: {
       autoBubble: true,
       dynamicTranslate: true,
+      inputTranslate: true,
+      inputTargetLang: 'English',
       displayMode: 'bilingual',
       targetLang: defaultTargetLang(),
       imageTranslate: false,
@@ -84,6 +87,8 @@
   function applySharedSettings(settings) {
     state.settings.autoBubble = settings.autoBubble !== false;
     state.settings.dynamicTranslate = settings.dynamicTranslate !== false;
+    state.settings.inputTranslate = settings.inputTranslate !== false;
+    state.settings.inputTargetLang = typeof settings.inputTargetLang === 'string' ? settings.inputTargetLang : 'English';
     state.settings.displayMode = settings.displayMode === 'replace' ? 'replace' : 'bilingual';
     state.settings.targetLang = settings.targetLang || defaultTargetLang();
     state.settings.imageTranslate = settings.imageTranslate === true;
@@ -220,7 +225,9 @@
     if (requestId == null) return;
 
     if (state.selectionRequestId === requestId) state.selectionRequestId = null;
+    if (state.inputRequestId === requestId) state.inputRequestId = null;
     if (state.pageRequestId === requestId) state.pageRequestId = null;
+    if (state.imageRequestId === requestId) state.imageRequestId = null;
 
     try {
       state.port?.postMessage({ type: 'abort', requestId });
@@ -602,6 +609,206 @@
   }
 
   /* ================================================================== */
+  /* 输入框 / 评论框内 Alt+Enter 翻译                                     */
+  /* ================================================================== */
+
+  const TEXT_INPUT_TYPES = new Set(['', 'text', 'search']);
+
+  function findEditableTarget(rawNode) {
+    if (!rawNode) return null;
+    let el = rawNode.nodeType === Node.ELEMENT_NODE ? rawNode : rawNode.parentElement;
+    if (!el) return null;
+    if (state.ui && (el === state.ui.host || el.closest?.('#saya-translator-root'))) return null;
+
+    if (el.tagName === 'TEXTAREA') {
+      return el.disabled || el.readOnly ? null : el;
+    }
+    if (el.tagName === 'INPUT') {
+      const type = String(el.getAttribute('type') || '').toLowerCase();
+      if (!TEXT_INPUT_TYPES.has(type) || el.disabled || el.readOnly) return null;
+      return el;
+    }
+    if (el.isContentEditable) {
+      while (el.parentElement && el.parentElement.isContentEditable) {
+        el = el.parentElement;
+      }
+      return el;
+    }
+    return null;
+  }
+
+  function readEditableText(el) {
+    return (el.innerText || el.textContent || '').replace(/\r\n/g, '\n');
+  }
+
+  function readEditableSnapshot(el) {
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      const value = String(el.value ?? '');
+      const start = typeof el.selectionStart === 'number' ? el.selectionStart : 0;
+      const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : value.length;
+      const hasSelection = end > start && value.slice(start, end).trim().length > 0;
+      return hasSelection
+        ? { kind: 'input', el, text: value.slice(start, end), beforeValue: value, start, end, full: false }
+        : { kind: 'input', el, text: value, beforeValue: value, start: 0, end: value.length, full: true };
+    }
+
+    const fullText = readEditableText(el);
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0) {
+      const range = sel.getRangeAt(0);
+      const selected = sel.toString();
+      if (selected.trim() && el.contains(range.commonAncestorContainer)) {
+        return { kind: 'contenteditable', el, text: selected, beforeValue: fullText, range: range.cloneRange(), full: false };
+      }
+    }
+    return { kind: 'contenteditable', el, text: fullText, beforeValue: fullText, range: null, full: true };
+  }
+
+  function writeEditableTranslation(snapshot, translated) {
+    const el = snapshot.el;
+    if (!el || !el.isConnected) return 'failed';
+
+    if (snapshot.kind === 'input') {
+      if (el.disabled || el.readOnly) return 'failed';
+      const before = String(el.value ?? '');
+      // 翻译期间用户已手动改动输入框内容时，不强行按旧位置覆盖
+      if (before !== snapshot.beforeValue) return 'stale';
+
+      const lead = /^\s/.test(snapshot.text) ? ' ' : '';
+      const trail = /\s$/.test(snapshot.text) ? ' ' : '';
+      const replacement = snapshot.full ? translated : lead + translated + trail;
+
+      el.focus();
+      const start = Math.min(snapshot.start, before.length);
+      const end = Math.min(snapshot.end, before.length);
+      try {
+        el.setSelectionRange(start, end);
+      } catch {
+        /* 部分 input 类型不支持 setSelectionRange */
+      }
+
+      // 优先走 execCommand('insertText')，原生保留 Ctrl/⌘+Z 撤销栈并触发 React/Vue input 事件
+      let inserted = false;
+      try {
+        inserted = document.execCommand('insertText', false, replacement);
+      } catch {
+        inserted = false;
+      }
+
+      if (!inserted || el.value === before) {
+        const nextValue = before.slice(0, start) + replacement + before.slice(end);
+        const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (setter) setter.call(el, nextValue);
+        else el.value = nextValue;
+        const caret = start + replacement.length;
+        try {
+          el.setSelectionRange(caret, caret);
+        } catch {
+          /* ignore */
+        }
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: replacement }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return 'ok';
+    }
+
+    // contenteditable（X / Reddit / Gmail / Slack / Notion 等富文本评论框）
+    if (readEditableText(el) !== snapshot.beforeValue) return 'stale';
+
+    const lead = /^\s/.test(snapshot.text) ? ' ' : '';
+    const trail = /\s$/.test(snapshot.text) ? ' ' : '';
+    const replacement = snapshot.full ? translated : lead + translated + trail;
+
+    el.focus();
+    const sel = window.getSelection();
+    if (!sel) return 'failed';
+    const range = document.createRange();
+    if (!snapshot.full && snapshot.range && el.contains(snapshot.range.commonAncestorContainer)) {
+      range.setStart(snapshot.range.startContainer, snapshot.range.startOffset);
+      range.setEnd(snapshot.range.endContainer, snapshot.range.endOffset);
+    } else {
+      range.selectNodeContents(el);
+    }
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    let inserted = false;
+    try {
+      inserted = document.execCommand('insertText', false, replacement);
+    } catch {
+      inserted = false;
+    }
+    if (!inserted) {
+      range.deleteContents();
+      const frag = document.createDocumentFragment();
+      const lines = replacement.split('\n');
+      let lastNode = null;
+      lines.forEach((line, idx) => {
+        if (idx > 0) lastNode = frag.appendChild(document.createElement('br'));
+        lastNode = frag.appendChild(document.createTextNode(line));
+      });
+      range.insertNode(frag);
+      if (lastNode) {
+        range.setStartAfter(lastNode);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: replacement }));
+    }
+    return 'ok';
+  }
+
+  async function translateEditable(el) {
+    await ensureReady();
+    if (state.blocked || !state.settings.inputTranslate) return;
+
+    const snapshot = readEditableSnapshot(el);
+    const source = String(snapshot.text || '').trim();
+    if (!source) {
+      toast(t('cToastInputEmpty'));
+      return;
+    }
+    if (source.length > MAX_SELECTION) {
+      toast(t('cToastTooLong', [String(source.length)]), true);
+      return;
+    }
+
+    if (state.inputRequestId != null) {
+      abortRequest(state.inputRequestId);
+    }
+
+    const targetLang = state.settings.inputTargetLang || state.settings.targetLang;
+    toast(t('cToastInputTranslating', [targetLang]));
+    let myRequestId = null;
+
+    try {
+      const translated = await request('translate-text', { text: source, targetLang, stream: false }, {
+        onStart: (requestId) => {
+          myRequestId = requestId;
+          state.inputRequestId = requestId;
+        },
+      });
+      if (state.inputRequestId !== myRequestId) return;
+      const out = String(translated || '').trim();
+      if (!out) {
+        toast(t('cEmptyReply'), true);
+        return;
+      }
+      const status = writeEditableTranslation(snapshot, out);
+      if (status === 'ok') toast(t('cToastInputDone'));
+      else if (status === 'stale') toast(t('cToastInputChanged'));
+    } catch (err) {
+      if (state.inputRequestId !== myRequestId) return;
+      if (err?.name === 'AbortError') return;
+      toast(t('cErrTranslate', [String(err?.message || err)]), true);
+    } finally {
+      if (state.inputRequestId === myRequestId) state.inputRequestId = null;
+    }
+  }
+
+  /* ================================================================== */
   /* 图片翻译                                                            */
   /* ================================================================== */
 
@@ -744,6 +951,7 @@
 
     // 先占位再 await：否则两次快速触发都能穿过上面的检查，同一批图被翻两遍
     state.imageBusy = true;
+    let myRequestId = null;
     try {
       await loadSettings();
       if (!state.settings.imageTranslate && !force) {
@@ -768,9 +976,11 @@
       await request('translate-images', { images: images.map((item) => item.src), force: true }, {
         timeoutMs: 60000 * Math.min(8, images.length),
         onStart: (requestId) => {
+          myRequestId = requestId;
           state.imageRequestId = requestId;
         },
         onImage: (msg) => {
+          if (state.imageRequestId !== myRequestId) return;
           if (!msg.ok) {
             failed += 1;
             if (!firstError && msg.error) firstError = String(msg.error);
@@ -782,6 +992,7 @@
           ok += 1;
         },
       });
+      if (state.imageRequestId !== myRequestId) return;
       if (failed) {
         const summary = ok === 0 && firstError
           ? t('cToastImgFailed', [firstError])
@@ -794,8 +1005,10 @@
       if (err?.name === 'AbortError') return; // 用户还原/取消，不用报错
       toast(t('cToastImgFailed', [String(err?.message || err)]), true);
     } finally {
-      state.imageBusy = false;
-      state.imageRequestId = null;
+      if (myRequestId === null || state.imageRequestId === myRequestId) {
+        state.imageBusy = false;
+        state.imageRequestId = null;
+      }
     }
   }
 
@@ -812,6 +1025,8 @@
   ]);
 
   const INLINE_CODE_TAGS = new Set(['CODE', 'KBD', 'SAMP', 'VAR']);
+
+  const LINK_SELECTOR = 'a, [role="link"]';
 
   const SKIP_ELEMENT_SELECTOR = '[contenteditable="true"], [translate="no"], [aria-hidden="true"], .notranslate, .saya-translation, #saya-translator-root';
 
@@ -919,6 +1134,27 @@
       return LAYOUT_DISPLAYS.has(getComputedStyle(el).display);
     };
 
+    /** 判断块内是否仅包含单个链接（且链接外没有实质文本），如 <h3><a href="...">标题</a></h3> */
+    const findSoleLink = (el) => {
+      const links = el.querySelectorAll(LINK_SELECTOR);
+      if (links.length !== 1) return null;
+      const link = links[0];
+      if (isSkippedElement(link) || !isElementVisible(link)) return null;
+      let outside = '';
+      const walk = (node) => {
+        if (node === link) return;
+        if (node.nodeType === Node.TEXT_NODE) {
+          outside += node.nodeValue || '';
+          return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        if (isSkippedElement(node) || !isElementVisible(node)) return;
+        for (const child of node.childNodes) walk(child);
+      };
+      walk(el);
+      return isMeaningfulText(outside) ? null : link;
+    };
+
     const visit = (el) => {
       if (units.length >= maxCount) return;
       if (isSkippedElement(el)) return;
@@ -931,13 +1167,22 @@
         && !hasBlockDescendant(el)
         && !isLayoutContainer(el)
       ) {
-        if (!el.__sayaApplied && !el.__sayaPending && !el.__sayaObserved) {
-          const text = extractBlockText(el);
-          if (isMeaningfulText(text)) {
-            units.push({ kind: 'block', el, text });
+        const hasLinks = Boolean(el.querySelector(LINK_SELECTOR));
+        // 直接替换模式下，含链接的块不能整体替换成纯文本 span（否则会删掉 <a> 导致无法点击）；
+        // 改为向下递归到各 TextNode 原位替换 nodeValue，无损保留链接、href 与事件监听。
+        if (hasLinks && state.settings.displayMode === 'replace') {
+          // 落入下方子节点遍历
+        } else {
+          // 双语模式下，若整个块只是包裹单个链接，则把译文挂到该 <a> 内部，让译文行同样可点击
+          const targetEl = hasLinks ? (findSoleLink(el) || el) : el;
+          if (!targetEl.__sayaApplied && !targetEl.__sayaPending && !targetEl.__sayaObserved) {
+            const text = extractBlockText(targetEl);
+            if (isMeaningfulText(text)) {
+              units.push({ kind: 'block', el: targetEl, text });
+            }
           }
+          return;
         }
-        return;
       }
 
       // 混合容器（如 <li>标题 <ul>...</ul></li> 或 <div>散落文本 <p>...</p></div>）：
@@ -984,7 +1229,7 @@
   }
 
   function applyResults(units, results) {
-    for (const { index, text } of results) {
+    for (const { index, text, model } of results) {
       const unit = units[index];
       if (!unit || !text) continue;
 
@@ -1002,6 +1247,7 @@
             const span = document.createElement('span');
             span.className = 'saya-translation-replace';
             span.setAttribute('translate', 'no');
+            if (model) span.dataset.sayaModel = model;
             span.textContent = text;
             el.appendChild(span);
             state.applied.push({ kind: 'block', mode: 'replace', el, span, originalFragment });
@@ -1010,6 +1256,7 @@
             const span = document.createElement('span');
             span.className = 'saya-translation saya-translation-block';
             span.setAttribute('translate', 'no');
+            if (model) span.dataset.sayaModel = model;
             span.textContent = text;
             el.appendChild(span);
             state.applied.push({ kind: 'block', mode: 'bilingual', el, span });
@@ -1021,12 +1268,16 @@
           delete node.__sayaPending;
 
           if (state.settings.displayMode === 'replace') {
-            state.applied.push({ kind: 'text', mode: 'replace', node, original: node.nodeValue });
-            node.nodeValue = text;
+            const original = node.nodeValue || '';
+            const lead = /^\s/.test(original) ? ' ' : '';
+            const trail = /\s$/.test(original) ? ' ' : '';
+            state.applied.push({ kind: 'text', mode: 'replace', node, original });
+            node.nodeValue = lead + text + trail;
           } else {
             const span = document.createElement('span');
             span.className = 'saya-translation';
             span.setAttribute('translate', 'no');
+            if (model) span.dataset.sayaModel = model;
             span.textContent = ' ' + text;
             node.parentNode?.insertBefore(span, node.nextSibling);
             state.applied.push({ kind: 'text', mode: 'bilingual', node, span });
@@ -1055,8 +1306,17 @@
     queueTimer: null,
     translatedCount: 0,
     consecutiveFails: 0,
+    lastHref: location.href,
     visibilityBound: false,
   };
+
+  /** SPA 站内切页后重置动态续翻计数，避免长驻单页应用触顶停摆 */
+  function syncDynamicHref() {
+    if (dynamic.lastHref === location.href) return;
+    dynamic.lastHref = location.href;
+    dynamic.translatedCount = 0;
+    dynamic.consecutiveFails = 0;
+  }
 
   function isOwnNode(node) {
     if (!node) return false;
@@ -1114,6 +1374,7 @@
     if (!state.pageActive || state.blocked || !state.settings.dynamicTranslate) return;
     if (state.busy || document.hidden) return;
     if (!dynamic.queuedUnits.length) return;
+    syncDynamicHref();
     if (dynamic.translatedCount >= MAX_DYNAMIC_NODES) {
       stopDynamicObserver();
       return;
@@ -1151,6 +1412,7 @@
       dynamic.pendingRoots.clear();
       return;
     }
+    syncDynamicHref();
     if (dynamic.translatedCount >= MAX_DYNAMIC_NODES) {
       stopDynamicObserver();
       return;
@@ -1198,6 +1460,7 @@
   function startDynamicObserver() {
     if (!IS_TOP || !document.body || state.blocked || !state.settings.dynamicTranslate) return;
     if (dynamic.mutationObserver) return;
+    dynamic.lastHref = location.href;
 
     if (typeof IntersectionObserver === 'function') {
       dynamic.intersectionObserver = new IntersectionObserver(
@@ -1424,7 +1687,7 @@
   }
 
   async function togglePage() {
-    if (countConnectedApplied() > 0) {
+    if (state.busy || countConnectedApplied() > 0) {
       restorePage();
       toast(t('cToastRestored'));
     } else {
@@ -1548,6 +1811,23 @@
         if (state.ui && !state.ui.panel.hidden) {
           state.ui.panel.hidden = true;
           abortRequest(state.selectionRequestId);
+        }
+        if (state.inputRequestId != null) {
+          abortRequest(state.inputRequestId);
+        }
+        return;
+      }
+      if (
+        state.settings.inputTranslate
+        && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+        && e.key === 'Enter' && !e.isComposing
+      ) {
+        const target = e.composedPath?.()[0] || e.target;
+        const editable = findEditableTarget(target);
+        if (editable) {
+          e.preventDefault();
+          e.stopPropagation();
+          translateEditable(editable).catch(() => {});
         }
       }
     }, true);

@@ -75,17 +75,26 @@ function httpErrorMessage(status, bodyText) {
   }
 }
 
-/** 用 AbortController 组合外部 signal 与超时 */
+/** 用 AbortController 组合外部 signal 与可续期超时（流式收到分片时调用 touch 续期） */
 function withTimeout(signal, timeoutMs) {
   const controller = new AbortController();
+  const budget = Math.max(5000, timeoutMs || 60000);
   const onAbort = () => controller.abort(signal?.reason);
   if (signal) {
     if (signal.aborted) controller.abort(signal.reason);
     else signal.addEventListener('abort', onAbort, { once: true });
   }
-  const timer = setTimeout(() => controller.abort(new DOMException('请求超时', 'TimeoutError')), Math.max(5000, timeoutMs || 60000));
+  let timer = null;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(new DOMException('请求超时', 'TimeoutError')), budget);
+  };
+  arm();
   return {
     signal: controller.signal,
+    touch() {
+      if (!controller.signal.aborted) arm();
+    },
     cleanup() {
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onAbort);
@@ -99,7 +108,7 @@ function isReasoningModel(model) {
   return /^(o[134](?:-|$)|gpt-5(?:-|$))/i.test(name) || /reasoner/i.test(name);
 }
 
-async function readSseStream(response, onDelta, onProgress) {
+async function readSseStream(response, onDelta, onProgress, onActivity) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -148,6 +157,7 @@ async function readSseStream(response, onDelta, onProgress) {
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
+    onActivity?.();
     const chunk = decoder.decode(value, { stream: true });
     buffer += chunk;
     rawText += chunk;
@@ -267,7 +277,8 @@ export async function chatCompletion({ settings, messages, onDelta, onProgress, 
       }
       return data?.choices?.[0]?.message?.content ?? '';
     }
-    return await readSseStream(response, onDelta, onProgress);
+    timeout.touch();
+    return await readSseStream(response, onDelta, onProgress, () => timeout.touch());
   } catch (err) {
     if (signal?.aborted) {
       throw new DOMException(msg('已取消', 'Cancelled'), 'AbortError');
