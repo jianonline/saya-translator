@@ -77,10 +77,12 @@ export function matchSite(pattern, url) {
   if (!parsed) return false;
 
   let hostname = '';
+  let pathname = '';
   let pathAndQuery = '';
   try {
     const u = new URL(String(url));
     hostname = u.hostname.toLowerCase();
+    pathname = u.pathname.toLowerCase();
     pathAndQuery = (u.pathname + u.search).toLowerCase();
   } catch {
     return false;
@@ -88,7 +90,14 @@ export function matchSite(pattern, url) {
 
   if (!matchHost(parsed.host, hostname)) return false;
   if (!parsed.path) return true;
-  return globToRegExp(parsed.path).test(pathAndQuery);
+  const re = globToRegExp(parsed.path);
+  if (re.test(pathAndQuery)) return true;
+  // 规则未写查询参数时，同时兼容忽略 query 与规范化末尾斜杠（避免 example.com/docs/ 粘贴后无法匹配自身）
+  if (!parsed.path.includes('?')) {
+    const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+    if (re.test(pathname) || re.test(cleanPath)) return true;
+  }
+  return false;
 }
 
 export function matchAnySite(patterns, url) {

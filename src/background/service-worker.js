@@ -169,6 +169,9 @@ chrome.runtime.onConnect.addListener((port) => {
     else portController.signal.addEventListener('abort', onPortAbort, { once: true });
     inflight.set(requestId, controller);
 
+    // 慢模型/视觉模型/非流式长请求耗时较长时定时发送保活帧，避免 MV3 Service Worker 提前休眠断连
+    const heartbeat = setInterval(() => post({ type: 'ping' }), 20000);
+
     try {
       // 读设置也可能失败（配额 / 并发写），放进 try 里，
       // 否则这个监听器会未处理 rejection，内容脚本的 Promise 永远挂着。
@@ -190,17 +193,11 @@ chrome.runtime.onConnect.addListener((port) => {
         post({ type: 'done' });
       } else if (msg.type === 'translate-nodes') {
         const texts = Array.isArray(msg.texts) ? msg.texts : [];
-        // 慢模型/推理模型单批耗时较长时定时发送保活帧，避免 MV3 Service Worker 提前休眠断开连接
-        const heartbeat = setInterval(() => post({ type: 'ping' }), 20000);
-        try {
-          await translateNodes(texts, settings, {
-            signal: controller.signal,
-            onResults: (results) => post({ type: 'chunk', results }),
-            onWarning: (reason) => post({ type: 'warning', reason }),
-          });
-        } finally {
-          clearInterval(heartbeat);
-        }
+        await translateNodes(texts, settings, {
+          signal: controller.signal,
+          onResults: (results) => post({ type: 'chunk', results }),
+          onWarning: (reason) => post({ type: 'warning', reason }),
+        });
         post({ type: 'done' });
       } else if (msg.type === 'translate-images') {
         const maxImages = Math.max(1, Math.min(Number(settings.imageMaxPerPage) || 12, 100));
@@ -297,6 +294,7 @@ chrome.runtime.onConnect.addListener((port) => {
       if (err?.name === 'AbortError' || controller.signal.aborted) return;
       post({ type: 'error', message: err?.message || String(err) });
     } finally {
+      clearInterval(heartbeat);
       portController.signal.removeEventListener('abort', onPortAbort);
       inflight.delete(requestId);
     }

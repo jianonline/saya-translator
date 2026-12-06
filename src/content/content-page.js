@@ -23,6 +23,7 @@
   const INLINE_CODE_TAGS = new Set(['CODE', 'KBD', 'SAMP', 'VAR']);
 
   const LINK_SELECTOR = 'a, [role="link"]';
+  const NON_TEXT_INLINE_SELECTOR = 'img, svg, button, input, select, textarea, video, audio, canvas, iframe, object, embed';
 
   const SKIP_ELEMENT_SELECTOR = '[contenteditable="true"], [translate="no"], [aria-hidden="true"], .notranslate, .saya-translation, #saya-translator-root';
 
@@ -32,6 +33,38 @@
     if (trimmed.length < 2) return false;
     if (/^[\s\d\p{P}\p{S}]+$/u.test(trimmed)) return false;
     return true;
+  }
+
+  /** 轻量目标语言启发式判断：避免在双语站或评论区把本身已是目标语言的段落重复送去翻译 */
+  function isAlreadyTargetLang(text, targetLang) {
+    if (!text || !targetLang) return false;
+    const han = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+    const kana = (text.match(/[\u3040-\u30ff]/g) || []).length;
+    const hangul = (text.match(/[\uac00-\ud7af]/g) || []).length;
+    const latin = (text.match(/[A-Za-z]/g) || []).length;
+    const total = han + kana + hangul + latin;
+    if (total < 4) return false;
+
+    const docLang = String(document.documentElement?.lang || '').toLowerCase();
+    if (targetLang === '简体中文') {
+      // 繁体中文站点允许繁转简，不跳过
+      if (/^zh-(tw|hk|mo|hant)/i.test(docLang)) return false;
+      return kana === 0 && hangul === 0 && han / total >= 0.8;
+    }
+    if (targetLang === '繁體中文') {
+      if (/^zh-(cn|sg|hans)/i.test(docLang)) return false;
+      return kana === 0 && hangul === 0 && han / total >= 0.8;
+    }
+    if (targetLang === '日本語') {
+      return kana >= 2 && hangul === 0 && (han + kana) / total >= 0.75;
+    }
+    if (targetLang === '한국어') {
+      return hangul / total >= 0.7;
+    }
+    if (targetLang === 'English') {
+      return han === 0 && kana === 0 && hangul === 0 && latin / total >= 0.92;
+    }
+    return false;
   }
 
   /** 按块级段落收集可翻译单元：[{ kind: 'block', el, text } | { kind: 'text', node, text }] */
@@ -167,10 +200,18 @@
       return isMeaningfulText(outside) ? null : link;
     };
 
-    const visit = (el) => {
+    const visit = (el, shadowDepth = 0) => {
       if (units.length >= maxCount) return;
       if (isSkippedElement(el)) return;
       if (el !== document.body && !isElementVisible(el)) return;
+
+      // 穿透开放的 Shadow DOM（Web Components 站点如 Reddit/YouTube/Lit 文档），受控深度防无限递归
+      if (el.shadowRoot && shadowDepth < 4 && el.id !== 'saya-translator-root') {
+        for (const sChild of el.shadowRoot.childNodes) {
+          if (units.length >= maxCount) return;
+          if (sChild.nodeType === Node.ELEMENT_NODE) visit(sChild, shadowDepth + 1);
+        }
+      }
 
       // 叶子块级元素（内部没有嵌套块级子元素，且不是多子项 flex/grid/nav 布局栏）：整块作为一个翻译单元
       if (
@@ -180,16 +221,17 @@
         && !isLayoutContainer(el)
       ) {
         const hasLinks = Boolean(el.querySelector(LINK_SELECTOR));
-        // 直接替换模式下，含链接的块不能整体替换成纯文本 span（否则会删掉 <a> 导致无法点击）；
-        // 改为向下递归到各 TextNode 原位替换 nodeValue，无损保留链接、href 与事件监听。
-        if (hasLinks && state.settings.displayMode === 'replace') {
+        const hasNonTextInline = Boolean(el.querySelector(NON_TEXT_INLINE_SELECTOR));
+        // 直接替换模式下，含链接或图片/按钮/表单等交互媒体元素的块不能整体替换成纯文本 span，
+        // 改为向下递归到各 TextNode 原位替换 nodeValue，无损保留交互元素与事件监听。
+        if ((hasLinks || hasNonTextInline) && state.settings.displayMode === 'replace') {
           // 落入下方子节点遍历
         } else {
           // 双语模式下，若整个块只是包裹单个链接，则把译文挂到该 <a> 内部，让译文行同样可点击
           const targetEl = hasLinks ? (findSoleLink(el) || el) : el;
           if (!targetEl.__sayaApplied && !targetEl.__sayaPending && !targetEl.__sayaObserved) {
             const text = extractBlockText(targetEl);
-            if (isMeaningfulText(text)) {
+            if (isMeaningfulText(text) && !isAlreadyTargetLang(text, state.settings.targetLang)) {
               units.push({ kind: 'block', el: targetEl, text });
             }
           }
@@ -204,11 +246,11 @@
         if (child.nodeType === Node.TEXT_NODE) {
           if (child.__sayaApplied || child.__sayaPending || child.__sayaObserved) continue;
           const text = (child.nodeValue || '').replace(/\s+/g, ' ').trim();
-          if (isMeaningfulText(text) && isElementVisible(el)) {
+          if (isMeaningfulText(text) && !isAlreadyTargetLang(text, state.settings.targetLang) && isElementVisible(el)) {
             units.push({ kind: 'text', node: child, text });
           }
         } else if (child.nodeType === Node.ELEMENT_NODE) {
-          visit(child);
+          visit(child, shadowDepth);
         }
       }
     };
@@ -218,7 +260,7 @@
       if (units.length >= maxCount) break;
       if (!root?.isConnected) continue;
       if (root !== document.body && hasSkippedAncestor(root)) continue;
-      visit(root);
+      visit(root, 0);
     }
 
     // 视口优先排序：当前屏幕内可见的段落最先翻译，其次下方临近段落，最后上方已滚过的段落
@@ -240,6 +282,16 @@
 
   function unitTargetNode(unit) {
     return unit.kind === 'block' ? unit.el : unit.node;
+  }
+
+  /** 页面 CSS 无法穿透 Shadow DOM，在 ShadowRoot 内插入译文时补齐极简内联样式 */
+  function styleIfInShadow(span, anchor, isBlock) {
+    if (typeof ShadowRoot !== 'function' || !(anchor?.getRootNode?.() instanceof ShadowRoot)) return;
+    if (isBlock) {
+      span.style.cssText = 'display:block;margin-top:0.35em;padding-left:0.65em;border-left:2px solid rgba(124,92,255,0.55);opacity:0.92;line-height:1.6;white-space:pre-wrap;word-break:break-word;';
+    } else {
+      span.style.cssText = 'border-bottom:1px dashed rgba(124,92,255,0.55);';
+    }
   }
 
   function applyResults(units, results) {
@@ -282,6 +334,7 @@
             span.setAttribute('translate', 'no');
             if (model) span.dataset.sayaModel = model;
             span.textContent = text;
+            styleIfInShadow(span, el, true);
             el.appendChild(span);
             state.applied.push({ kind: 'block', mode: 'bilingual', el, span });
           }
@@ -303,6 +356,7 @@
             span.setAttribute('translate', 'no');
             if (model) span.dataset.sayaModel = model;
             span.textContent = ' ' + text;
+            styleIfInShadow(span, node.parentNode, false);
             node.parentNode?.insertBefore(span, node.nextSibling);
             state.applied.push({ kind: 'text', mode: 'bilingual', node, span });
           }
@@ -860,27 +914,14 @@
 
   const settingsReady = loadSettings();
 
-  async function boot() {
-    let decision = { blocked: false, autoTranslate: false };
-    try {
-      decision = await chrome.runtime.sendMessage({
-        type: 'rules:decide',
-        url: location.href,
-        lang: document.documentElement.lang || '',
-      }) || decision;
-    } catch {
-      /* 后台还没醒或扩展刚更新，按「不拦、不自动」处理 */
-    }
-
-    state.blocked = decision.blocked === true;
-    state.autoTranslate = decision.autoTranslate === true;
-
-    // 禁用站点：连 UI 都不建，用户不会被打扰
-    if (state.blocked) return;
-
+  let listenersBound = false;
+  function bindPageListeners() {
+    if (listenersBound) return;
+    listenersBound = true;
     document.addEventListener('mouseup', onMouseUp, true);
     document.addEventListener('mousedown', onMouseDown, true);
     document.addEventListener('keydown', (e) => {
+      if (state.blocked) return;
       if (e.key === 'Escape') {
         hideBubble();
         if (state.ui && !state.ui.panel.hidden) {
@@ -907,6 +948,54 @@
       }
     }, true);
     window.addEventListener('scroll', hideBubble, true);
+  }
+
+  /** 设置页修改站点规则后，已打开标签页即时响应禁用/解除禁用状态 */
+  async function syncPageRules() {
+    let decision = null;
+    try {
+      decision = await chrome.runtime.sendMessage({
+        type: 'rules:decide',
+        url: location.href,
+        lang: document.documentElement.lang || '',
+      });
+    } catch {
+      return;
+    }
+    if (!decision) return;
+    const nextBlocked = decision.blocked === true;
+    if (nextBlocked === state.blocked) return;
+    state.blocked = nextBlocked;
+    if (nextBlocked) {
+      hideBubble();
+      if (state.ui && !state.ui.panel.hidden) state.ui.panel.hidden = true;
+      if (state.selectionRequestId != null) abortRequest(state.selectionRequestId);
+      if (state.inputRequestId != null) abortRequest(state.inputRequestId);
+      if (IS_TOP) restorePage();
+    } else {
+      bindPageListeners();
+    }
+  }
+
+  async function boot() {
+    let decision = { blocked: false, autoTranslate: false };
+    try {
+      decision = await chrome.runtime.sendMessage({
+        type: 'rules:decide',
+        url: location.href,
+        lang: document.documentElement.lang || '',
+      }) || decision;
+    } catch {
+      /* 后台还没醒或扩展刚更新，按「不拦、不自动」处理 */
+    }
+
+    state.blocked = decision.blocked === true;
+    state.autoTranslate = decision.autoTranslate === true;
+
+    // 禁用站点：连 UI 都不建，用户不会被打扰
+    if (state.blocked) return;
+
+    bindPageListeners();
 
     // 命中「自动翻译」规则：等页面稍微稳一点再动手，别和站点自己的渲染抢
     if (state.autoTranslate && IS_TOP) {
@@ -923,5 +1012,8 @@
   }
   // 暴露给其他模块调用的生命周期接口
   S.ensureReady = ensureReady;
+  S.startDynamicObserver = startDynamicObserver;
   S.stopDynamicObserver = stopDynamicObserver;
+  S.restorePage = restorePage;
+  S.syncPageRules = syncPageRules;
 })();

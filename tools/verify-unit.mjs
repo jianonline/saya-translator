@@ -272,5 +272,45 @@ check(cache.cacheKey('text', { ...baseCfg, timeoutMs: 30000 }) === k1, 'timeoutM
 check(cache.cacheKey('text', { ...baseCfg, apiKey: 'k2' }) === k1, 'apiKey 轮换不击穿缓存');
 check(cache.cacheKey('text', { ...baseCfg, modelRouting: { enabled: true, shortModelId: 'm2' } }) === k1, '路由阈值改动不击穿缓存');
 
+// 回归：parseBatchOutput 允许 <think> 前带换行/空白，防止思考块内示例污染结果
+const parsedThinkLead = translator.parseBatchOutput('\n  <think>考虑 <<<1>>> 假结果</think>\n<<<1>>> 真甲\n<<<2>>> 真乙', 2);
+check(parsedThinkLead.get(1) === '真甲' && parsedThinkLead.get(2) === '真乙', 'batch think 前导换行正确剥离', [...parsedThinkLead.entries()]);
+
+// 回归：rules 路径规则兼容尾部斜杠与查询参数
+const rules = await import(pathToFileURL(path.join(tmp, 'src/shared/rules.mjs')));
+check(rules.matchSite('https://example.com/docs/', 'https://example.com/docs/') === true, '带尾部斜杠的路径规则匹配自身 URL');
+check(rules.matchSite('https://example.com/docs/', 'https://example.com/docs?tab=1') === true, '无 query 路径规则匹配带查询参数的 URL');
+check(rules.matchSite('example.com/docs/*', 'https://example.com/docs/guide/intro') === true, '通配路径规则正常匹配');
+check(rules.matchSite('example.com/docs', 'https://example.com/blog') === false, '无关路径不误匹配');
+
+// 回归：cache 16 分片桶落盘与旧版单键迁移
+const memStore = { translationCache: { legacyKey: { v: '旧译文', t: 1000 } } };
+globalThis.chrome = {
+  storage: {
+    local: {
+      async get(keys) {
+        const list = Array.isArray(keys) ? keys : [keys];
+        const out = {};
+        for (const k of list) if (Object.prototype.hasOwnProperty.call(memStore, k)) out[k] = memStore[k];
+        return out;
+      },
+      async set(obj) {
+        Object.assign(memStore, obj);
+      },
+      async remove(keys) {
+        const list = Array.isArray(keys) ? keys : [keys];
+        for (const k of list) delete memStore[k];
+      },
+    },
+  },
+};
+check(await cache.get('legacyKey') === '旧译文', '分片缓存冷加载自动兼容旧版单键');
+await cache.put('newKey', '新译文');
+await cache.flush();
+check(!('translationCache' in memStore), '分片缓存落盘后自动清理旧版单键');
+check(await cache.size() === 2 && await cache.get('newKey') === '新译文', '分片缓存读写与计数正确');
+await cache.clear();
+check(await cache.size() === 0 && Object.keys(memStore).length === 0, '分片缓存清空所有桶');
+
 console.log(failed === 0 ? '\n全部通过 ✓' : `\n${failed} 项失败 ✗`);
 process.exit(failed === 0 ? 0 : 1);

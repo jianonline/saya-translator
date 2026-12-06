@@ -8,21 +8,46 @@
   if (!S) return;
   const { state, t, IS_TOP, request, loadSettings } = S;
 
+  const BLOB_MAX_SIDE = 1280;
+
+  /** 将同源 blob: 图片在页面侧转为 data:image/jpeg，供后台多模态模型读取 */
+  function blobImageToDataUrl(img) {
+    try {
+      const nw = img.naturalWidth;
+      const nh = img.naturalHeight;
+      if (!nw || !nh) return '';
+      const scale = Math.min(1, BLOB_MAX_SIDE / Math.max(nw, nh));
+      const w = Math.max(1, Math.round(nw * scale));
+      const h = Math.max(1, Math.round(nh * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return '';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL('image/jpeg', 0.85);
+    } catch {
+      // 跨域污染的画布无法导出，安全跳过
+      return '';
+    }
+  }
+
   function collectImages() {
     if (!document.body) return [];
     const minSide = state.settings.imageMinSide;
     const maxCount = state.settings.imageMaxPerPage;
-    const seen = new Set();
+    const byKey = new Map();
     const list = [];
 
     for (const img of document.images) {
-      if (list.length >= maxCount) break;
       if (img.closest('#saya-translator-root, .saya-image-layer')) continue;
 
-      const src = img.currentSrc || img.src;
-      if (!src || /^blob:/i.test(src)) continue;      // blob 属于页面源，后台拿不到
-      if (!/^(https?:|data:image\/)/i.test(src)) continue;
-      if (seen.has(src)) continue;                    // 同一个图床地址只翻一次
+      const rawSrc = img.currentSrc || img.src;
+      if (!rawSrc) continue;
+      const isBlob = /^blob:/i.test(rawSrc);
+      if (!isBlob && !/^(https?:|data:image\/)/i.test(rawSrc)) continue;
 
       const rect = img.getBoundingClientRect();
       if (rect.width < minSide || rect.height < minSide) continue;
@@ -31,10 +56,26 @@
       if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
       if (img.naturalWidth && img.naturalWidth < minSide) continue; // 1px 占位图
 
-      seen.add(src);
+      // 相同 URL 的多张图共用一次翻译请求，结果复用贴到所有元素上
+      const existing = byKey.get(rawSrc);
+      if (existing) {
+        existing.imgs.push(img);
+        continue;
+      }
+
+      if (list.length >= maxCount) continue;
+
+      let sendSrc = rawSrc;
+      if (isBlob) {
+        sendSrc = blobImageToDataUrl(img);
+        if (!sendSrc) continue;
+      }
+
       // 只记元素，不记 rect：识别要花几十秒，期间用户可能滚动、页面可能 reflow，
       // 渲染时必须现读位置，否则整层会错位。
-      list.push({ src, img });
+      const entry = { src: sendSrc, imgs: [img] };
+      byKey.set(rawSrc, entry);
+      list.push(entry);
     }
     return list;
   }
@@ -138,6 +179,26 @@
     return { left, top, right, bottom };
   }
 
+  /** 根据底板尺寸与译文长度估算初始字号，并按实际溢出情况做小步收缩防截断 */
+  function fitBoxFontSize(node, bw, bh) {
+    const text = node.textContent || '';
+    const cjk = (text.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) || []).length;
+    const weightedLen = Math.max(1, text.length + cjk * 0.8);
+    // 估算面积容字量，避免多行段落或长译文按 bh*0.62 渲染时被截断
+    const areaEstimate = Math.sqrt((bw * bh) / (weightedLen * 0.72));
+    let size = Math.max(8, Math.min(22, bh * 0.62, areaEstimate));
+    node.style.fontSize = `${size.toFixed(1)}px`;
+
+    if (node.isConnected && node.clientHeight > 0 && node.clientWidth > 0) {
+      let guard = 0;
+      while (size > 8 && guard < 6 && (node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1)) {
+        size = Math.max(8, size * 0.84);
+        node.style.fontSize = `${size.toFixed(1)}px`;
+        guard++;
+      }
+    }
+  }
+
   function applyBoxPosition(node, box, contentRect, clipRect) {
     const bx = contentRect.left + box.x * contentRect.width;
     const by = contentRect.top + box.y * contentRect.height;
@@ -146,7 +207,7 @@
 
     if (clipRect) {
       if (bx + bw <= clipRect.left || bx >= clipRect.right || by + bh <= clipRect.top || by >= clipRect.bottom) {
-        node.style.display = 'none';
+        node.classList.add('saya-hidden');
         return;
       }
       const cTop = Math.max(0, clipRect.top - by);
@@ -160,12 +221,12 @@
       node.style.clipPath = '';
     }
 
-    node.style.display = '';
+    node.classList.remove('saya-hidden');
     node.style.left = `${bx + window.scrollX}px`;
     node.style.top = `${by + window.scrollY}px`;
     node.style.width = `${bw}px`;
     node.style.height = `${bh}px`;
-    node.style.fontSize = `${Math.max(8, Math.min(22, bh * 0.62))}px`;
+    fitBoxFontSize(node, bw, bh);
   }
 
   function repositionImageOverlays() {
@@ -179,7 +240,7 @@
       const clipRect = valid ? getVisibleClipRect(entry.img, rect) : null;
       for (const { node, box } of entry.items) {
         if (!valid || !clipRect) {
-          node.style.display = 'none';
+          node.classList.add('saya-hidden');
           continue;
         }
         applyBoxPosition(node, box, contentRect, clipRect);
@@ -227,34 +288,37 @@
     document.querySelectorAll('.saya-image-layer').forEach((node) => node.remove());
   }
 
-  /** 把归一化坐标乘回图片在页面上的尺寸，盖在原文字上 */
+  /** 把归一化坐标乘回图片在页面上的尺寸，盖在原文字上（同一 URL 的所有元素复用同一结果） */
   function renderImageResult(item, msg) {
-    const img = item.img;
-    if (!img?.isConnected) return; // 图被移出 DOM 了，画了也没意义
-    const rect = img.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-
-    const contentRect = getRenderedImageRect(img, rect);
-    const clipRect = getVisibleClipRect(img, rect);
+    const imgs = Array.isArray(item.imgs) ? item.imgs : (item.img ? [item.img] : []);
     const layer = ensureImageLayer();
-    const overlayItems = [];
 
-    for (const entry of msg.items || []) {
-      const box = entry.box || { x: 0, y: 0, w: 1, h: 1 };
-      const node = document.createElement('div');
-      node.className = 'saya-image-box';
-      node.setAttribute('translate', 'no');
-      node.textContent = entry.translation;
-      if (clipRect) applyBoxPosition(node, box, contentRect, clipRect);
-      else node.style.display = 'none';
-      node.style.opacity = String(state.settings.imageOverlayOpacity);
-      layer.appendChild(node);
-      overlayItems.push({ node, box });
-    }
+    for (const img of imgs) {
+      if (!img?.isConnected) continue; // 图被移出 DOM 了，画了也没意义
+      const rect = img.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
 
-    if (overlayItems.length) {
-      state.imageOverlays.push({ img, items: overlayItems });
-      bindImageReposition();
+      const contentRect = getRenderedImageRect(img, rect);
+      const clipRect = getVisibleClipRect(img, rect);
+      const overlayItems = [];
+
+      for (const entry of msg.items || []) {
+        const box = entry.box || { x: 0, y: 0, w: 1, h: 1 };
+        const node = document.createElement('div');
+        node.className = 'saya-image-box';
+        node.setAttribute('translate', 'no');
+        node.textContent = entry.translation;
+        node.style.opacity = String(state.settings.imageOverlayOpacity);
+        layer.appendChild(node);
+        if (clipRect) applyBoxPosition(node, box, contentRect, clipRect);
+        else node.classList.add('saya-hidden');
+        overlayItems.push({ node, box });
+      }
+
+      if (overlayItems.length) {
+        state.imageOverlays.push({ img, items: overlayItems });
+        bindImageReposition();
+      }
     }
   }
 

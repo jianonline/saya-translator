@@ -150,10 +150,12 @@ async function sendToTab(type, extra = {}) {
 }
 
 function flash(button, text) {
-  const original = button.textContent;
-  button.textContent = text;
+  // 优先只改按钮内的文字节点，避免破坏 <span class="ico"> 与 [data-i18n] 结构
+  const target = button.querySelector('[data-i18n]') || button;
+  const original = target.textContent;
+  target.textContent = text;
   setTimeout(() => {
-    button.textContent = original;
+    target.textContent = original;
   }, 1200);
 }
 

@@ -82,3 +82,7 @@ a .saya-translation,
   pointer-events: none !important;
 }
 
+.saya-image-box.saya-hidden {
+  display: none !important;
+}
+

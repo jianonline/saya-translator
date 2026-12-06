@@ -66,7 +66,23 @@ function normalizeSource(text) {
   return String(text ?? '').trim();
 }
 
-async function runTranslateOneRequest(source, effectiveSettings, { onDelta, onProgress, signal } = {}) {
+/** 非流式单段请求并发去重表：按 cacheKey 合并相同进行中请求，避免并发重复计费 */
+const inflightSingles = new Map();
+
+function raceAbort(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new DOMException('已取消', 'AbortError'));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('已取消', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
+      (e) => { signal.removeEventListener('abort', onAbort); reject(e); },
+    );
+  });
+}
+
+async function runTranslateOneRequest(source, effectiveSettings, { onDelta, onProgress, signal, flushCache = true } = {}) {
   const key = cache.cacheKey(source, effectiveSettings);
   if (effectiveSettings.cacheEnabled !== false) {
     const hit = await cache.get(key);
@@ -76,18 +92,39 @@ async function runTranslateOneRequest(source, effectiveSettings, { onDelta, onPr
     }
   }
 
+  const canDedupe = !onDelta && effectiveSettings.cacheEnabled !== false;
+  if (canDedupe && inflightSingles.has(key)) {
+    return raceAbort(inflightSingles.get(key), signal);
+  }
+
   const messages = [
     { role: 'system', content: buildSystemPrompt(effectiveSettings) },
     { role: 'user', content: source },
   ];
-  const raw = await chatCompletion({ settings: effectiveSettings, messages, onDelta, onProgress, signal });
-  const out = cleanupOutput(raw, source);
+  const exec = (async () => {
+    const raw = await chatCompletion({
+      settings: effectiveSettings,
+      messages,
+      onDelta,
+      onProgress,
+      signal: canDedupe ? undefined : signal,
+    });
+    const out = cleanupOutput(raw, source);
 
-  if (effectiveSettings.cacheEnabled !== false && out) {
-    await cache.put(key, out, effectiveSettings.maxCacheEntries).catch(() => {});
-    await cache.flush().catch(() => {});
-  }
-  return out;
+    if (effectiveSettings.cacheEnabled !== false && out) {
+      await cache.put(key, out, effectiveSettings.maxCacheEntries).catch(() => {});
+      if (flushCache) await cache.flush().catch(() => {});
+    }
+    return out;
+  })();
+
+  if (!canDedupe) return exec;
+
+  inflightSingles.set(key, exec);
+  exec.finally(() => {
+    if (inflightSingles.get(key) === exec) inflightSingles.delete(key);
+  }).catch(() => {});
+  return raceAbort(exec, signal);
 }
 
 /** 单段翻译；命中缓存时直接回调全文并返回。开启按长度路由失败且尚未流式输出时自动回退默认模型 */
@@ -209,7 +246,8 @@ export function planRoutedBatches(texts, settings, { skipRouting = false } = {})
 /** 解析模型返回的 <<<n>>>（兼容带空格或加粗）或 [n] 分段结果 */
 export function parseBatchOutput(raw, expected, sources = []) {
   const map = new Map();
-  const source = String(raw ?? '').replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
+  // 允许 <think> 前有换行/空白，防止推理模型思考块未被剥离并污染段落匹配
+  const source = String(raw ?? '').replace(/^\s*<think>[\s\S]*?<\/think>\s*/i, '');
 
   // 优先解析抗冲突的 <<<n>>> 格式（兼容 <<< 1 >>> / **<<<1>>>**）；若模型未遵守，再兼容 [n] 格式
   const useAngle = /(?:\*\*)?<<<\s*\d+\s*>>>(?:\*\*)?/.test(source);
@@ -286,17 +324,18 @@ function sleep(ms, signal) {
   });
 }
 
-/** 逐段兜底：批量失败或某段缺失时使用，严格沿用当前批次已解析的模型配置 */
+/** 逐段兜底：批量失败或某段缺失时使用，严格沿用当前批次已解析的模型配置（不逐段刷盘，由外层统一 flush） */
 async function fillIndividually(indices, texts, settings, out, signal) {
   let consecutiveFails = 0;
   const singleSettings = { ...settings, stream: false };
 
   for (const index of indices) {
     if (signal?.aborted) throw new DOMException('已取消', 'AbortError');
+    if (out.has(index)) continue;
     const source = normalizeSource(texts[index]);
     if (!source) continue;
     try {
-      const value = await runTranslateOneRequest(source, singleSettings, { signal });
+      const value = await runTranslateOneRequest(source, singleSettings, { signal, flushCache: false });
       if (value) out.set(index, value);
       consecutiveFails = 0;
     } catch (err) {
@@ -334,15 +373,22 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
     return toResults(out);
   }
 
-  const newlyTranslated = [];
+  const newlyTranslated = new Map();
+  const remainingMissing = () => missing.filter((idx) => !out.has(idx));
   const runBatch = async () => {
-    const parsed = await requestBatch(missing, texts, settings, signal);
+    const todo = remainingMissing();
+    if (!todo.length) return;
+    if (todo.length === 1) {
+      await fillIndividually(todo, texts, settings, out, signal);
+      return;
+    }
+    const parsed = await requestBatch(todo, texts, settings, signal);
     const leftovers = [];
-    for (const index of missing) {
+    for (const index of todo) {
       const value = parsed.get(index);
       if (value) {
         out.set(index, value);
-        newlyTranslated.push([index, value]);
+        newlyTranslated.set(index, value);
       } else {
         leftovers.push(index);
       }
@@ -354,18 +400,21 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
     await runBatch();
   } catch (err) {
     if (err?.name === 'AbortError' || isFatalError(err)) throw err;
-    if (isRetryableError(err)) {
-      // 429 / 5xx 退避重试一次，仍失败直接抛错，避免拆成逐段加重限流
-      await sleep(err.status === 429 ? 1500 : 800, signal);
-      await runBatch();
-    } else {
-      // 整批失败（例如模型不认格式）→ 逐段重来（fillIndividually 内部已各自写缓存）
-      await fillIndividually(missing, texts, settings, out, signal);
+    const todo = remainingMissing();
+    if (todo.length) {
+      if (isRetryableError(err)) {
+        // 429 / 5xx 退避重试一次，仅重试尚未译出的段落，避免重复扣费
+        await sleep(err.status === 429 ? 1500 : 800, signal);
+        await runBatch();
+      } else {
+        // 整批失败（例如模型不认格式）→ 仅对剩余段落逐段重来
+        await fillIndividually(todo, texts, settings, out, signal);
+      }
     }
   }
 
   // 只有在逐段补齐后仍存在缺失段落时才上报低覆盖告警，避免补齐成功却误报
-  const unresolvedCount = missing.filter((idx) => !out.has(idx)).length;
+  const unresolvedCount = remainingMissing().length;
   if (unresolvedCount > 0) {
     const msg = `[saya] 部分段落逐段补齐后仍未完成：缺失 ${unresolvedCount}/${missing.length} 段`;
     console.warn(msg);
@@ -373,9 +422,9 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
   }
 
   // 只把本批新译出的结果回写缓存，并 await 完成后再返回，确保上层 flush() 不会漏掉最后一批
-  if (settings.cacheEnabled !== false && newlyTranslated.length) {
+  if (settings.cacheEnabled !== false && newlyTranslated.size) {
     await Promise.all(
-      newlyTranslated.map(([index, text]) => {
+      [...newlyTranslated.entries()].map(([index, text]) => {
         const source = normalizeSource(texts[index]);
         if (!source || !text) return Promise.resolve();
         return cache.put(cache.cacheKey(source, settings), text, settings.maxCacheEntries).catch(() => {});

@@ -214,8 +214,8 @@ async function readSseStream(response, onDelta, onProgress, onActivity) {
     const delta = choice?.delta?.content ?? choice?.message?.content ?? '';
     if (delta) {
       handleContentDelta(delta);
-    } else if (choice?.delta?.reasoning_content) {
-      // 推理模型思考阶段：通知上层续期超时并提示「思考中」，但不混入最终译文
+    } else if (choice?.delta?.reasoning_content || choice?.delta?.reasoning) {
+      // 推理模型思考阶段：通知上层续期超时并提示「思考中」，但不混入最终译文（兼容 reasoning_content 与 reasoning）
       emitThinking();
     }
     return false;

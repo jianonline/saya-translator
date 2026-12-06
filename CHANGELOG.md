@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.6 · 2026-12-06
+
+### 中文（Chinese）
+
+- **修复图片译文底板无法隐藏与排版优化**：新增 `.saya-image-box.saya-hidden`（`display: none !important`）解决底板滚出裁剪区或卸载后无法隐藏的问题；按底板面积与译文长度自适应收缩字号防止多行截断；支持同 URL 多张图片复用单次翻译结果，并支持同源 `blob:` 图片在页面侧转码送翻。
+- **修复直接替换模式误删块内交互与媒体元素**：`replace` 模式除链接外，对包含 `<img>`/`<svg>`/`<button>`/`<input>`/`<video>` 等非文本行内元素的块也降级为原地 TextNode 替换，不再把按钮或图片替换消失。
+- **修复批量 `<think>` 前导空白与局部重试重复请求**：`parseBatchOutput` 允许 `<think>` 前带换行/空白，防止推理思考块污染段落解析；`translateBatchSafe` 重试与降级仅重跑未译段落，避免重复扣费；逐段兜底改为延迟落盘，消除 4MB 缓存连续刷盘风暴；新增非流式单段请求并发去重，并兼容流式 `delta.reasoning` 思考字段。
+- **16 分片译文缓存**：`cache.js` 按哈希拆分为 16 个分片桶，落盘时只写脏桶并自动迁移旧版单键缓存，大幅降低磁盘写入开销。
+- **修复路径规则尾部斜杠匹配与实时生效**：`matchSite` 兼容带尾部 `/` 与查询参数的 URL（粘贴 `https://example.com/docs/` 进规则不再漏拦）；设置页新增禁用规则后已打开标签页即时还原停用；动态续翻开关支持在已翻译页面热重启。
+- **MV3 全局保活与现代站点增强**：20s 保活心跳统一覆盖文本、整页与图片翻译请求；新增目标语言启发式跳过减少双语站重复翻译；支持穿透开放 Shadow DOM（Web Components）；修复 Popup 按钮 `flash()` 覆盖图标与 i18n 子节点的问题。
+
+### English
+
+- **Fix image overlay hiding & typography**: added `.saya-image-box.saya-hidden` (`display: none !important`) so clipped/detached image overlays hide properly; added adaptive font sizing to prevent multi-line clipping; reused results across duplicate image URLs and added client-side canvas conversion for same-origin `blob:` images.
+- **Preserve media/interactive elements in replace mode**: `replace` mode now falls back to in-place TextNode updates for blocks containing `<img>`, `<svg>`, `<button>`, `<input>`, `<video>`, etc., preventing icons and controls from disappearing.
+- **Fix batch `<think>` whitespace, retry duplication & flush storm**: `parseBatchOutput` strips `<think>` blocks even with leading newlines; `translateBatchSafe` retries/falls back only on untranslated segments; `fillIndividually` defers cache flushes to the batch boundary; added in-flight dedup for non-streaming single requests and support for `delta.reasoning`.
+- **16-bucket sharded translation cache**: `cache.js` now shards storage across 16 buckets, flushing only dirty buckets while seamlessly migrating legacy single-key caches.
+- **Fix path rule trailing-slash matching & live updates**: `matchSite` now matches URLs with trailing slashes and query strings; newly added `blockSites` take effect immediately on open tabs; toggling `dynamicTranslate` back on restarts the observer on already-translated pages.
+- **Global MV3 heartbeat & modern-web support**: extended the 20s heartbeat to text, page, and image translations; added target-language heuristic skipping; added open Shadow DOM traversal; fixed Popup `flash()` wiping button icon and i18n spans.
+
 ## v1.0.5 · 2026-12-06
 
 ### 中文（Chinese）

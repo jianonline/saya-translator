@@ -94,7 +94,11 @@
     state.settings.imageMinSide = Math.max(16, Number(settings.imageMinSide) || 80);
     const opacity = Number(settings.imageOverlayOpacity);
     state.settings.imageOverlayOpacity = Number.isFinite(opacity) ? opacity : 0.92;
-    if (!state.settings.dynamicTranslate) S.stopDynamicObserver?.();
+    if (!state.settings.dynamicTranslate) {
+      S.stopDynamicObserver?.();
+    } else if (state.pageActive && !state.blocked) {
+      S.startDynamicObserver?.();
+    }
   }
 
   async function loadSettings() {
@@ -109,6 +113,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.settings?.newValue) {
       applySharedSettings(changes.settings.newValue);
+      S.syncPageRules?.();
     }
   });
 
