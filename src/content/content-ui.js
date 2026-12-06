@@ -293,6 +293,17 @@
       return;
     }
 
+    // 快捷键（Alt+T）或右键菜单触发时可能未经过 mouseup，实时读取当前选区位置避免面板弹在旧坐标
+    try {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && sel.toString().trim()) {
+        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        if (rect && (rect.width || rect.height)) state.lastRect = rect;
+      }
+    } catch {
+      /* 选区不可读时沿用已有 lastRect */
+    }
+
     // 取消上一条还在跑的划词请求，避免两个流交替覆盖面板
     if (state.selectionRequestId != null) {
       abortRequest(state.selectionRequestId);

@@ -117,11 +117,85 @@ async function readSseStream(response, onDelta, onProgress, onActivity) {
   let full = '';
   let rawText = '';
   let sawData = false;
+  let streamDone = false;
+
+  // 流式 <think>...</think> 过滤状态机：兼容 Ollama / llama.cpp / vLLM 等将思考内容写入 delta.content 的模型
+  let thinkState = 'start'; // 'start' | 'in_think' | 'body'
+  let thinkBuf = '';
+
+  const emitDelta = (text) => {
+    if (!text) return;
+    full += text;
+    try {
+      onDelta?.(text);
+    } catch {
+      /* 回调异常不影响读取 */
+    }
+  };
+
+  const emitThinking = () => {
+    try {
+      onProgress?.('thinking');
+    } catch {
+      /* 回调异常不影响读取 */
+    }
+  };
+
+  const handleContentDelta = (delta) => {
+    if (thinkState === 'body') {
+      emitDelta(delta);
+      return;
+    }
+    thinkBuf += delta;
+    if (thinkState === 'start') {
+      const trimmed = thinkBuf.trimStart();
+      if (!trimmed) return;
+      if (/^<think>/i.test(trimmed)) {
+        thinkState = 'in_think';
+        thinkBuf = trimmed.slice(7);
+        emitThinking();
+      } else if ('<think>'.startsWith(trimmed.toLowerCase())) {
+        // 可能是被拆分的 "<thi" 前缀，暂存等下一个分片
+        return;
+      } else {
+        thinkState = 'body';
+        const out = thinkBuf;
+        thinkBuf = '';
+        emitDelta(out);
+        return;
+      }
+    }
+    if (thinkState === 'in_think') {
+      const closeMatch = thinkBuf.match(/<\/think>\s*/i);
+      if (closeMatch) {
+        thinkState = 'body';
+        const after = thinkBuf.slice(closeMatch.index + closeMatch[0].length);
+        thinkBuf = '';
+        if (after) emitDelta(after);
+      } else {
+        // 仅保留末尾可能跨越分片边界的 "</think>" 片段，避免思考文本无限占用内存
+        if (thinkBuf.length > 16) thinkBuf = thinkBuf.slice(-16);
+        emitThinking();
+      }
+    }
+  };
+
+  const flushThinkBuffer = () => {
+    if (thinkState === 'start' && thinkBuf) {
+      const out = thinkBuf;
+      thinkBuf = '';
+      thinkState = 'body';
+      emitDelta(out);
+    }
+  };
 
   const processLine = (raw) => {
     const line = raw.trim();
     if (!line || !line.startsWith('data:')) return false;
-    sawData = true;
+    if (!sawData) {
+      sawData = true;
+      rawText = '';
+    }
     const payload = line.slice(5).trim();
     if (payload === '[DONE]') return true;
     let json;
@@ -139,74 +213,85 @@ async function readSseStream(response, onDelta, onProgress, onActivity) {
     const choice = json?.choices?.[0];
     const delta = choice?.delta?.content ?? choice?.message?.content ?? '';
     if (delta) {
-      full += delta;
-      try {
-        onDelta?.(delta);
-      } catch {
-        /* 回调异常不影响读取 */
-      }
+      handleContentDelta(delta);
     } else if (choice?.delta?.reasoning_content) {
       // 推理模型思考阶段：通知上层续期超时并提示「思考中」，但不混入最终译文
-      try {
-        onProgress?.('thinking');
-      } catch {
-        /* 回调异常不影响读取 */
-      }
+      emitThinking();
     }
     return false;
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    onActivity?.();
-    const chunk = decoder.decode(value, { stream: true });
-    buffer += chunk;
-    rawText += chunk;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        streamDone = true;
+        break;
+      }
+      onActivity?.();
+      const chunk = decoder.decode(value, { stream: true });
+      buffer += chunk;
+      if (!sawData) rawText += chunk;
 
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() || '';
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
 
-    for (const raw of lines) {
-      if (processLine(raw)) return full;
+      for (const raw of lines) {
+        if (processLine(raw)) {
+          flushThinkBuffer();
+          return full;
+        }
+      }
     }
-  }
 
-  // 冲刷残留多字节字符与最后一行（部分网关末尾不带换行符）
-  const tail = decoder.decode();
-  if (tail) {
-    buffer += tail;
-    rawText += tail;
-  }
-  if (buffer.trim()) {
-    for (const raw of buffer.split(/\r?\n/)) {
-      if (processLine(raw)) return full;
+    // 冲刷残留多字节字符与最后一行（部分网关末尾不带换行符）
+    const tail = decoder.decode();
+    if (tail) {
+      buffer += tail;
+      if (!sawData) rawText += tail;
     }
-  }
+    if (buffer.trim()) {
+      for (const raw of buffer.split(/\r?\n/)) {
+        if (processLine(raw)) {
+          flushThinkBuffer();
+          return full;
+        }
+      }
+    }
+    flushThinkBuffer();
 
-  // 有些网关 / 本地服务无视 stream:true，直接回一个普通 JSON。
-  // 兜底解析一次，否则界面只会显示「没有返回内容」，用户根本不知道哪里错了。
-  if (!sawData && !full) {
-    let directJson = null;
+    // 有些网关 / 本地服务无视 stream:true，直接回一个普通 JSON。
+    // 兜底解析一次，否则界面只会显示「没有返回内容」，用户根本不知道哪里错了。
+    if (!sawData && !full) {
+      let directJson = null;
+      try {
+        directJson = JSON.parse(rawText);
+      } catch {
+        /* 不是 JSON，保持空结果让上层提示 */
+      }
+      if (directJson?.error) {
+        const errText = typeof directJson.error === 'string'
+          ? directJson.error
+          : directJson.error.message || JSON.stringify(directJson.error);
+        throw new LlmError(msg(`服务端返回错误：${errText}`, `Provider error: ${errText}`));
+      }
+      const direct = directJson?.choices?.[0]?.message?.content ?? '';
+      if (direct) {
+        handleContentDelta(direct);
+        flushThinkBuffer();
+        return full;
+      }
+    }
+
+    return full;
+  } finally {
+    if (!streamDone) reader.cancel().catch(() => {});
     try {
-      directJson = JSON.parse(rawText);
+      reader.releaseLock();
     } catch {
-      /* 不是 JSON，保持空结果让上层提示 */
-    }
-    if (directJson?.error) {
-      const errText = typeof directJson.error === 'string'
-        ? directJson.error
-        : directJson.error.message || JSON.stringify(directJson.error);
-      throw new LlmError(msg(`服务端返回错误：${errText}`, `Provider error: ${errText}`));
-    }
-    const direct = directJson?.choices?.[0]?.message?.content ?? '';
-    if (direct) {
-      onDelta?.(direct);
-      return direct;
+      /* ignore */
     }
   }
-
-  return full;
 }
 
 /**

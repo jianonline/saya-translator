@@ -559,3 +559,119 @@ button:disabled {
     margin-left: 0;
   }
 }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e8eaf2;
+    --muted: #9aa0b8;
+    --line: rgba(255, 255, 255, 0.08);
+    --bg: #13151e;
+    --card: #1b1e2b;
+  }
+
+  .card {
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+  }
+
+  .card h2,
+  .foot-link,
+  .profile-badge {
+    color: #a99cff;
+  }
+
+  .presets button {
+    background: #24213d;
+    border-color: rgba(169, 156, 255, 0.28);
+    color: #c2b8ff;
+  }
+
+  .presets button:hover {
+    background: #2f2a52;
+  }
+
+  .field > span {
+    color: #c7cbe0;
+  }
+
+  input[type="text"],
+  input[type="password"],
+  input[type="number"],
+  select,
+  textarea {
+    background: #222534;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: var(--text);
+  }
+
+  .mini {
+    background: #242738;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #d0d4e6;
+  }
+
+  .mini:hover {
+    background: #2f334a;
+  }
+
+  .mini.danger {
+    color: #ff8c82;
+    background: #331e21;
+    border-color: rgba(255, 120, 110, 0.28);
+  }
+
+  .mini.danger:hover {
+    background: #422429;
+  }
+
+  button.ghost {
+    color: #d6daec;
+    background: #26293a;
+  }
+
+  .checkbox input[type="checkbox"] {
+    background: #35384c;
+  }
+
+  .profile-row {
+    background: #202332;
+  }
+
+  .profile-row.current {
+    background: #272440;
+    border-color: rgba(169, 156, 255, 0.45);
+  }
+
+  .profile-badge {
+    background: #2f2a52;
+  }
+
+  .profile-badge.on {
+    color: #6ee29f;
+    background: #1b3628;
+  }
+
+  .form-panel {
+    background: #202232;
+    border-color: rgba(169, 156, 255, 0.35);
+  }
+
+  .form-panel h3 {
+    color: #c2b8ff;
+  }
+
+  .warn-bar {
+    background: #2e2516;
+    border-color: rgba(243, 193, 106, 0.3);
+    color: #f3c16a;
+  }
+
+  .routing-summary {
+    background: #24223a;
+    border-color: rgba(169, 156, 255, 0.28);
+    color: #c2b8ff;
+  }
+
+  .active-detail.warn-text {
+    color: #f3c16a;
+  }
+}

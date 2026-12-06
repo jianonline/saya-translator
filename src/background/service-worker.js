@@ -190,11 +190,17 @@ chrome.runtime.onConnect.addListener((port) => {
         post({ type: 'done' });
       } else if (msg.type === 'translate-nodes') {
         const texts = Array.isArray(msg.texts) ? msg.texts : [];
-        await translateNodes(texts, settings, {
-          signal: controller.signal,
-          onResults: (results) => post({ type: 'chunk', results }),
-          onWarning: (reason) => post({ type: 'warning', reason }),
-        });
+        // 慢模型/推理模型单批耗时较长时定时发送保活帧，避免 MV3 Service Worker 提前休眠断开连接
+        const heartbeat = setInterval(() => post({ type: 'ping' }), 20000);
+        try {
+          await translateNodes(texts, settings, {
+            signal: controller.signal,
+            onResults: (results) => post({ type: 'chunk', results }),
+            onWarning: (reason) => post({ type: 'warning', reason }),
+          });
+        } finally {
+          clearInterval(heartbeat);
+        }
         post({ type: 'done' });
       } else if (msg.type === 'translate-images') {
         const maxImages = Math.max(1, Math.min(Number(settings.imageMaxPerPage) || 12, 100));

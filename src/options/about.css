@@ -252,3 +252,42 @@ kbd {
     padding: 8px 6px;
   }
 }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e8eaf2;
+    --muted: #9aa0b8;
+    --line: rgba(255, 255, 255, 0.08);
+    --bg: #13151e;
+    --card: #1b1e2b;
+  }
+
+  .card {
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+  }
+
+  .card h2,
+  .version-line,
+  .back {
+    color: #a99cff;
+  }
+
+  .links a {
+    background: #202332;
+  }
+
+  .links a:hover {
+    background: #272440;
+    border-color: rgba(169, 156, 255, 0.45);
+  }
+
+  kbd {
+    background: #242738;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #d6daec;
+  }
+
+  .notes {
+    color: #c7cbe0;
+  }
+}

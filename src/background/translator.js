@@ -21,11 +21,33 @@ function withApi(settings, overrides = {}, apiConfig = null) {
   return config ? { ...settings, ...config, ...restOverrides } : { ...settings, ...restOverrides };
 }
 
+const QUOTE_PAIRS = [
+  ['「', '」'],
+  ['“', '”'],
+  ['"', '"'],
+  ['『', '』'],
+];
+
+/** 仅当整段文本被唯一一对首尾引号完整包裹时返回 true，避免把「“甲”，他说，“乙”」这类多段引用截断 */
 function isQuoteWrapped(text) {
   if (!text || text.length < 2) return false;
   const first = text[0];
   const last = text[text.length - 1];
-  return (first === '「' && last === '」') || (first === '“' && last === '”') || (first === '"' && last === '"') || (first === '『' && last === '』');
+  for (const [open, close] of QUOTE_PAIRS) {
+    if (first !== open || last !== close) continue;
+    if (open === close) {
+      return text.indexOf(close, 1) === text.length - 1;
+    }
+    let depth = 0;
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === open) depth++;
+      else if (text[i] === close) {
+        depth--;
+        if (depth === 0) return i === text.length - 1;
+      }
+    }
+  }
+  return false;
 }
 
 /** 去掉模型偶尔加上的 <think> 块、「译文：」前缀与多余包裹引号（若原文自带引号则保留） */
@@ -184,18 +206,20 @@ export function planRoutedBatches(texts, settings, { skipRouting = false } = {})
   return tasks;
 }
 
-/** 解析模型返回的 <<<n>>> 或 [n] 分段结果 */
+/** 解析模型返回的 <<<n>>>（兼容带空格或加粗）或 [n] 分段结果 */
 export function parseBatchOutput(raw, expected, sources = []) {
   const map = new Map();
   const source = String(raw ?? '').replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
 
-  // 优先解析抗冲突的 <<<n>>> 格式；若模型未遵守，再兼容 [n] 格式
-  const useAngle = /<<<\d+>>>/.test(source);
+  // 优先解析抗冲突的 <<<n>>> 格式（兼容 <<< 1 >>> / **<<<1>>>**）；若模型未遵守，再兼容 [n] 格式
+  const useAngle = /(?:\*\*)?<<<\s*\d+\s*>>>(?:\*\*)?/.test(source);
   const parts = useAngle
-    ? source.split(/(?=<<<\d+>>>)/)
+    ? source.split(/(?=(?:\*\*)?<<<\s*\d+\s*>>>(?:\*\*)?)/)
     : source.split(/(?<=^|[\s。，、；：！？,.;:!?])(?=\[\d+\]\s)/);
 
-  const itemRe = useAngle ? /^\s*<<<(\d+)>>>\s*([\s\S]*)$/ : /^\s*\[(\d+)\]\s*([\s\S]*)$/;
+  const itemRe = useAngle
+    ? /^\s*(?:\*\*)?<<<\s*(\d+)\s*>>>(?:\*\*)?\s*([\s\S]*)$/
+    : /^\s*\[(\d+)\]\s*([\s\S]*)$/;
 
   for (const part of parts) {
     const match = part.match(itemRe);

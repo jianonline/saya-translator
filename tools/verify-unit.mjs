@@ -99,12 +99,17 @@ check(parsed.size === 2 && parsed.get(1) === '你好' && parsed.get(2) === '世�
 let parsedAngle = translator.parseBatchOutput('前言\n<<<1>>> 甲\n<<<2>>> 乙', 2);
 check(parsedAngle.get(1) === '甲' && parsedAngle.get(2) === '乙', 'angle 格式忽略前言', [...parsedAngle.entries()]);
 
+let parsedRelaxed = translator.parseBatchOutput('**<<< 1 >>>** 甲\n<<< 2 >>> 乙', 2);
+check(parsedRelaxed.get(1) === '甲' && parsedRelaxed.get(2) === '乙', 'angle 格式兼容空格与加粗标记', [...parsedRelaxed.entries()]);
+
 parsed = translator.parseBatchOutput('[1] 一\n[2] 二\n[9] 越界', 2);
 check(parsed.size === 2 && !parsed.has(9), '越界编号丢弃', [...parsed.keys()]);
 
 check(translator.cleanupOutput('<think>分析</think> 译文：你好', '') === '你好', 'think 块与前缀剥离', translator.cleanupOutput('<think>分析</think> 译文：你好', ''));
 check(translator.cleanupOutput('“你好世界”', '你好世界') === '你好世界', '源文非引号时剥离译文引号', translator.cleanupOutput('“你好世界”', '你好世界'));
 check(translator.cleanupOutput('“你好世界”', '“你好世界”') === '“你好世界”', '源文本身是引号时保留', translator.cleanupOutput('“你好世界”', '“你好世界”'));
+check(translator.cleanupOutput('“你好”，他说，“再见”', 'Hello, he said, goodbye') === '“你好”，他说，“再见”', '多段引用句不误剥离首尾引号', translator.cleanupOutput('“你好”，他说，“再见”', 'Hello, he said, goodbye'));
+check(translator.cleanupOutput('"foo" and "bar"', 'foo and bar') === '"foo" and "bar"', '英文双段引号不误剥离首尾引号', translator.cleanupOutput('"foo" and "bar"', 'foo and bar'));
 
 const baseSettings = {
   providers: [{ id: 'p1', label: 'P', apiBaseUrl: 'https://api.example.com/v1', apiKey: 'sk-test' }],

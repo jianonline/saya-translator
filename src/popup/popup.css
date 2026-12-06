@@ -312,3 +312,65 @@ input[type="checkbox"]:checked::after {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e8eaf2;
+    --muted: #9aa0b8;
+    --line: rgba(255, 255, 255, 0.08);
+    --bg: #181a24;
+  }
+
+  .head {
+    background: linear-gradient(180deg, #212334, #181a24);
+  }
+
+  .model-bar,
+  .status,
+  .foot {
+    background: #1d1f2c;
+  }
+
+  .status.warn {
+    color: #f3c16a;
+    background: #2e2516;
+  }
+
+  .row {
+    border-bottom-color: rgba(255, 255, 255, 0.06);
+  }
+
+  .row span,
+  .icon-btn {
+    color: #c7cbe0;
+  }
+
+  .icon-btn:hover,
+  .link:hover {
+    background: #292c3e;
+    color: #b7adff;
+  }
+
+  .link {
+    color: #a99cff;
+  }
+
+  button.ghost {
+    color: #d6daec;
+    background: #26293a;
+  }
+
+  select {
+    background: #222534;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: var(--text);
+  }
+
+  input[type="checkbox"] {
+    background: #35384c;
+  }
+
+  .row .hint {
+    color: #f3c16a;
+  }
+}

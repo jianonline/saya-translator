@@ -2,6 +2,24 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.5 · 2026-12-06
+
+### 中文（Chinese）
+
+- **修复动态续翻误翻代码块与编辑器**：`collectTranslationUnits` 局部扫描前校验祖先链，阻止把 `<pre><code>`（动态语法高亮）、`contenteditable`、`.notranslate`、`[translate="no"]` 内新增的子节点误当普通文本翻译。
+- **修复多段引号译文截断**：`cleanupOutput` 仅在整段译文被唯一一对首尾引号完整包裹时才剥离，不再破坏「“你好”，他说，“再见”」或 `"foo" and "bar"` 这类多段引用。
+- **性能与流式体验加固**：`hasBlockDescendant` 增加 `WeakMap` 记忆化，深层嵌套 DOM 遍历从 $O(\text{depth} \times N)$ 降为 $O(N)$；收窄动态显隐点击监听，不再因点击普通按钮扫全页；`readSseStream` 流式过滤 `<think>...</think>` 思考过程（兼容 Ollama/llama.cpp/vLLM 等本地推理模型），并及时释放 `reader`、停止多余 `rawText` 拼接。
+- **划词定位与替换模式优化**：快捷键（`Alt+T`）或右键划词前实时读取当前选区坐标，修复面板弹在旧位置的问题；直接替换模式对单 TextNode 块原地改写 `nodeValue`，避免搬移节点导致 React/Vue 卸载报错。
+- **MV3 保活、批量容错与深色模式**：整页批量翻译增加 20s 后台心跳帧防止慢模型场景下 Service Worker 提前休眠；`parseBatchOutput` 兼容 `<<< 1 >>>` 与 `**<<<1>>>**`；Popup、设置页与关于页全面适配系统深色模式。
+
+### English
+
+- **Prevent dynamic translation inside code blocks & editors**: `collectTranslationUnits` now checks ancestor skip rules (`<pre><code>`, `contenteditable`, `.notranslate`, `[translate="no"]`) before scanning dynamically inserted roots.
+- **Fix multi-quote truncation**: `cleanupOutput` only strips outer quotes when a single quote pair wraps the entire string, preserving multi-quote sentences like `"foo" and "bar"`.
+- **DOM performance & streaming `<think>` filter**: memoized `hasBlockDescendant` with `WeakMap` ($O(N)$ on deeply nested React/Tailwind DOMs); narrowed reveal-click scanning to explicit tab/disclosure triggers; added streaming `<think>...</think>` filtering in `readSseStream` (for Ollama/llama.cpp/vLLM reasoning models) plus proper reader cleanup.
+- **Selection panel positioning & SPA-safe replace mode**: `translateSelection` refreshes selection bounds live for `Alt+T` and context-menu triggers; `replace` mode updates single-TextNode blocks in place to avoid React/Vue `removeChild` errors.
+- **MV3 heartbeat, batch tolerance & dark mode**: added 20s heartbeat frames during long batch translations to keep MV3 Service Worker alive; `parseBatchOutput` tolerates spaced/bold `<<<n>>>` markers; added dark mode (`prefers-color-scheme: dark`) across Popup, Options, and About pages.
+
 ## v1.0.4 · 2026-12-06
 
 ### 中文（Chinese）

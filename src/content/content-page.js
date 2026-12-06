@@ -76,14 +76,30 @@
       return false;
     };
 
-    /** 判断子树里是否存在任何非跳过的块级子元素 */
-    const hasBlockDescendant = (el) => {
-      for (const child of el.children) {
-        if (isSkippedElement(child)) continue;
-        if (BLOCK_TAGS.has(child.tagName)) return true;
-        if (hasBlockDescendant(child)) return true;
+    /** 动态局部扫描时校验祖先链，防止把 <pre><code> / contenteditable / .notranslate 内的新增节点误当普通文本 */
+    const hasSkippedAncestor = (el) => {
+      let cur = el?.parentElement;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        if (isSkippedElement(cur)) return true;
+        cur = cur.parentElement;
       }
       return false;
+    };
+
+    /** 判断子树里是否存在任何非跳过的块级子元素（WeakMap 记忆化，避免深层嵌套 DOM 上 O(depth×N) 重复扫描） */
+    const blockDescCache = new WeakMap();
+    const hasBlockDescendant = (el) => {
+      if (blockDescCache.has(el)) return blockDescCache.get(el);
+      let found = false;
+      for (const child of el.children) {
+        if (isSkippedElement(child)) continue;
+        if (BLOCK_TAGS.has(child.tagName) || hasBlockDescendant(child)) {
+          found = true;
+          break;
+        }
+      }
+      blockDescCache.set(el, found);
+      return found;
     };
 
     /**
@@ -200,7 +216,9 @@
     const startRoots = Array.isArray(roots) && roots.length ? roots : [document.body];
     for (const root of startRoots) {
       if (units.length >= maxCount) break;
-      if (root?.isConnected) visit(root);
+      if (!root?.isConnected) continue;
+      if (root !== document.body && hasSkippedAncestor(root)) continue;
+      visit(root);
     }
 
     // 视口优先排序：当前屏幕内可见的段落最先翻译，其次下方临近段落，最后上方已滚过的段落
@@ -237,16 +255,26 @@
           delete el.__sayaPending;
 
           if (state.settings.displayMode === 'replace') {
-            // 用 DocumentFragment 暂存原始子节点，还原时可无损保留链接与事件监听
-            const originalFragment = document.createDocumentFragment();
-            while (el.firstChild) originalFragment.appendChild(el.firstChild);
-            const span = document.createElement('span');
-            span.className = 'saya-translation-replace';
-            span.setAttribute('translate', 'no');
-            if (model) span.dataset.sayaModel = model;
-            span.textContent = text;
-            el.appendChild(span);
-            state.applied.push({ kind: 'block', mode: 'replace', el, span, originalFragment });
+            // 仅含单个 TextNode 的块直接原地改写 nodeValue，避免搬移节点导致 React/Vue 卸载时报 removeChild 错
+            if (el.childNodes.length === 1 && el.firstChild?.nodeType === Node.TEXT_NODE) {
+              const textNode = el.firstChild;
+              const original = textNode.nodeValue || '';
+              const lead = /^\s/.test(original) ? ' ' : '';
+              const trail = /\s$/.test(original) ? ' ' : '';
+              textNode.nodeValue = lead + text + trail;
+              state.applied.push({ kind: 'block-text', mode: 'replace', el, node: textNode, original });
+            } else {
+              // 含多个行内子元素时用 DocumentFragment 暂存原始子节点，还原时可无损保留事件监听
+              const originalFragment = document.createDocumentFragment();
+              while (el.firstChild) originalFragment.appendChild(el.firstChild);
+              const span = document.createElement('span');
+              span.className = 'saya-translation-replace';
+              span.setAttribute('translate', 'no');
+              if (model) span.dataset.sayaModel = model;
+              span.textContent = text;
+              el.appendChild(span);
+              state.applied.push({ kind: 'block', mode: 'replace', el, span, originalFragment });
+            }
           } else {
             // 追加为最后一个子节点，避免修改原有 TextNode 导致 React/Vue 水合或卸载报错
             const span = document.createElement('span');
@@ -474,11 +502,13 @@
     if (!state.pageActive || state.blocked || !state.settings.dynamicTranslate) return;
     const target = event.target;
     if (isOwnNode(target)) return;
-    const trigger = target?.closest?.('[role="tab"], [aria-expanded], summary, button');
+    // 只响应明确控制显隐的 Tab/折叠控件，避免任意普通按钮点击触发全页重扫
+    const trigger = target?.closest?.('[role="tab"], [aria-expanded], [aria-controls]');
     if (!trigger) return;
     const controlsId = trigger.getAttribute?.('aria-controls');
     const controlled = controlsId ? document.getElementById(controlsId) : null;
-    scheduleDynamicScan(controlled || document.body);
+    const fallbackContainer = trigger.closest?.('[role="tabpanel"], section, article, main') || trigger.parentElement;
+    if (controlled || fallbackContainer) scheduleDynamicScan(controlled || fallbackContainer);
   }
 
   function startDynamicObserver() {
@@ -594,7 +624,10 @@
 
     for (const item of state.applied) {
       try {
-        if (item.kind === 'block') {
+        if (item.kind === 'block-text') {
+          if (item.node?.isConnected) item.node.nodeValue = item.original;
+          if (item.el) delete item.el.__sayaApplied;
+        } else if (item.kind === 'block') {
           if (item.mode === 'replace') {
             if (item.el?.isConnected) {
               if (item.span?.isConnected && item.span.parentNode === item.el) {
