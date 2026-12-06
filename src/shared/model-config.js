@@ -126,7 +126,7 @@ export function resolveRoutedApiConfig(text, saved) {
   const settings = migrateSettings(saved);
   const active = resolveApiConfig(settings);
   if (!active) return null;
-  const route = pickRouteTarget(text, settings.modelRouting, active.modelId);
+  const route = pickRouteTarget(text, settings.modelRouting, active.modelId, settings.models.map((m) => m.id));
   if (route.modelId && route.modelId !== active.modelId) {
     const target = resolveApiConfigById(settings, route.modelId);
     if (target && isConfigReady(target)) {

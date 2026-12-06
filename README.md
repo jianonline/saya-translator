@@ -84,6 +84,30 @@ provider { label, apiBaseUrl, apiKey }
 - `vision` marks multimodal capability — models without it will not receive image translation requests.
 - Deleting a provider removes its child models and automatically falls back `activeModelId` to an available model.
 
+### Model Routing (By Paragraph Length)
+
+Optional two/three-tier routing: short paragraphs go to a cheap model, long
+paragraphs to a stronger one, everything else to the active model. Enable it in
+Settings → Models → Routing.
+
+```json
+{
+  "modelRouting": {
+    "enabled": true,
+    "metric": "weighted_chars",
+    "shortMaxLength": 120,
+    "longMinLength": 600,
+    "shortModelId": "m_cheap",
+    "longModelId": "m_strong"
+  }
+}
+```
+
+- `metric`: `weighted_chars` (CJK chars count as 2) or `chars`.
+- `shortModelId` / `longModelId` left empty = follow the active model.
+- IDs are re-validated on every load; deleted models are dropped automatically.
+- Config is included in the translation cache key, so switching routing takes effect immediately.
+
 ## Project Structure
 
 ```text
@@ -110,7 +134,10 @@ saya-translator/
 │   │   ├── sync.js            # JSON export/import & Chrome Sync sharding helpers
 │   │   └── model-config.js    # Pure helpers for migration, resolution, and CRUD
 │   ├── content/               # Content script
-│   │   ├── content.js         #   Bubble/panel UI (Shadow DOM), DOM collection, overlays
+│   │   ├── content-core.js     #   Constants, shared state, settings, port plumbing
+│   │   ├── content-ui.js       #   Bubble/panel UI (Shadow DOM), selection & input translate
+│   │   ├── content-images.js   #   Image translation & overlays
+│   │   ├── content-page.js     #   Block-level page translation, dynamic continuation, restore
 │   │   └── content.css        #   Bilingual & image overlay styles
 │   ├── popup/                 # Toolbar popup (ES module)
 │   └── options/               # Options & About pages (ES module)
@@ -128,7 +155,7 @@ saya-translator/
 Select text / Click "Translate page"
         │
         ▼
- content.js  ── long-lived port ──▶  service-worker.js
+ content-*.js  ── long-lived port ──▶  service-worker.js
         ▲                                 │
         │  delta / progress / chunk       ├─ translator.js  (batch · concurrency · cache)
         └─────────────────────────────────┤                  │
@@ -141,7 +168,7 @@ Select text / Click "Translate page"
 ### Image Translation Pipeline
 
 ```text
-content.js  collects visible <img> (minSide filter, deduplicated, capped)
+content-images.js  collects visible <img> (minSide filter, deduplicated, capped)
      │  sends URLs only
      ▼
 service-worker.js  ── 2 workers ──▶ vision.js
@@ -151,7 +178,7 @@ service-worker.js  ── 2 workers ──▶ vision.js
                                      └─ parse {"texts":[{text,translation,box}]}
      ▲
      │  { type:'image', index, items, image }
-content.js  overlays translated boxes at normalized coordinates (repositioned on scroll/resize)
+content-images.js  overlays translated boxes at normalized coordinates (repositioned on scroll/resize)
 ```
 
 - `box` uses normalized `0..1` coordinates relative to image dimensions; out-of-range values are clamped and zero-area boxes are discarded.

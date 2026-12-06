@@ -124,18 +124,23 @@ jobs:
           cat SHA256SUMS.txt
 
           {
-            echo "## 安装"
+            echo "## 安装 / Install"
             echo
-            echo "**zip（推荐）**：解压后打开 \`chrome://extensions\` → 开启开发者模式 → 加载已解压的扩展程序 → 选中解压出来的目录。"
+            echo "**zip（推荐 / recommended）**：解压后打开 \`chrome://extensions\` → 开启开发者模式 → 加载已解压的扩展程序 → 选中解压出来的目录。"
             echo
-            echo "**crx**：下载后把文件拖进 \`chrome://extensions\` 页面；Chrome 可能提示「无法从该网站添加应用」，属于正常限制，改用 zip 方式即可。"
+            echo "**crx**：下载后把文件拖进 \`chrome://extensions\` 页面；Chrome 可能提示「无法从该网站添加应用」，属于正常限制，改用 zip 方式即可。 / Drag the file onto a \`chrome://extensions\` page; the cannot-add-from-this-website prompt is normal, use the zip instead."
             echo
-            echo "## 版本"
+            echo "## 版本 / Version"
             echo
-            echo "- 扩展版本：\`${VERSION}\`"
-            echo "- 清单版本：3（MV3）"
+            echo "- 扩展版本 / Extension version：\`${VERSION}\`"
+            echo "- 清单版本 / Manifest version：3（MV3）"
             echo
-            echo "安装前可以核对 \`SHA256SUMS.txt\`。"
+            echo "安装前可以核对 \`SHA256SUMS.txt\` / Verify \`SHA256SUMS.txt\` before installing."
+            echo
+            echo "## Changelog · 更新日志"
+            echo
+            echo "<!-- auto-generated from CHANGELOG.md by CI -->"
+            awk '/^## v/ { if (n++) exit } n==1 { print }' ../CHANGELOG.md
           } > /tmp/release-body.md
 
       - name: 发布 Release

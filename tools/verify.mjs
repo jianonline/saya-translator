@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const CLASSIC = ['src/content/content.js'];
+const CLASSIC = ['src/content/content-core.js', 'src/content/content-ui.js', 'src/content/content-images.js', 'src/content/content-page.js'];
 const ESM_DIRS = ['src/background', 'src/shared'];
 const ESM_PAGES = ['src/popup/popup.js', 'src/options/options.js', 'src/options/about.js']
   .filter((rel) => fs.existsSync(path.join(root, rel)));
@@ -464,7 +464,7 @@ try {
   const css = fs.readFileSync(path.join(root, 'src/content/content.css'), 'utf8');
   check(/\.saya-translation/.test(css), 'content.css 定义了 .saya-translation 样式');
 
-  const content = fs.readFileSync(path.join(root, 'src/content/content.js'), 'utf8');
+  const content = CLASSIC.map((rel) => fs.readFileSync(path.join(root, rel), 'utf8')).join('\n');
   check(/saya-translation/.test(content), 'content.js 使用 .saya-translation 类名');
   check(/__sayaTranslatorLoaded/.test(content), 'content.js 具备重复注入保护');
   check(/pageEpoch/.test(content), 'content.js 有整页任务世代号（还原能作废旧任务）');

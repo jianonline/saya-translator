@@ -222,6 +222,9 @@ async function requestBatch(indices, texts, settings, signal) {
 
   const raw = await chatCompletion({ settings, messages, signal, stream: false });
   const parsed = parseBatchOutput(raw, items.length, items.map((item) => item.text));
+  if (parsed.size < items.length) {
+    console.warn(`[saya] 批量响应覆盖不足：${parsed.size}/${items.length} 段，其余将逐段补齐`);
+  }
 
   const out = new Map();
   items.forEach((item, i) => {

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "__MSG_extDesc__",
   "minimum_chrome_version": "116",
   "icons": {
@@ -31,26 +31,48 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["src/content/content.js"],
-      "css": ["src/content/content.css"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/content/content-core.js",
+        "src/content/content-ui.js",
+        "src/content/content-images.js",
+        "src/content/content-page.js"
+      ],
+      "css": [
+        "src/content/content.css"
+      ],
       "run_at": "document_idle",
       "all_frames": true
     }
   ],
-  "permissions": ["storage", "contextMenus", "activeTab", "scripting"],
-  "host_permissions": ["<all_urls>"],
+  "permissions": [
+    "storage",
+    "contextMenus",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "commands": {
     "translate-selection": {
-      "suggested_key": { "default": "Alt+T" },
+      "suggested_key": {
+        "default": "Alt+T"
+      },
       "description": "__MSG_cmdSelection__"
     },
     "toggle-page-translate": {
-      "suggested_key": { "default": "Alt+Shift+T" },
+      "suggested_key": {
+        "default": "Alt+Shift+T"
+      },
       "description": "__MSG_cmdTogglePage__"
     },
     "translate-images": {
-      "suggested_key": { "default": "Alt+Shift+I" },
+      "suggested_key": {
+        "default": "Alt+Shift+I"
+      },
       "description": "__MSG_cmdImages__"
     }
   }

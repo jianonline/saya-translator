@@ -6,6 +6,8 @@
 const STORE_KEY = 'translationCache';
 const FLUSH_DELAY = 1000;
 const FLUSH_EVERY = 50;
+/** 缓存总字节上限（UTF-16 近似），chrome.storage.local 配额大约 10MB，留足余量 */
+const MAX_CACHE_BYTES = 4 * 1024 * 1024;
 
 let memory = null;          // Map<string, {v: string, t: number}>
 let loadPromise = null;     // 防止并发冷启动互相覆盖 memory
@@ -25,17 +27,41 @@ function hash(str) {
   return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}_${str.length.toString(36)}`;
 }
 
-/** 缓存键：换模型 / 目标语言 / 源语言 / 接口 / 术语表 / 追加提示词都会自然失效 */
+/** 缓存键：换模型 / Key / 目标语言 / 源语言 / 接口 / 术语表 / 追加提示词 / 采样与路由配置都会自然失效 */
 export function cacheKey(text, settings) {
   return hash([
     settings.model || '',
+    settings.apiKey || '',
     settings.targetLang || '',
     settings.sourceLang || '',
     settings.apiBaseUrl || '',
     settings.glossary || '',
     settings.extraPrompt || '',
+    settings.temperature ?? '',
+    settings.timeoutMs ?? '',
+    settings.stream !== false ? '1' : '0',
+    settings.modelRouting ? JSON.stringify(settings.modelRouting) : '',
     text,
   ].join('\u0001'));
+}
+
+/** UTF-16 近似字节数（每字符 2 字节），用于按字节上限清理 */
+function estimateBytes(map) {
+  let bytes = 0;
+  for (const [key, entry] of map) bytes += (key.length + String(entry?.v ?? '').length) * 2;
+  return bytes;
+}
+
+/** 按时间从旧到新淘汰，直到总量低于上限 */
+function pruneBytes(map, maxBytes) {
+  let total = estimateBytes(map);
+  if (total <= maxBytes) return;
+  const entries = [...map.entries()].sort((a, b) => (a[1]?.t || 0) - (b[1]?.t || 0));
+  for (let i = 0; i < entries.length && total > maxBytes; i++) {
+    const [key, entry] = entries[i];
+    map.delete(key);
+    total -= (key.length + String(entry?.v ?? '').length) * 2;
+  }
 }
 
 async function load() {
@@ -100,11 +126,12 @@ export async function get(key) {
   return hit ? hit.v : null;
 }
 
-export async function put(key, value, maxEntries = 2000) {
+export async function put(key, value, maxEntries = 2000, maxBytes = MAX_CACHE_BYTES) {
   if (!key || !value) return;
   const map = await load();
   map.set(key, { v: value, t: Date.now() });
   prune(map, maxEntries);
+  pruneBytes(map, maxBytes);
   scheduleFlush();
 }
 

@@ -140,7 +140,7 @@ async function sendToTab(type) {
     if (!/^https?:/i.test(activeTab.url || '')) throw err;
     const target = { tabId: activeTab.id, frameIds: [0] };
     await chrome.scripting.insertCSS({ target, files: ['src/content/content.css'] });
-    await chrome.scripting.executeScript({ target, files: ['src/content/content.js'] });
+    await chrome.scripting.executeScript({ target, files: ['src/content/content-core.js', 'src/content/content-ui.js', 'src/content/content-images.js', 'src/content/content-page.js'] });
     return chrome.tabs.sendMessage(activeTab.id, { type }, { frameId: 0 });
   }
 }

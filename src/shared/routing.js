@@ -78,8 +78,8 @@ export function measureParagraphLength(text, metric = 'weighted_chars') {
  * 根据段落长度决定命中的档位与目标 modelId。
  * 返回 { tier: 'default' | 'short' | 'medium' | 'long', modelId, length }。
  */
-export function pickRouteTarget(text, routing, activeModelId = '') {
-  const cfg = normalizeModelRouting(routing);
+export function pickRouteTarget(text, routing, activeModelId = '', validModelIds) {
+  const cfg = normalizeModelRouting(routing, validModelIds);
   const length = measureParagraphLength(text, cfg.metric);
   const fallbackId = typeof activeModelId === 'string' ? activeModelId : '';
 

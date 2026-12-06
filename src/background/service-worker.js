@@ -84,7 +84,7 @@ async function sendToTabWithInject(tabId, message, { frameId } = {}) {
     const target = typeof frameId === 'number' ? { tabId, frameIds: [frameId] } : { tabId, allFrames: true };
     try {
       await chrome.scripting.insertCSS({ target, files: ['src/content/content.css'] });
-      await chrome.scripting.executeScript({ target, files: ['src/content/content.js'] });
+      await chrome.scripting.executeScript({ target, files: ['src/content/content-core.js', 'src/content/content-ui.js', 'src/content/content-images.js', 'src/content/content-page.js'] });
       return await chrome.tabs.sendMessage(tabId, message, sendOpts);
     } catch {
       return undefined;

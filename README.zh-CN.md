@@ -84,6 +84,29 @@
 - `vision` 是给图片翻译用的能力标记：没勾选的模型不会收到图片请求。
 - 删除供应商会连带删除它下面的模型，并自动把「当前模型」挪到还能用的那个上。
 
+### 按段落长度自动路由模型
+
+可选的两段/三段式路由：短段落走便宜模型、长段落走能力更强的模型，中间段落走当前选中模型。
+在设置页「模型」→「路由」里开启。
+
+```json
+{
+  "modelRouting": {
+    "enabled": true,
+    "metric": "weighted_chars",
+    "shortMaxLength": 120,
+    "longMinLength": 600,
+    "shortModelId": "m_cheap",
+    "longModelId": "m_strong"
+  }
+}
+```
+
+- `metric`：`weighted_chars`（CJK 字符按 2 计）或 `chars`。
+- `shortModelId` / `longModelId` 留空 = 跟随当前模型。
+- 配置会在每次加载时重新校验，已删除的模型引用会自动清掉。
+- 路由配置会进入译文缓存键，切换路由即刻生效。
+
 ## 目录结构
 
 ```text
@@ -110,7 +133,10 @@ saya-translator/
 │   │   ├── sync.js            # JSON 导入/导出与 Chrome Sync 分片同步纯函数
 │   │   └── model-config.js    # 供应商/模型的纯函数：迁移、解析当前模型、增删
 │   ├── content/               # 内容脚本：住在网页里
-│   │   ├── content.js         #   划词气泡 / 整页收集 / 双语渲染 / 图片层重定位
+│   │   ├── content-core.js     #   常量、共享状态、设置加载、长连接
+│   │   ├── content-ui.js       #   划词气泡 / 面板 UI（Shadow DOM）、划词与输入框翻译
+│   │   ├── content-images.js   #   图片翻译与译文底板
+│   │   ├── content-page.js     #   整页翻译、动态续翻、还原
 │   │   └── content.css        #   译文与图片底板样式
 │   ├── popup/                 # 工具栏弹窗（type="module"）
 │   └── options/               # 设置页与关于页（type="module"）
@@ -128,7 +154,7 @@ saya-translator/
 选中文字 / 点击「翻译本页」
         │
         ▼
- content.js  ──长连接 port──▶  service-worker.js
+ content-*.js  ──长连接 port──▶  service-worker.js
         ▲                          │
         │ delta / progress / chunk ├─ translator.js  切批 · 并发 · 缓存
         └──────────────────────────┤                  │
@@ -141,7 +167,7 @@ saya-translator/
 ### 图片翻译链路
 
 ```text
-content.js  收集可见 <img>（按 minSide 过滤、同地址去重、限量）
+content-images.js  收集可见 <img>（按 minSide 过滤、同地址去重、限量）
      │  只发 URL，不发像素
      ▼
 service-worker.js  ── 2 并发 ──▶ vision.js
@@ -151,7 +177,7 @@ service-worker.js  ── 2 并发 ──▶ vision.js
                                    └─ 解析 {"texts":[{text,translation,box}]}
      ▲
      │  { type:'image', index, items, image }
-content.js  按 box（归一化坐标）覆盖译文，并随滚动/缩放动态重算位置
+content-images.js  按 box（归一化坐标）覆盖译文，并随滚动/缩放动态重算位置
 ```
 
 - `box` 是相对图片宽高的 `0~1` 坐标，由模型给出，扩展做 clamp（越界裁回、宽高为 0 丢弃）。
