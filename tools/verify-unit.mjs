@@ -1,0 +1,265 @@
+#!/usr/bin/env node
+/**
+ * 纯函数单元自检：`node tools/verify-unit.mjs`
+ *
+ * 覆盖 routing / translator / model-config / sync 四个纯逻辑模块，
+ * 防止改路由档位、切批、解析、供应商/模型清理、导入导出时悄悄回归。
+ * 零依赖（仅 node 内置 + 项目源码），需要真正的 Node 运行。
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+import { pathToFileURL } from 'node:url';
+
+// ESM 源文件没有 package.json 支撑，按 verify.mjs 的做法复制成 .mjs 再 import
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'saya-unit-'));
+
+// 复制全部 ESM 源文件（import 链闭合）
+const ESM_FILES = [];
+for (const dir of ['src/shared', 'src/background']) {
+  for (const f of fs.readdirSync(path.join(root, dir))) {
+    if (f.endsWith('.js')) ESM_FILES.push(dir + '/' + f);
+  }
+}
+for (const rel of ESM_FILES) {
+  const dst = path.join(tmp, rel.replace(/\.js$/, '.mjs'));
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  const src = fs.readFileSync(path.join(root, rel), 'utf8')
+    .replace(/(['"])(\.{1,2}\/[^'"]*)\.js\1/g, (_m, q, p) => `${q}${p}.mjs${q}`);
+  fs.writeFileSync(dst, src);
+}
+
+const routing = await import(pathToFileURL(path.join(tmp, 'src/shared/routing.mjs')));
+const cache = await import(pathToFileURL(path.join(tmp, 'src/background/cache.mjs')));
+const modelConfig = await import(pathToFileURL(path.join(tmp, 'src/shared/model-config.mjs')));
+const sync = await import(pathToFileURL(path.join(tmp, 'src/shared/sync.mjs')));
+const translator = await import(pathToFileURL(path.join(tmp, 'src/background/translator.mjs')));
+
+let failed = 0;
+const ok = (msg) => console.log('  ✓ ' + msg);
+const bad = (msg, detail) => {
+  failed++;
+  console.log('  ✗ ' + msg + (detail !== undefined ? '\n      ' + String(detail).slice(0, 500) : ''));
+};
+function check(cond, msg, actual) {
+  if (cond) ok(msg);
+  else bad(msg + '  (实际: ' + JSON.stringify(actual) + ')');
+}
+
+console.log('\n[1/5] routing：长度测量与路由档位');
+check(routing.measureParagraphLength('') === 0, '空文本长度为 0', routing.measureParagraphLength(''));
+check(routing.measureParagraphLength('你好世界') === 8, 'CJK 每字按 2 计', routing.measureParagraphLength('你好世界'));
+check(routing.measureParagraphLength('hello') === 5, 'ASCII 按 1 计', routing.measureParagraphLength('hello'));
+check(routing.measureParagraphLength('<p>hi {{1}}</p>') === 2, '剥离 HTML 与占位符', routing.measureParagraphLength('<p>hi {{1}}</p>'));
+check(routing.measureParagraphLength('你好世界', 'chars') === 4, 'chars 模式只看纯字符数', routing.measureParagraphLength('你好世界', 'chars'));
+
+const norm = routing.normalizeModelRouting({
+  enabled: true, metric: 'weighted_chars', shortMaxLength: 500, longMinLength: 100,
+  shortModelId: 'm-short', longModelId: 'm-long',
+}, ['m-short', 'm-long']);
+check(norm.longMinLength > norm.shortMaxLength, 'longMinLength 被抬到 shortMaxLength+1 以上', norm);
+check(norm.enabled === true, 'enabled 保留', norm);
+
+const normStale = routing.normalizeModelRouting({
+  enabled: true, shortModelId: 'm-deleted', longModelId: 'm-kept',
+}, ['m-kept']);
+check(normStale.shortModelId === '' && normStale.longModelId === 'm-kept', '传入 validModelIds 时清掉已删模型', normStale);
+
+const target = routing.pickRouteTarget('短文', { enabled: true, shortModelId: 'm-short', longModelId: 'm-long' }, 'm-active', ['m-active', 'm-short', 'm-long']);
+check(target.tier === 'short' && target.modelId === 'm-short', '短段走短模型', target);
+
+const longText = '长'.repeat(700);
+const longTarget = routing.pickRouteTarget(longText, { enabled: true, shortModelId: 'm-short', longModelId: 'm-long' }, 'm-active', ['m-active', 'm-short', 'm-long']);
+check(longTarget.tier === 'long' && longTarget.modelId === 'm-long', '长段走长模型', longTarget);
+
+const midTarget = routing.pickRouteTarget('a'.repeat(300), { enabled: true, shortModelId: 'm-short', longModelId: 'm-long' }, 'm-active', ['m-active', 'm-short', 'm-long']);
+check(midTarget.tier === 'medium' && midTarget.modelId === 'm-active', '中段走当前模型', midTarget);
+
+const disabled = routing.pickRouteTarget('短文', { enabled: false, shortModelId: 'm-short' }, 'm-active');
+check(disabled.tier === 'default' && disabled.modelId === 'm-active', '路由关闭时跟随当前模型', disabled);
+
+check(routing.isRoutingActive({ enabled: true, shortModelId: 'm-short' }, 'm-active') === true, '实质路由（短≠当前）= true', null);
+check(routing.isRoutingActive({ enabled: true, shortModelId: 'm-active' }, 'm-active') === false, '同模型路由 = false', null);
+check(routing.isRoutingActive({ enabled: false, shortModelId: 'm-short' }, 'm-active') === false, '关闭路由 = false', null);
+
+console.log('\n[2/5] translator：切批与解析');
+const batches = translator.splitIntoBatches(['a'.repeat(3000), 'b', 'c'], 1200);
+check(batches.length === 2 && JSON.stringify(batches[0]) === '[0]' && JSON.stringify(batches[1]) === '[1,2]', '超长段独占一批', batches);
+
+const batchesEmpty = translator.splitIntoBatches(['', '   ', 'ok'], 1200);
+check(batchesEmpty.length === 1 && JSON.stringify(batchesEmpty[0]) === '[2]', '空段落被跳过', batchesEmpty);
+
+let parsed = translator.parseBatchOutput('<<<1>>> 你好\n<<<2>>> 世界', 2);
+check(parsed.size === 2 && parsed.get(1) === '你好' && parsed.get(2) === '世界', 'angle 格式解析', [...parsed.entries()]);
+
+let parsedAngle = translator.parseBatchOutput('前言\n<<<1>>> 甲\n<<<2>>> 乙', 2);
+check(parsedAngle.get(1) === '甲' && parsedAngle.get(2) === '乙', 'angle 格式忽略前言', [...parsedAngle.entries()]);
+
+parsed = translator.parseBatchOutput('[1] 一\n[2] 二\n[9] 越界', 2);
+check(parsed.size === 2 && !parsed.has(9), '越界编号丢弃', [...parsed.keys()]);
+
+check(translator.cleanupOutput('<think>分析</think> 译文：你好', '') === '你好', 'think 块与前缀剥离', translator.cleanupOutput('<think>分析</think> 译文：你好', ''));
+check(translator.cleanupOutput('“你好世界”', '你好世界') === '你好世界', '源文非引号时剥离译文引号', translator.cleanupOutput('“你好世界”', '你好世界'));
+check(translator.cleanupOutput('“你好世界”', '“你好世界”') === '“你好世界”', '源文本身是引号时保留', translator.cleanupOutput('“你好世界”', '“你好世界”'));
+
+const baseSettings = {
+  providers: [{ id: 'p1', label: 'P', apiBaseUrl: 'https://api.example.com/v1', apiKey: 'sk-test' }],
+  models: [
+    { id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false },
+    { id: 'm2', label: 'M2', providerId: 'p1', model: 'm2', vision: false },
+  ],
+  activeModelId: 'm1',
+  temperature: 0.2,
+  modelRouting: { enabled: false, metric: 'weighted_chars', shortMaxLength: 120, longMinLength: 600, shortModelId: '', longModelId: '' },
+  chunkSize: 1200,
+  sourceLang: '自动识别',
+  glossary: '',
+  extraPrompt: '',
+};
+
+const plan = translator.planRoutedBatches(['hello', 'world'], baseSettings);
+check(plan.length === 1 && plan[0].indices.join(',') === '0,1', '未路由时单分桶', plan.map((p) => p.indices));
+
+const routedSettings = {
+  ...baseSettings,
+  modelRouting: { enabled: true, metric: 'weighted_chars', shortMaxLength: 50, longMinLength: 100, shortModelId: 'm2', longModelId: 'm2' },
+};
+const planRouted = translator.planRoutedBatches(['短段', '长'.repeat(200)], routedSettings);
+check(planRouted.length === 1 && planRouted[0].apiConfig?.modelId === 'm2' && planRouted[0].routed === true, '路由启用后短段落走目标模型', planRouted.map((p) => ({ indices: p.indices, modelId: p.apiConfig?.modelId, routed: p.routed })));
+
+console.log('\n[3/5] model-config：迁移与清理');
+const legacy = modelConfig.migrateSettings({ apiBaseUrl: 'https://x/v1', apiKey: 'sk-legacy', model: 'gpt-x', targetLang: '中文' });
+check(legacy.providers[0].id === 'p-legacy' && legacy.providers[0].apiKey === 'sk-legacy', '遗留单供应商迁移', legacy.providers[0]);
+check(legacy.models[0].id === 'm-legacy' && legacy.models[0].model === 'gpt-x' && legacy.activeModelId === 'm-legacy', '遗留模型迁移', { activeModelId: legacy.activeModelId, models: legacy.models });
+
+const pruned = modelConfig.migrateSettings({
+  providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'k' }],
+  models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+  activeModelId: 'm-gone',
+});
+check(pruned.activeModelId === 'm1', '失效 activeModelId 落回首个模型', pruned.activeModelId);
+
+const visionDropped = modelConfig.migrateSettings({
+  providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'k' }],
+  models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+  activeModelId: 'm1',
+  imageModelId: 'm1',
+});
+check(visionDropped.imageModelId === '', '非视觉模型不得当作图片模型', visionDropped.imageModelId);
+
+const removed = modelConfig.removeProvider({
+  providers: [
+    { id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'k1' },
+    { id: 'p2', label: 'P2', apiBaseUrl: 'https://y', apiKey: 'k2' },
+  ],
+  models: [
+    { id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false },
+    { id: 'm2', label: 'M2', providerId: 'p2', model: 'm2', vision: false },
+  ],
+  activeModelId: 'm1',
+  modelRouting: { enabled: true, metric: 'weighted_chars', shortMaxLength: 120, longMinLength: 600, shortModelId: 'm1', longModelId: '' },
+}, 'p1');
+check(removed.providers.length === 1 && removed.models.length === 1 && removed.models[0].id === 'm2', '删除供应商连带删模型', { providers: removed.providers.length, models: removed.models.map((m) => m.id) });
+check(removed.activeModelId === 'm2', '删除激活模型后回落到剩余模型', removed.activeModelId);
+check(removed.modelRouting.shortModelId === '', '清空被删模型的路由引用', removed.modelRouting);
+
+check(modelConfig.isLocalEndpoint('http://localhost:11434/v1') === true, 'localhost 识别为本地', true);
+check(modelConfig.isLocalEndpoint('http://127.0.0.1:8080/v1') === true, '127.0.0.1 识别为本地', true);
+check(modelConfig.isLocalEndpoint('https://api.example.com/v1') === false, '远程地址非本地', false);
+
+const config = modelConfig.resolveApiConfig({
+  providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'k' }],
+  models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+  activeModelId: 'm1',
+});
+check(config?.modelId === 'm1' && config?.apiBaseUrl === 'https://x' && config?.apiKey === 'k', 'resolveApiConfig 组装完整配置', config);
+
+const cfgNull = modelConfig.resolveApiConfig({
+  providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'k' }],
+  models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+  activeModelId: 'm-missing',
+});
+check(cfgNull?.modelId === 'm1', 'activeModelId 缺失时回落到首个模型', cfgNull?.modelId);
+const cfgByIdNull = modelConfig.resolveApiConfigById({
+  providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'k' }],
+  models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+  activeModelId: 'm1',
+}, 'm-missing');
+check(cfgByIdNull === null, '按 id 解析缺失模型返回 null', cfgByIdNull);
+
+console.log('\n[4/5] sync：导出导入与分片');
+const exportPkg = sync.sanitizeSettingsForExport({
+  providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'sk-secret' }],
+  models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+  activeModelId: 'm1',
+}, { includeKeys: false });
+check(exportPkg.settings.providers[0].apiKey === '', '导出默认剔除 API Key', exportPkg.settings.providers[0].apiKey);
+
+const exportWithKeys = sync.sanitizeSettingsForExport({
+  providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'sk-secret' }],
+  models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+  activeModelId: 'm1',
+}, { includeKeys: true });
+check(exportWithKeys.settings.providers[0].apiKey === 'sk-secret', 'includeKeys=true 保留 Key', exportWithKeys.settings.providers[0].apiKey);
+
+const imported = sync.parseImportedSettings({
+  format: 'saya-translator-settings', version: 1, includeKeys: false,
+  settings: {
+    providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: '' }],
+    models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+    activeModelId: 'm1',
+  },
+}, {
+  providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'sk-local' }],
+  models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+  activeModelId: 'm1',
+});
+check(imported.settings.providers[0].apiKey === 'sk-local' && imported.preservedKeysCount === 1, '导入时保留本机 Key（按 id 匹配）', { key: imported.settings.providers[0].apiKey, n: imported.preservedKeysCount });
+
+const head = sync.buildBasicAuthHeader('user', 'pass');
+check(head === 'Basic ' + Buffer.from('user:pass', 'utf8').toString('base64'), 'Basic 认证头正确', head);
+
+const url = sync.buildWebdavFileUrl('https://dav.example.com/sync/');
+check(url === 'https://dav.example.com/sync/saya-translator-settings.json', '目录式地址拼文件名', url);
+check(sync.buildWebdavFileUrl('https://dav.example.com/a.json') === 'https://dav.example.com/a.json', '直接 json 地址原样返回', sync.buildWebdavFileUrl('https://dav.example.com/a.json'));
+
+const shards = sync.packForChromeSync({
+  providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'sk-secret' }],
+  models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
+  activeModelId: 'm1',
+});
+check(Object.keys(shards).length === 4, '分片恰好 4 个', Object.keys(shards));
+check(shards.sayaSyncMeta.includeKeys === false, '默认分片剔除 Key', shards.sayaSyncMeta.includeKeys);
+
+const unpacked = sync.unpackFromChromeSync(shards);
+check(unpacked?.settings?.activeModelId === 'm1' && unpacked.settings.providers[0].apiKey === '', '分片往返还原', { activeModelId: unpacked?.settings?.activeModelId, key: unpacked?.settings?.providers?.[0]?.apiKey });
+
+console.log('\n[5/5] cache：键稳定性与字段敏感性');
+const baseCfg = {
+  model: 'm1', apiKey: 'k1', targetLang: '简体中文', sourceLang: '自动识别',
+  apiBaseUrl: 'https://x', glossary: '', extraPrompt: '', temperature: 0.2,
+  timeoutMs: 60000, stream: true, modelRouting: { enabled: false },
+};
+const k1 = cache.cacheKey('text', baseCfg);
+const k1Again = cache.cacheKey('text', baseCfg);
+check(k1 === k1Again, '相同输入生成相同键', k1);
+
+const kModel = cache.cacheKey('text', { ...baseCfg, model: 'm2' });
+check(kModel !== k1, '换模型键不同', null);
+const kKey = cache.cacheKey('text', { ...baseCfg, apiKey: 'k2' });
+check(kKey !== k1, '换 Key 键不同', null);
+const kTemp = cache.cacheKey('text', { ...baseCfg, temperature: 0.5 });
+check(kTemp !== k1, '换 temperature 键不同', null);
+const kTimeout = cache.cacheKey('text', { ...baseCfg, timeoutMs: 30000 });
+check(kTimeout !== k1, '换 timeoutMs 键不同', null);
+const kRouting = cache.cacheKey('text', { ...baseCfg, modelRouting: { enabled: true, shortModelId: 'm2' } });
+check(kRouting !== k1, '换路由配置键不同', null);
+const kText = cache.cacheKey('different', baseCfg);
+check(kText !== k1, '换原文键不同', null);
+
+console.log(failed === 0 ? '\n全部通过 ✓' : `\n${failed} 项失败 ✗`);
+process.exit(failed === 0 ? 0 : 1);

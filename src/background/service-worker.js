@@ -193,6 +193,7 @@ chrome.runtime.onConnect.addListener((port) => {
         await translateNodes(texts, settings, {
           signal: controller.signal,
           onResults: (results) => post({ type: 'chunk', results }),
+          onWarning: (reason) => post({ type: 'warning', reason }),
         });
         post({ type: 'done' });
       } else if (msg.type === 'translate-images') {

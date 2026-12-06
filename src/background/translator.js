@@ -212,7 +212,7 @@ export function parseBatchOutput(raw, expected, sources = []) {
 }
 
 /** 请求一个批次，返回 Map<原始索引, 译文> */
-async function requestBatch(indices, texts, settings, signal) {
+async function requestBatch(indices, texts, settings, signal, onWarning) {
   const items = indices.map((index) => ({ index, text: normalizeSource(texts[index]) }));
   const userContent = items.map((item, i) => `<<<${i + 1}>>> ${item.text}`).join('\n');
   const messages = [
@@ -223,7 +223,9 @@ async function requestBatch(indices, texts, settings, signal) {
   const raw = await chatCompletion({ settings, messages, signal, stream: false });
   const parsed = parseBatchOutput(raw, items.length, items.map((item) => item.text));
   if (parsed.size < items.length) {
-    console.warn(`[saya] 批量响应覆盖不足：${parsed.size}/${items.length} 段，其余将逐段补齐`);
+    const msg = `[saya] 批量响应覆盖不足：${parsed.size}/${items.length} 段，其余将逐段补齐`;
+    console.warn(msg);
+    onWarning?.('low-coverage', msg);
   }
 
   const out = new Map();
@@ -284,7 +286,7 @@ async function fillIndividually(indices, texts, settings, out, signal) {
   }
 }
 
-async function translateBatchSafe(indices, texts, settings, signal) {
+async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
   const out = new Map();
   const missing = [];
 
@@ -309,7 +311,7 @@ async function translateBatchSafe(indices, texts, settings, signal) {
 
   const newlyTranslated = [];
   const runBatch = async () => {
-    const parsed = await requestBatch(missing, texts, settings, signal);
+    const parsed = await requestBatch(missing, texts, settings, signal, onWarning);
     const leftovers = [];
     for (const index of missing) {
       const value = parsed.get(index);
@@ -363,7 +365,7 @@ function toResults(map) {
  * @param {object} settings
  * @param {{onResults?:(results:Array<{index:number,text:string}>)=>void, signal?:AbortSignal}} opts
  */
-export async function translateNodes(texts, settings, { onResults, signal, overrides } = {}) {
+export async function translateNodes(texts, settings, { onResults, signal, overrides, onWarning } = {}) {
   const skipRouting = overrides?.skipRouting === true;
   const activeConfig = resolveApiConfig(settings);
   const fallbackSettings = withApi(settings, overrides, activeConfig);
@@ -390,6 +392,13 @@ export async function translateNodes(texts, settings, { onResults, signal, overr
 
   const limit = Math.max(1, Math.min(8, Number(settings.concurrency) || 3));
   let cursor = 0;
+  // 单次整页翻译只提示一次覆盖不足，避免逐批洗版式弹窗
+  let warnedLowCoverage = false;
+  const emitWarning = (reason, msg) => {
+    if (warnedLowCoverage || !onWarning) return;
+    warnedLowCoverage = true;
+    onWarning(reason, msg);
+  };
   // 单次整页翻译内的路由熔断表：某个路由模型失败回退后，本轮剩余同模型批次直接走默认模型
   const failedModelIds = new Set();
 
@@ -419,13 +428,13 @@ export async function translateNodes(texts, settings, { onResults, signal, overr
       try {
         let results;
         try {
-          results = await translateBatchSafe(task.indices, uniqueTexts, usedSettings, groupController.signal);
+          results = await translateBatchSafe(task.indices, uniqueTexts, usedSettings, groupController.signal, emitWarning);
         } catch (err) {
           if (circuitOpen || !canFallback || err?.name === 'AbortError' || groupController.signal.aborted) throw err;
           // 路由命中的模型不可用时，记录熔断并回退到默认主模型重试当前批次
           failedModelIds.add(routedModelId);
           usedSettings = fallbackSettings;
-          results = await translateBatchSafe(task.indices, uniqueTexts, fallbackSettings, groupController.signal);
+          results = await translateBatchSafe(task.indices, uniqueTexts, fallbackSettings, groupController.signal, emitWarning);
         }
         if (results.length) {
           const usedModel = usedSettings.model || '';

@@ -613,6 +613,10 @@
           applyResults(units, results);
           if (!silent) toast(t('cToastProgress', [String(done), String(texts.length)]));
         },
+        onWarning: () => {
+          if (epoch !== state.pageEpoch) return;
+          toast(t('cToastLowCoverage'));
+        },
       });
       if (epoch === state.pageEpoch && !silent) {
         toast(t('cToastDone', [String(done), String(texts.length)]));

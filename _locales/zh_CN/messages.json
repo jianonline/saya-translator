@@ -134,6 +134,9 @@
       }
     }
   },
+  "cToastLowCoverage": {
+    "message": "部分段落重试后仍未完成，请查看控制台"
+  },
   "cToastRestored": {
     "message": "已还原原文"
   },

@@ -13,6 +13,8 @@ let memory = null;          // Map<string, {v: string, t: number}>
 let loadPromise = null;     // 防止并发冷启动互相覆盖 memory
 let flushTimer = null;
 let dirtyCount = 0;
+// 增量估算总字节数，让 put 在未超阈值时零开销（跳过全量 sort）
+let cachedBytes = 0;
 
 /** 双 32 位哈希（djb2 + FNV-1a）拼接长度，大幅降低碰撞概率 */
 function hash(str) {
@@ -70,7 +72,10 @@ async function load() {
     loadPromise = chrome.storage.local
       .get(STORE_KEY)
       .then((data) => {
-        if (!memory) memory = new Map(Object.entries(data[STORE_KEY] || {}));
+        if (!memory) {
+          memory = new Map(Object.entries(data[STORE_KEY] || {}));
+          cachedBytes = estimateBytes(memory);
+        }
         return memory;
       })
       .finally(() => {
@@ -108,6 +113,7 @@ async function flushNow() {
     // 配额满时丢掉缓存而不是让翻译失败
     console.warn('[saya] 缓存写入失败，已清空缓存：', err);
     memory = new Map();
+    cachedBytes = 0;
     await chrome.storage.local.remove(STORE_KEY).catch(() => {});
   }
 }
@@ -129,9 +135,19 @@ export async function get(key) {
 export async function put(key, value, maxEntries = 2000, maxBytes = MAX_CACHE_BYTES) {
   if (!key || !value) return;
   const map = await load();
+  // 覆盖已有旧键时先扣掉旧条目字节
+  const prev = map.get(key);
+  if (prev) cachedBytes -= (key.length + String(prev.v ?? '').length) * 2;
   map.set(key, { v: value, t: Date.now() });
+  cachedBytes += (key.length + String(value).length) * 2;
+  // 未超过条数与字节上限时完全跳过全量淘汰，省一次 sort
+  if (map.size <= maxEntries && cachedBytes <= maxBytes) {
+    scheduleFlush();
+    return;
+  }
   prune(map, maxEntries);
   pruneBytes(map, maxBytes);
+  cachedBytes = estimateBytes(map);
   scheduleFlush();
 }
 
@@ -139,6 +155,7 @@ export async function clear() {
   memory = new Map();
   loadPromise = null;
   dirtyCount = 0;
+  cachedBytes = 0;
   if (flushTimer) {
     clearTimeout(flushTimer);
     flushTimer = null;

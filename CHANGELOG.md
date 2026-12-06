@@ -2,6 +2,24 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.3 · 2026-12-06
+
+### 中文（Chinese）
+
+- **纯函数单测**：新增 `tools/verify-unit.mjs`（54 项断言），覆盖路由/切批/解析/供应商-模型清理/导入导出/缓存键等纯逻辑；CI 发布自检也会跑它。
+- **缓存读写优化**：缓存只在真正超限时才做条数/字节淘汰（按最旧删除），避免每次写入都排序；并在冷加载时重建字节计数。
+- **低覆盖告警**：批量响应覆盖不足时，页面会 Toast 提示「部分段落重试后仍未完成」（此前只在控制台警告）。
+- **选项页更稳**：持久化时若规则/路由表单的关键控件缺失，则不再从 DOM 补齐，避免导入/同步时覆盖新规则。
+- **代码清理**：删除 content-core 里未使用的 `S.applySharedSettings` 导出（仍保留内部用法）。
+
+### English
+
+- **Unit tests**: new `tools/verify-unit.mjs` (54 assertions) covering routing/batch splitting/output parsing/provider-model pruning/import-export/cache keys; CI release checks now run it too.
+- **Cache efficiency**: eviction (count + byte LRU) only runs when the cache actually exceeds limits, instead of sorting on every write; byte counter is rebuilt on cold load.
+- **Low-coverage toast**: incomplete batch coverage now surfaces a page-level toast ("some segments were skipped") instead of a console-only warning.
+- **Options page robustness**: persist() skips the DOM-fill fallback when a rule/routing control is missing, so imports/syncs can't overwrite fresh rules with empty values.
+- **Cleanup**: removed the unused `S.applySharedSettings` namespace export (still used internally).
+
 ## v1.0.2 · 2026-12-06
 
 ### 中文（Chinese）

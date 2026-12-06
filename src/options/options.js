@@ -68,15 +68,19 @@ async function loadSettings() {
 }
 
 /** 合并补丁、落盘、顺手修正当前模型指向（串行化写前重读，避免并发保存互相覆盖） */
+/** 规则/路由表单的全部控件 ID；只要缺一个就不从 DOM 补齐，避免导入/同步时误覆盖为空 */
+const RULES_CONTROLS = ['rules-block', 'rules-auto', 'rules-always', 'rules-never'];
+const ROUTING_CONTROLS = ['routingEnabled', 'routingShortMax', 'routingLongMin', 'routingMetric', 'routingShortModel', 'routingLongModel'];
+
 function persist(patch) {
   const run = async () => {
     const current = await loadSettings();
     const next = { ...current, ...patch };
     // 规则/路由表单在页面上时，仅当 patch 未显式提供对应字段才从 DOM 补齐，避免导入/同步时覆盖新规则
-    if ($('section-rules') && !Object.prototype.hasOwnProperty.call(patch, 'rules')) {
+    if ($('section-rules') && !Object.prototype.hasOwnProperty.call(patch, 'rules') && RULES_CONTROLS.every((id) => $(id))) {
       next.rules = collectRules();
     }
-    if ($('section-routing') && !Object.prototype.hasOwnProperty.call(patch, 'modelRouting')) {
+    if ($('section-routing') && !Object.prototype.hasOwnProperty.call(patch, 'modelRouting') && ROUTING_CONTROLS.every((id) => $(id))) {
       next.modelRouting = collectRouting(next.models);
     }
     if (next.models.length && !next.models.some((m) => m.id === next.activeModelId)) {

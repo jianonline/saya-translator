@@ -61,6 +61,7 @@ jobs:
         run: |
           node tools/verify.mjs
           node tools/verify-image.mjs
+          node tools/verify-unit.mjs
 
       - name: 准备打包目录
         run: |

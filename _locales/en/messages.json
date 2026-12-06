@@ -134,6 +134,9 @@
       }
     }
   },
+  "cToastLowCoverage": {
+    "message": "Some segments were skipped after retrying — check the console"
+  },
   "cToastRestored": {
     "message": "Original text restored"
   },

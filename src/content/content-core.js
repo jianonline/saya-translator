@@ -133,7 +133,9 @@
 
       pending.touch?.(); // 有进度就说明后台还活着，把超时窗口往后推
 
-      if (msg.type === 'delta') {
+      if (msg.type === 'warning') {
+        pending.onWarning?.(msg.reason);
+      } else if (msg.type === 'delta') {
         pending.onDelta?.(msg.delta);
       } else if (msg.type === 'progress') {
         pending.onProgress?.(msg.stage);
@@ -247,7 +249,6 @@
   S.SKIP_TAGS = SKIP_TAGS;
   S.PORT_NAME = PORT_NAME;
   S.defaultTargetLang = defaultTargetLang;
-  S.applySharedSettings = applySharedSettings;
   S.loadSettings = loadSettings;
   S.ensurePort = ensurePort;
   S.request = request;
