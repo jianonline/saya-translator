@@ -246,9 +246,18 @@ export function buildWebdavFileUrl(baseUrl, filename = DEFAULT_WEBDAV_FILENAME) 
     err.code = 'INVALID_WEBDAV_URL';
     throw err;
   }
-  if (/\.json$/i.test(raw)) return raw;
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    const err = new Error('INVALID_WEBDAV_URL');
+    err.code = 'INVALID_WEBDAV_URL';
+    throw err;
+  }
+  if (/\.json$/i.test(parsed.pathname)) return raw;
   const cleanName = String(filename || '').trim().replace(/^\/+/, '') || DEFAULT_WEBDAV_FILENAME;
-  return `${raw.replace(/\/+$/, '')}/${cleanName}`;
+  parsed.pathname = `${parsed.pathname.replace(/\/+$/, '')}/${cleanName}`;
+  return parsed.toString();
 }
 
 /** 构造支持 UTF-8 字符的 HTTP Basic Auth 请求头 */

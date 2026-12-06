@@ -453,6 +453,34 @@
     }
   }
 
+  function scheduleDynamicScan(root) {
+    if (!state.pageActive || state.blocked || !state.settings.dynamicTranslate) return;
+    if (!root || !root.isConnected || isOwnNode(root)) return;
+    dynamic.pendingRoots.add(root);
+    if (!dynamic.mutationTimer) {
+      dynamic.mutationTimer = setTimeout(flushPendingRoots, 450);
+    }
+  }
+
+  /** <details> 展开或 Tab/折叠面板点击切显时，低频补扫新露出区域（已有 __sayaApplied 自动跳过） */
+  function onDynamicToggle(event) {
+    const target = event.target;
+    if (target?.tagName === 'DETAILS' && target.open) {
+      scheduleDynamicScan(target);
+    }
+  }
+
+  function onDynamicRevealClick(event) {
+    if (!state.pageActive || state.blocked || !state.settings.dynamicTranslate) return;
+    const target = event.target;
+    if (isOwnNode(target)) return;
+    const trigger = target?.closest?.('[role="tab"], [aria-expanded], summary, button');
+    if (!trigger) return;
+    const controlsId = trigger.getAttribute?.('aria-controls');
+    const controlled = controlsId ? document.getElementById(controlsId) : null;
+    scheduleDynamicScan(controlled || document.body);
+  }
+
   function startDynamicObserver() {
     if (!IS_TOP || !document.body || state.blocked || !state.settings.dynamicTranslate) return;
     if (dynamic.mutationObserver) return;
@@ -505,6 +533,8 @@
     if (!dynamic.visibilityBound) {
       dynamic.visibilityBound = true;
       document.addEventListener('visibilitychange', onDynamicVisibilityChange);
+      document.addEventListener('toggle', onDynamicToggle, true);
+      document.addEventListener('click', onDynamicRevealClick, true);
     }
   }
 
@@ -542,6 +572,8 @@
     if (dynamic.visibilityBound) {
       dynamic.visibilityBound = false;
       document.removeEventListener('visibilitychange', onDynamicVisibilityChange);
+      document.removeEventListener('toggle', onDynamicToggle, true);
+      document.removeEventListener('click', onDynamicRevealClick, true);
     }
   }
 
@@ -600,6 +632,7 @@
 
     const texts = units.map((u) => u.text);
     let done = 0;
+    let hadLowCoverage = false;
     if (!silent) toast(t('cToastStart', [String(texts.length)]));
 
     try {
@@ -615,11 +648,17 @@
         },
         onWarning: () => {
           if (epoch !== state.pageEpoch) return;
-          toast(t('cToastLowCoverage'));
+          // 先记账，待本轮结束合并展示，避免被紧随其后的进度 Toast 瞬间覆盖
+          hadLowCoverage = true;
         },
       });
-      if (epoch === state.pageEpoch && !silent) {
-        toast(t('cToastDone', [String(done), String(texts.length)]));
+      if (epoch === state.pageEpoch) {
+        if (!silent) {
+          const doneMsg = t('cToastDone', [String(done), String(texts.length)]);
+          toast(hadLowCoverage ? `${doneMsg} · ${t('cToastLowCoverage')}` : doneMsg, hadLowCoverage);
+        } else if (hadLowCoverage) {
+          toast(t('cToastLowCoverage'), true);
+        }
       }
       return { ok: true };
     } catch (err) {
@@ -645,7 +684,7 @@
     }
   }
 
-  async function translatePage() {
+  async function translatePage({ retranslate = false } = {}) {
     if (!IS_TOP) return;
     await ensureReady();
     if (state.blocked) {
@@ -655,6 +694,9 @@
     if (state.busy) {
       toast(t('cToastBusy'));
       return;
+    }
+    if (retranslate && countConnectedApplied() > 0) {
+      restorePage();
     }
 
     // 已经插入译文的块/节点不再送一次，否则第二次点会重复请求、还显示假的完成数
@@ -734,7 +776,7 @@
         return undefined;
       }
       // 立即回包，popup 不用干等整页翻完
-      translatePage().catch(() => {});
+      translatePage({ retranslate: msg.retranslate === true }).catch(() => {});
       sendResponse({ ok: true });
       return undefined;
     }
@@ -846,6 +888,7 @@
   async function ensureReady() {
     await Promise.all([settingsReady, bootReady]);
   }
-  // 暴露给 content-ui.js 调用的启动就绪接口
+  // 暴露给其他模块调用的生命周期接口
   S.ensureReady = ensureReady;
+  S.stopDynamicObserver = stopDynamicObserver;
 })();

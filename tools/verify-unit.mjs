@@ -238,7 +238,15 @@ check(shards.sayaSyncMeta.includeKeys === false, '默认分片剔除 Key', shard
 const unpacked = sync.unpackFromChromeSync(shards);
 check(unpacked?.settings?.activeModelId === 'm1' && unpacked.settings.providers[0].apiKey === '', '分片往返还原', { activeModelId: unpacked?.settings?.activeModelId, key: unpacked?.settings?.providers?.[0]?.apiKey });
 
-console.log('\n[5/5] cache：键稳定性与字段敏感性');
+console.log('\n[5/5] cache 与 llm：缓存键稳定性与推理模型识别');
+const llm = await import(pathToFileURL(path.join(tmp, 'src/background/llm.mjs')));
+check(llm.isReasoningModel('o3-mini') === true, 'o3-mini 识别为推理模型');
+check(llm.isReasoningModel('openai/o3-mini') === true, '带前缀 openai/o3-mini 识别为推理模型');
+check(llm.isReasoningModel('openai/gpt-5-mini') === true, '带前缀 openai/gpt-5-mini 识别为推理模型');
+check(llm.isReasoningModel('deepseek-ai/DeepSeek-R1') === true, 'deepseek-ai/DeepSeek-R1 识别为推理模型');
+check(llm.isReasoningModel('Qwen/QwQ-32B') === true, 'Qwen/QwQ-32B 识别为推理模型');
+check(llm.isReasoningModel('deepseek-chat') === false, 'deepseek-chat 为普通模型');
+
 const baseCfg = {
   model: 'm1', apiKey: 'k1', targetLang: '简体中文', sourceLang: '自动识别',
   apiBaseUrl: 'https://x', glossary: '', extraPrompt: '', temperature: 0.2,
@@ -250,16 +258,14 @@ check(k1 === k1Again, '相同输入生成相同键', k1);
 
 const kModel = cache.cacheKey('text', { ...baseCfg, model: 'm2' });
 check(kModel !== k1, '换模型键不同', null);
-const kKey = cache.cacheKey('text', { ...baseCfg, apiKey: 'k2' });
-check(kKey !== k1, '换 Key 键不同', null);
 const kTemp = cache.cacheKey('text', { ...baseCfg, temperature: 0.5 });
 check(kTemp !== k1, '换 temperature 键不同', null);
-const kTimeout = cache.cacheKey('text', { ...baseCfg, timeoutMs: 30000 });
-check(kTimeout !== k1, '换 timeoutMs 键不同', null);
-const kRouting = cache.cacheKey('text', { ...baseCfg, modelRouting: { enabled: true, shortModelId: 'm2' } });
-check(kRouting !== k1, '换路由配置键不同', null);
 const kText = cache.cacheKey('different', baseCfg);
 check(kText !== k1, '换原文键不同', null);
+check(cache.cacheKey('text', { ...baseCfg, stream: false }) === k1, 'stream 切换不击穿缓存');
+check(cache.cacheKey('text', { ...baseCfg, timeoutMs: 30000 }) === k1, 'timeoutMs 改动不击穿缓存');
+check(cache.cacheKey('text', { ...baseCfg, apiKey: 'k2' }) === k1, 'apiKey 轮换不击穿缓存');
+check(cache.cacheKey('text', { ...baseCfg, modelRouting: { enabled: true, shortModelId: 'm2' } }) === k1, '路由阈值改动不击穿缓存');
 
 console.log(failed === 0 ? '\n全部通过 ✓' : `\n${failed} 项失败 ✗`);
 process.exit(failed === 0 ? 0 : 1);

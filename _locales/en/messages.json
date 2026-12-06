@@ -816,6 +816,9 @@
   "pTranslatePage": {
     "message": "Translate page"
   },
+  "pRetranslatePage": {
+    "message": "Re-translate"
+  },
   "pRestore": {
     "message": "Restore"
   },

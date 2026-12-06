@@ -392,6 +392,18 @@ function normalizeBox(box, imageWidth, imageHeight) {
   return { box: { x, y, w, h }, adjusted };
 }
 
+function extractVisionEntries(root) {
+  if (Array.isArray(root)) return { entries: root, shapeRepaired: true, explicitEmpty: false };
+  if (Array.isArray(root.texts)) return { entries: root.texts, shapeRepaired: false, explicitEmpty: root.texts.length === 0 };
+  if (Array.isArray(root.items)) return { entries: root.items, shapeRepaired: true, explicitEmpty: root.items.length === 0 };
+  if (Array.isArray(root.results)) return { entries: root.results, shapeRepaired: true, explicitEmpty: root.results.length === 0 };
+  if (Array.isArray(root.translations)) return { entries: root.translations, shapeRepaired: true, explicitEmpty: root.translations.length === 0 };
+  if (typeof root.translation === 'string' || typeof root.text === 'string') {
+    return { entries: [root], shapeRepaired: true, explicitEmpty: false };
+  }
+  return { entries: [], shapeRepaired: false, explicitEmpty: false };
+}
+
 /**
  * 容错解析模型输出。
  *
@@ -404,70 +416,55 @@ export function parseVisionResult(text, { imageWidth, imageHeight } = {}) {
   const raw = typeof text === 'string' ? text : '';
   if (!raw.trim()) return { items: [], repaired: false };
 
-  let root = null;
-  let used = '';
-  for (const candidate of collectJsonCandidates(raw)) {
+  // 先剥离推理模型的 <think>...</think> 思考块，避免块内的示例坐标数组干扰 JSON 提取
+  const cleanedRaw = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  if (!cleanedRaw) return { items: [], repaired: false };
+
+  let emptyFallback = null;
+
+  for (const candidate of collectJsonCandidates(cleanedRaw)) {
+    let root;
     try {
       const value = JSON.parse(candidate);
-      if (value && typeof value === 'object') {
-        root = value;
-        used = candidate;
-        break;
-      }
+      if (!value || typeof value !== 'object') continue;
+      root = value;
     } catch {
-      /* 不是合法 JSON，继续试下一个候选 */
+      continue;
+    }
+
+    const { entries, shapeRepaired, explicitEmpty } = extractVisionEntries(root);
+    const items = [];
+    let boxRepaired = false;
+
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+
+      const translation = typeof entry.translation === 'string' ? entry.translation.trim() : '';
+      if (!translation) continue; // 缺译文或空串：丢弃
+
+      const sourceText = entry.text == null ? '' : String(entry.text).trim();
+      const normalized = normalizeBox(
+        entry.box ?? entry.bbox ?? entry.rect ?? entry.region,
+        imageWidth,
+        imageHeight
+      );
+      if (!normalized) continue; // 没有可用 box，或宽高 <= 0：丢弃
+
+      if (normalized.adjusted) boxRepaired = true;
+      items.push({ text: sourceText, translation, box: normalized.box });
+    }
+
+    const repaired = candidate !== raw.trim() || shapeRepaired || boxRepaired;
+    if (items.length > 0) {
+      return { items, repaired };
+    }
+    // 记录显式空结果（如 {"texts":[]}），但继续尝试后续候选，防止前言里的 [0.1,0.2,0.3,0.4] 提前截断
+    if (explicitEmpty && !emptyFallback) {
+      emptyFallback = { items: [], repaired };
     }
   }
-  if (!root) return { items: [], repaired: false };
 
-  let entries;
-  let shapeRepaired = false;
-  if (Array.isArray(root)) {
-    entries = root;
-    shapeRepaired = true;
-  } else if (Array.isArray(root.texts)) {
-    entries = root.texts;
-  } else if (Array.isArray(root.items)) {
-    entries = root.items;
-    shapeRepaired = true;
-  } else if (Array.isArray(root.results)) {
-    entries = root.results;
-    shapeRepaired = true;
-  } else if (Array.isArray(root.translations)) {
-    entries = root.translations;
-    shapeRepaired = true;
-  } else if (typeof root.translation === 'string' || typeof root.text === 'string') {
-    entries = [root];
-    shapeRepaired = true;
-  } else {
-    entries = [];
-  }
-
-  const items = [];
-  let boxRepaired = false;
-
-  for (const entry of entries) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-
-    const translation = typeof entry.translation === 'string' ? entry.translation.trim() : '';
-    if (!translation) continue; // 缺译文或空串：丢弃
-
-    const sourceText = entry.text == null ? '' : String(entry.text).trim();
-    const normalized = normalizeBox(
-      entry.box ?? entry.bbox ?? entry.rect ?? entry.region,
-      imageWidth,
-      imageHeight
-    );
-    if (!normalized) continue; // 没有可用 box，或宽高 <= 0：丢弃
-
-    if (normalized.adjusted) boxRepaired = true;
-    items.push({ text: sourceText, translation, box: normalized.box });
-  }
-
-  return {
-    items,
-    repaired: used !== raw.trim() || shapeRepaired || boxRepaired,
-  };
+  return emptyFallback || { items: [], repaired: false };
 }
 
 /**

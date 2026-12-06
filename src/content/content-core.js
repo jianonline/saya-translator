@@ -79,6 +79,9 @@
   /* 设置                                                                */
   /* ================================================================== */
 
+  // 提前初始化共享命名空间，确保 applySharedSettings 等回调能安全访问其他模块导出的钩子
+  const S = (window.__saya = window.__saya || {});
+
   function applySharedSettings(settings) {
     state.settings.autoBubble = settings.autoBubble !== false;
     state.settings.dynamicTranslate = settings.dynamicTranslate !== false;
@@ -91,7 +94,7 @@
     state.settings.imageMinSide = Math.max(16, Number(settings.imageMinSide) || 80);
     const opacity = Number(settings.imageOverlayOpacity);
     state.settings.imageOverlayOpacity = Number.isFinite(opacity) ? opacity : 0.92;
-    if (!state.settings.dynamicTranslate) stopDynamicObserver();
+    if (!state.settings.dynamicTranslate) S.stopDynamicObserver?.();
   }
 
   async function loadSettings() {
@@ -240,7 +243,6 @@
   }
 
   // 暴露给其他 content scripts 的共享运行时
-  const S = (window.__saya = window.__saya || {});
   S.state = state;
   S.t = t;
   S.IS_TOP = IS_TOP;

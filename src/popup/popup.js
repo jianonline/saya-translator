@@ -104,12 +104,15 @@ function renderStatus() {
     ? ` · ${t('pAutoRouteBadge')}`
     : '';
 
+  const translateLabel = $('translatePage')?.querySelector('[data-i18n]');
   if (pageStatus?.translated > 0) {
     node.className = 'status';
     node.textContent = t('pStatusTranslated', [String(pageStatus.translated), settings.targetLang]) + routeSuffix;
+    if (translateLabel) translateLabel.textContent = t('pRetranslatePage');
     return;
   }
 
+  if (translateLabel) translateLabel.textContent = t('pTranslatePage');
   node.className = 'status';
   node.textContent = t('pReady', [settings.targetLang]) + routeSuffix;
 }
@@ -131,17 +134,18 @@ function showToast(text) {
 /* 页面动作                                                            */
 /* ------------------------------------------------------------------ */
 
-async function sendToTab(type) {
+async function sendToTab(type, extra = {}) {
   if (!activeTab?.id) throw new Error(t('pNoActiveTab'));
+  const payload = { type, ...extra };
   try {
-    return await chrome.tabs.sendMessage(activeTab.id, { type }, { frameId: 0 });
+    return await chrome.tabs.sendMessage(activeTab.id, payload, { frameId: 0 });
   } catch (err) {
     // 安装前已打开的普通网页尚未注入内容脚本时，自动补注入一次
     if (!/^https?:/i.test(activeTab.url || '')) throw err;
     const target = { tabId: activeTab.id, frameIds: [0] };
     await chrome.scripting.insertCSS({ target, files: ['src/content/content.css'] });
     await chrome.scripting.executeScript({ target, files: ['src/content/content-core.js', 'src/content/content-ui.js', 'src/content/content-images.js', 'src/content/content-page.js'] });
-    return chrome.tabs.sendMessage(activeTab.id, { type }, { frameId: 0 });
+    return chrome.tabs.sendMessage(activeTab.id, payload, { frameId: 0 });
   }
 }
 
@@ -209,7 +213,7 @@ async function init() {
     const btn = $('translatePage');
     btn.disabled = true;
     try {
-      await sendToTab('translate-page');
+      await sendToTab('translate-page', { retranslate: Boolean(pageStatus?.translated > 0) });
       window.close();
     } catch {
       btn.disabled = false;

@@ -184,6 +184,16 @@ console.log('\n[8/9] 其他可接受的根结构');
 
   const wrapped = parseVisionResult('前言 {"translation":"丙","text":"c","box":{"x":0.1,"y":0.1,"w":0.2,"h":0.2}} 后记');
   check(wrapped.items.length === 1 && wrapped.items[0].translation === '丙', '夹带说明的单条对象也能解析', wrapped.items);
+
+  const thinkWithBox = parseVisionResult(
+    '<think>坐标大概在 [0.1, 0.2, 0.3, 0.4] 附近</think>\n{"texts":[{"text":"Exit","translation":"出口","box":[0.1,0.2,0.3,0.4]}]}'
+  );
+  check(thinkWithBox.items.length === 1 && thinkWithBox.items[0].translation === '出口', '剥离 <think> 内示例数组后正确解析译文', thinkWithBox);
+
+  const proseWithArray = parseVisionResult(
+    '按 [0.1, 0.2, 0.3, 0.4] 格式输出：\n{"texts":[{"text":"Open","translation":"营业中","box":[0.2,0.2,0.4,0.1]}]}'
+  );
+  check(proseWithArray.items.length === 1 && proseWithArray.items[0].translation === '营业中', '前言含示例坐标数组时不截断真正 JSON', proseWithArray);
 }
 
 console.log('\n[9/9] 消息体与图片加载');

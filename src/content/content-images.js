@@ -42,14 +42,130 @@
   let imageRepositionRaf = 0;
   let imageListenersBound = false;
 
-  function applyBoxPosition(node, box, rect) {
-    const left = rect.left + window.scrollX;
-    const top = rect.top + window.scrollY;
-    node.style.left = `${left + box.x * rect.width}px`;
-    node.style.top = `${top + box.y * rect.height}px`;
-    node.style.width = `${Math.max(10, box.w * rect.width)}px`;
-    node.style.height = `${Math.max(10, box.h * rect.height)}px`;
-    node.style.fontSize = `${Math.max(8, Math.min(22, box.h * rect.height * 0.62))}px`;
+  const CLIP_OVERFLOWS = new Set(['hidden', 'scroll', 'auto', 'clip']);
+
+  /** 计算 object-fit 下图片内容在元素盒内的实际绘制区域（视口坐标） */
+  function getRenderedImageRect(img, rect) {
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    if (!nw || !nh || !rect.width || !rect.height) return rect;
+
+    const style = getComputedStyle(img);
+    const fit = style.objectFit || 'fill';
+    if (fit === 'fill') return rect;
+
+    let drawW = rect.width;
+    let drawH = rect.height;
+    const imgRatio = nw / nh;
+    const boxRatio = rect.width / rect.height;
+
+    if (fit === 'contain' || (fit === 'scale-down' && (nw > rect.width || nh > rect.height))) {
+      if (imgRatio > boxRatio) {
+        drawW = rect.width;
+        drawH = rect.width / imgRatio;
+      } else {
+        drawH = rect.height;
+        drawW = rect.height * imgRatio;
+      }
+    } else if (fit === 'cover') {
+      if (imgRatio > boxRatio) {
+        drawH = rect.height;
+        drawW = rect.height * imgRatio;
+      } else {
+        drawW = rect.width;
+        drawH = rect.width / imgRatio;
+      }
+    } else if (fit === 'none' || fit === 'scale-down') {
+      drawW = nw;
+      drawH = nh;
+    }
+
+    const pos = String(style.objectPosition || '50% 50%').trim().split(/\s+/);
+    const parseRatio = (token, axis) => {
+      if (!token || token === 'center') return 0.5;
+      if (token === 'left' || token === 'top') return 0;
+      if (token === 'right' || token === 'bottom') return 1;
+      if (token.endsWith('%')) {
+        const pct = parseFloat(token);
+        return Number.isFinite(pct) ? pct / 100 : 0.5;
+      }
+      if (token.endsWith('px')) {
+        const px = parseFloat(token);
+        const span = axis === 'x' ? rect.width - drawW : rect.height - drawH;
+        if (Number.isFinite(px) && span !== 0) return px / span;
+      }
+      return 0.5;
+    };
+
+    const rx = parseRatio(pos[0], 'x');
+    const ry = parseRatio(pos[1] ?? pos[0], 'y');
+    const left = rect.left + (rect.width - drawW) * rx;
+    const top = rect.top + (rect.height - drawH) * ry;
+    return {
+      left,
+      top,
+      right: left + drawW,
+      bottom: top + drawH,
+      width: drawW,
+      height: drawH,
+    };
+  }
+
+  /** 计算图片受祖先滚动/裁剪容器限制后的可见视口区域 */
+  function getVisibleClipRect(img, baseRect) {
+    let left = baseRect.left;
+    let top = baseRect.top;
+    let right = baseRect.right;
+    let bottom = baseRect.bottom;
+
+    let parent = img.parentElement;
+    while (parent && parent !== document.documentElement) {
+      const style = getComputedStyle(parent);
+      if (
+        CLIP_OVERFLOWS.has(style.overflow)
+        || CLIP_OVERFLOWS.has(style.overflowX)
+        || CLIP_OVERFLOWS.has(style.overflowY)
+      ) {
+        const pr = parent.getBoundingClientRect();
+        left = Math.max(left, pr.left);
+        top = Math.max(top, pr.top);
+        right = Math.min(right, pr.right);
+        bottom = Math.min(bottom, pr.bottom);
+        if (right <= left || bottom <= top) return null;
+      }
+      parent = parent.parentElement;
+    }
+    return { left, top, right, bottom };
+  }
+
+  function applyBoxPosition(node, box, contentRect, clipRect) {
+    const bx = contentRect.left + box.x * contentRect.width;
+    const by = contentRect.top + box.y * contentRect.height;
+    const bw = Math.max(10, box.w * contentRect.width);
+    const bh = Math.max(10, box.h * contentRect.height);
+
+    if (clipRect) {
+      if (bx + bw <= clipRect.left || bx >= clipRect.right || by + bh <= clipRect.top || by >= clipRect.bottom) {
+        node.style.display = 'none';
+        return;
+      }
+      const cTop = Math.max(0, clipRect.top - by);
+      const cRight = Math.max(0, bx + bw - clipRect.right);
+      const cBottom = Math.max(0, by + bh - clipRect.bottom);
+      const cLeft = Math.max(0, clipRect.left - bx);
+      node.style.clipPath = (cTop || cRight || cBottom || cLeft)
+        ? `inset(${cTop}px ${cRight}px ${cBottom}px ${cLeft}px)`
+        : '';
+    } else {
+      node.style.clipPath = '';
+    }
+
+    node.style.display = '';
+    node.style.left = `${bx + window.scrollX}px`;
+    node.style.top = `${by + window.scrollY}px`;
+    node.style.width = `${bw}px`;
+    node.style.height = `${bh}px`;
+    node.style.fontSize = `${Math.max(8, Math.min(22, bh * 0.62))}px`;
   }
 
   function repositionImageOverlays() {
@@ -59,13 +175,14 @@
       const visible = entry.img?.isConnected;
       const rect = visible ? entry.img.getBoundingClientRect() : null;
       const valid = Boolean(rect && rect.width > 0 && rect.height > 0);
+      const contentRect = valid ? getRenderedImageRect(entry.img, rect) : null;
+      const clipRect = valid ? getVisibleClipRect(entry.img, rect) : null;
       for (const { node, box } of entry.items) {
-        if (!valid) {
+        if (!valid || !clipRect) {
           node.style.display = 'none';
           continue;
         }
-        node.style.display = '';
-        applyBoxPosition(node, box, rect);
+        applyBoxPosition(node, box, contentRect, clipRect);
       }
     }
   }
@@ -117,6 +234,8 @@
     const rect = img.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
+    const contentRect = getRenderedImageRect(img, rect);
+    const clipRect = getVisibleClipRect(img, rect);
     const layer = ensureImageLayer();
     const overlayItems = [];
 
@@ -126,7 +245,8 @@
       node.className = 'saya-image-box';
       node.setAttribute('translate', 'no');
       node.textContent = entry.translation;
-      applyBoxPosition(node, box, rect);
+      if (clipRect) applyBoxPosition(node, box, contentRect, clipRect);
+      else node.style.display = 'none';
       node.style.opacity = String(state.settings.imageOverlayOpacity);
       layer.appendChild(node);
       overlayItems.push({ node, box });

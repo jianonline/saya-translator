@@ -69,13 +69,70 @@ function syntaxCheck(file, kind) {
 for (const rel of esmFiles) syntaxCheck(copied[rel], 'esm');
 for (const rel of CLASSIC) syntaxCheck(path.join(root, rel), 'classic');
 
-// 经典脚本用 vm 再解析一遍（--check 对 .js 已是真校验，这里只是双保险）
+// 经典脚本用 vm 再解析一遍，并在最小浏览器沙箱里按 manifest 顺序执行，捕获跨 IIFE 未定义符号
 for (const rel of CLASSIC) {
   try {
     new vm.Script(fs.readFileSync(path.join(root, rel), 'utf8'), { filename: rel });
   } catch (err) {
     bad(`vm 解析失败 ${rel}`, err.message);
   }
+}
+
+try {
+  const storageListeners = [];
+  const noop = () => {};
+  const sandbox = {
+    console,
+    setTimeout,
+    clearTimeout,
+    Promise,
+    Map,
+    Set,
+    WeakMap,
+    DOMException,
+    URL,
+    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
+    navigator: { language: 'zh-CN' },
+    location: { href: 'https://example.com/' },
+    document: {
+      documentElement: { lang: 'en', appendChild: noop },
+      body: null,
+      hidden: false,
+      addEventListener: noop,
+      removeEventListener: noop,
+      querySelectorAll: () => [],
+      images: [],
+    },
+    chrome: {
+      i18n: { getMessage: (k) => k, getUILanguage: () => 'zh-CN' },
+      storage: {
+        local: { get: async () => ({}) },
+        onChanged: { addListener: (fn) => storageListeners.push(fn) },
+      },
+      runtime: {
+        onMessage: { addListener: noop },
+        sendMessage: async () => ({ blocked: false, autoTranslate: false }),
+        connect: () => ({ onMessage: { addListener: noop }, onDisconnect: { addListener: noop }, postMessage: noop }),
+      },
+    },
+    addEventListener: noop,
+    removeEventListener: noop,
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  sandbox.top = sandbox;
+  sandbox.globalThis = sandbox;
+  const ctx = vm.createContext(sandbox);
+  for (const rel of CLASSIC) {
+    new vm.Script(fs.readFileSync(path.join(root, rel), 'utf8'), { filename: rel }).runInContext(ctx);
+  }
+  check(typeof sandbox.__saya?.stopDynamicObserver === 'function', 'content 脚本沙箱：window.__saya.stopDynamicObserver 已导出');
+  for (const fn of storageListeners) {
+    fn({ settings: { newValue: { dynamicTranslate: false } } }, 'local');
+  }
+  ok('content 脚本沙箱：关闭 dynamicTranslate 跨模块调用无异常');
+} catch (err) {
+  bad('content 脚本沙箱运行失败', err?.stack || err);
 }
 
 // ---------------------------------------------------------------- 2. manifest

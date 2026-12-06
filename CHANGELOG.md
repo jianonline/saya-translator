@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.4 · 2026-12-06
+
+### 中文（Chinese）
+
+- **修复动态续翻跨模块崩溃**：`content-page.js` 导出 `stopDynamicObserver` 到 `window.__saya`，修复在设置页关闭动态续翻时 `content-core.js` 抛出 `ReferenceError` 且观察器无法停止的问题。
+- **缓存真 LRU 与去击穿**：`cacheKey` 移除 `stream`/`timeoutMs`/`modelRouting`/`apiKey`，解决批处理兜底逐段翻译与划词/输入框之间的缓存击穿；`cache.get()` 命中刷新访问时间实现真正 LRU，并串行化落盘队列避免并发写入覆盖。
+- **低覆盖告警准确化**：仅在逐段补齐后仍存在未译段落时才上报低覆盖告警，并合并到整页完成 Toast 展示，避免补齐成功误报或被进度提示瞬间覆盖。
+- **视觉解析与推理模型加固**：`parseVisionResult` 解析前剥离 `<think>` 块且不被前言示例数组提前截断；`isReasoningModel` 兼容带厂商前缀的模型名（如 `openai/o3-mini`、`deepseek-ai/DeepSeek-R1`、`Qwen/QwQ-32B`）。
+- **交互与边界优化**：Popup 在页面已翻译时支持一键「重新翻译」；图片译文底板支持 `object-fit` 实际绘制框与祖先滚动容器裁剪；动态续翻补充 `<details>` / Tab 显隐切换低频补扫；修复 WebDAV 带查询参数 URL 拼接以及选项页 `beforeunload` / 跨标签页规则同步。
+- **沙箱自检加固**：`tools/verify.mjs` 新增 4 个内容脚本的最小浏览器沙箱运行检查，提前捕获跨 IIFE 未定义引用。
+
+### English
+
+- **Fix dynamic observer cross-module crash**: exported `stopDynamicObserver` onto `window.__saya` from `content-page.js`, fixing an uncaught `ReferenceError` in `content-core.js` when toggling dynamic translation off.
+- **True LRU cache & hit consistency**: dropped `stream`, `timeoutMs`, `modelRouting`, and `apiKey` from `cacheKey` to prevent cache misses between batch fallback, selection, and input translation; `cache.get()` now refreshes access timestamps for true LRU, and disk flushes are serialized.
+- **Accurate low-coverage alerts**: low-coverage warnings now fire only when segments remain untranslated after individual fallback retries, and are merged into the completion toast so progress toasts no longer overwrite them.
+- **Vision parsing & reasoning model detection**: `parseVisionResult` strips `<think>` blocks and ignores stray coordinate arrays in prose before the real JSON; `isReasoningModel` now supports provider-prefixed names (`openai/o3-mini`, `deepseek-ai/DeepSeek-R1`, `Qwen/QwQ-32B`).
+- **UX & edge-case improvements**: one-click "Re-translate" in Popup on already-translated pages; `object-fit` box alignment and ancestor scroll-container clipping for image overlays; `<details>` / tab reveal scanning in dynamic translation; fixed WebDAV URLs with query strings and Options `beforeunload` / cross-tab rule sync.
+- **Sandbox verification**: `tools/verify.mjs` now executes all 4 split content scripts in a minimal VM sandbox to catch cross-IIFE reference errors in CI.
+
 ## v1.0.3 · 2026-12-06
 
 ### 中文（Chinese）

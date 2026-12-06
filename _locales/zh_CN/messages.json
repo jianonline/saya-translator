@@ -816,6 +816,9 @@
   "pTranslatePage": {
     "message": "翻译本页"
   },
+  "pRetranslatePage": {
+    "message": "重新翻译"
+  },
   "pRestore": {
     "message": "还原"
   },

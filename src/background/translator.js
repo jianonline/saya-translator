@@ -212,7 +212,7 @@ export function parseBatchOutput(raw, expected, sources = []) {
 }
 
 /** 请求一个批次，返回 Map<原始索引, 译文> */
-async function requestBatch(indices, texts, settings, signal, onWarning) {
+async function requestBatch(indices, texts, settings, signal) {
   const items = indices.map((index) => ({ index, text: normalizeSource(texts[index]) }));
   const userContent = items.map((item, i) => `<<<${i + 1}>>> ${item.text}`).join('\n');
   const messages = [
@@ -223,9 +223,7 @@ async function requestBatch(indices, texts, settings, signal, onWarning) {
   const raw = await chatCompletion({ settings, messages, signal, stream: false });
   const parsed = parseBatchOutput(raw, items.length, items.map((item) => item.text));
   if (parsed.size < items.length) {
-    const msg = `[saya] 批量响应覆盖不足：${parsed.size}/${items.length} 段，其余将逐段补齐`;
-    console.warn(msg);
-    onWarning?.('low-coverage', msg);
+    console.warn(`[saya] 批量响应覆盖不足：${parsed.size}/${items.length} 段，其余将逐段补齐`);
   }
 
   const out = new Map();
@@ -306,12 +304,15 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
   if (!missing.length) return toResults(out);
   if (missing.length === 1) {
     await fillIndividually(missing, texts, settings, out, signal);
+    if (!out.has(missing[0])) {
+      onWarning?.('low-coverage', '[saya] 单段翻译重试后仍未返回有效译文');
+    }
     return toResults(out);
   }
 
   const newlyTranslated = [];
   const runBatch = async () => {
-    const parsed = await requestBatch(missing, texts, settings, signal, onWarning);
+    const parsed = await requestBatch(missing, texts, settings, signal);
     const leftovers = [];
     for (const index of missing) {
       const value = parsed.get(index);
@@ -337,6 +338,14 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
       // 整批失败（例如模型不认格式）→ 逐段重来（fillIndividually 内部已各自写缓存）
       await fillIndividually(missing, texts, settings, out, signal);
     }
+  }
+
+  // 只有在逐段补齐后仍存在缺失段落时才上报低覆盖告警，避免补齐成功却误报
+  const unresolvedCount = missing.filter((idx) => !out.has(idx)).length;
+  if (unresolvedCount > 0) {
+    const msg = `[saya] 部分段落逐段补齐后仍未完成：缺失 ${unresolvedCount}/${missing.length} 段`;
+    console.warn(msg);
+    onWarning?.('low-coverage', msg);
   }
 
   // 只把本批新译出的结果回写缓存，并 await 完成后再返回，确保上层 flush() 不会漏掉最后一批

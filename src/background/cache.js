@@ -12,6 +12,7 @@ const MAX_CACHE_BYTES = 4 * 1024 * 1024;
 let memory = null;          // Map<string, {v: string, t: number}>
 let loadPromise = null;     // 防止并发冷启动互相覆盖 memory
 let flushTimer = null;
+let flushChain = Promise.resolve(); // 串行落盘队列，防止并发 flush 旧快照覆盖新写入
 let dirtyCount = 0;
 // 增量估算总字节数，让 put 在未超阈值时零开销（跳过全量 sort）
 let cachedBytes = 0;
@@ -29,20 +30,20 @@ function hash(str) {
   return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}_${str.length.toString(36)}`;
 }
 
-/** 缓存键：换模型 / Key / 目标语言 / 源语言 / 接口 / 术语表 / 追加提示词 / 采样与路由配置都会自然失效 */
+/**
+ * 缓存键：只纳入真正影响译文结果的字段（模型 / 目标语言 / 源语言 / 接口 / 术语表 / 追加提示词 / 温度）。
+ * 不纳入 stream / timeoutMs / modelRouting / apiKey，避免流式划词与非流式批处理/兜底逐段翻译
+ * 互相击穿缓存，也避免调整超时或路由阈值导致已有译文全部失效。
+ */
 export function cacheKey(text, settings) {
   return hash([
     settings.model || '',
-    settings.apiKey || '',
     settings.targetLang || '',
     settings.sourceLang || '',
     settings.apiBaseUrl || '',
     settings.glossary || '',
     settings.extraPrompt || '',
     settings.temperature ?? '',
-    settings.timeoutMs ?? '',
-    settings.stream !== false ? '1' : '0',
-    settings.modelRouting ? JSON.stringify(settings.modelRouting) : '',
     text,
   ].join('\u0001'));
 }
@@ -54,7 +55,7 @@ function estimateBytes(map) {
   return bytes;
 }
 
-/** 按时间从旧到新淘汰，直到总量低于上限 */
+/** 按最近访问/写入时间从旧到新淘汰（LRU），直到总量低于上限 */
 function pruneBytes(map, maxBytes) {
   let total = estimateBytes(map);
   if (total <= maxBytes) return;
@@ -94,42 +95,55 @@ function prune(map, max) {
 
 function scheduleFlush() {
   dirtyCount++;
-  if (dirtyCount >= FLUSH_EVERY) return flushNow();
+  if (dirtyCount >= FLUSH_EVERY) {
+    void flushNow();
+    return;
+  }
   if (flushTimer) return;
-  flushTimer = setTimeout(flushNow, FLUSH_DELAY);
+  flushTimer = setTimeout(() => {
+    void flushNow();
+  }, FLUSH_DELAY);
 }
 
-async function flushNow() {
+function flushNow() {
   if (flushTimer) {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  const hadDirty = dirtyCount > 0;
-  dirtyCount = 0;
-  if (!memory || !hadDirty) return;
-  try {
-    await chrome.storage.local.set({ [STORE_KEY]: Object.fromEntries(memory) });
-  } catch (err) {
-    // 配额满时丢掉缓存而不是让翻译失败
-    console.warn('[saya] 缓存写入失败，已清空缓存：', err);
-    memory = new Map();
-    cachedBytes = 0;
-    await chrome.storage.local.remove(STORE_KEY).catch(() => {});
-  }
+  const run = async () => {
+    const hadDirty = dirtyCount > 0;
+    dirtyCount = 0;
+    if (!memory || !hadDirty) return;
+    try {
+      await chrome.storage.local.set({ [STORE_KEY]: Object.fromEntries(memory) });
+    } catch (err) {
+      // 配额满时丢掉缓存而不是让翻译失败
+      console.warn('[saya] 缓存写入失败，已清空缓存：', err);
+      memory = new Map();
+      cachedBytes = 0;
+      await chrome.storage.local.remove(STORE_KEY).catch(() => {});
+    }
+  };
+  flushChain = flushChain.then(run, run);
+  return flushChain;
 }
 
 /** 主动落盘，避免 MV3 Service Worker 在防抖计时器触发前被回收 */
 export async function flush() {
   if (dirtyCount > 0 || flushTimer) {
     await flushNow();
+  } else {
+    await flushChain;
   }
 }
 
-/** 命中返回译文，未命中返回 null */
+/** 命中返回译文并刷新最近访问时间（真 LRU），未命中返回 null */
 export async function get(key) {
   const map = await load();
   const hit = map.get(key);
-  return hit ? hit.v : null;
+  if (!hit) return null;
+  hit.t = Date.now();
+  return hit.v;
 }
 
 export async function put(key, value, maxEntries = 2000, maxBytes = MAX_CACHE_BYTES) {
@@ -160,7 +174,9 @@ export async function clear() {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  await chrome.storage.local.remove(STORE_KEY).catch(() => {});
+  const run = () => chrome.storage.local.remove(STORE_KEY).catch(() => {});
+  flushChain = flushChain.then(run, run);
+  await flushChain;
 }
 
 export async function size() {

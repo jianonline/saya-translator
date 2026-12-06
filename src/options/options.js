@@ -1018,14 +1018,17 @@ function bind() {
       saveTimer = null;
       rulesTimer = null;
       routingTimer = null;
-      chrome.storage.local.set({
-        settings: {
-          ...settings,
-          ...collectSimpleFields(),
-          rules: collectRules(),
-          modelRouting: collectRouting(),
-        },
-      });
+      const next = {
+        ...settings,
+        ...collectSimpleFields(),
+      };
+      if ($('section-rules') && RULES_CONTROLS.every((id) => $(id))) {
+        next.rules = collectRules();
+      }
+      if ($('section-routing') && ROUTING_CONTROLS.every((id) => $(id))) {
+        next.modelRouting = collectRouting();
+      }
+      chrome.storage.local.set({ settings: next });
     }
     if (webdavTimer) {
       clearTimeout(webdavTimer);
@@ -1037,13 +1040,17 @@ function bind() {
   });
 
   // 别的页面（popup / 另一个设置页）改了设置时跟着同步：
-  // 普通字段只同步未聚焦的控件；模型/路由/视觉模型变化时重绘对应列表。
+  // 普通字段和规则只同步未聚焦的控件；模型/路由/视觉模型变化时重绘对应列表。
   chrome.storage.onChanged?.addListener((changes, area) => {
     if (area !== 'local' || !changes.settings) return;
     const next = migrateSettings(changes.settings.newValue || {});
     const profileChanged = profileSignature(next) !== profileSignature(settings);
+    const rulesChanged = JSON.stringify(next.rules) !== JSON.stringify(settings.rules);
     settings = next;
     syncSimpleFieldsFromStorage();
+    if (rulesChanged && !RULES_CONTROLS.some((id) => $(id) === document.activeElement)) {
+      fillRules();
+    }
     if (!profileChanged) return;
 
     if (editingProviderId && !settings.providers.some((p) => p.id === editingProviderId)) closeProviderForm();

@@ -102,10 +102,12 @@ function withTimeout(signal, timeoutMs) {
   };
 }
 
-/** 推理类模型通常不支持自定义 temperature，传了会返回 400 */
-function isReasoningModel(model) {
+/** 推理类模型通常不支持自定义 temperature，传了会返回 400（兼容带厂商前缀的聚合平台模型名） */
+export function isReasoningModel(model) {
   const name = String(model || '').trim();
-  return /^(o[134](?:-|$)|gpt-5(?:-|$))/i.test(name) || /reasoner/i.test(name);
+  const base = name.includes('/') ? name.slice(name.lastIndexOf('/') + 1) : name;
+  return /^(o[134](?:-|$)|gpt-5(?:-|$))/i.test(base)
+    || /(?:reasoner|deepseek-r1(?:-|$)|qwq(?:-|$))/i.test(base);
 }
 
 async function readSseStream(response, onDelta, onProgress, onActivity) {
