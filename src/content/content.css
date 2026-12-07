@@ -161,4 +161,9 @@ a .saya-translation,
   text-underline-offset: 4px !important;
 }
 
+.saya-yt-btn.saya-yt-active.saya-yt-replace {
+  color: #70d0ff !important;
+  text-decoration-style: double !important;
+}
+
 

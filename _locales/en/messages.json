@@ -982,7 +982,7 @@
     "message": "Translations go only to the endpoint you configure, never through us."
   },
   "aDataCache": {
-    "message": "The cache holds up to 2000 entries and can be cleared in settings at any time."
+    "message": "The cache defaults to 2000 entries (configurable in Settings, up to 4 MB) and can be cleared at any time."
   },
   "aBack": {
     "message": "Back to settings"

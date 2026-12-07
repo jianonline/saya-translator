@@ -230,8 +230,10 @@
   function updateToggleButton() {
     if (!toggleBtn) return;
     const on = Boolean(state.settings.subtitleTranslate) && !state.blocked;
-    const modeLabel = state.settings.subtitleMode === 'replace' ? t('pdfOnlyTranslation') : t('pBilingual');
+    const isReplace = on && state.settings.subtitleMode === 'replace';
+    const modeLabel = isReplace ? t('pdfOnlyTranslation') : t('pBilingual');
     toggleBtn.classList.toggle('saya-yt-active', on);
+    toggleBtn.classList.toggle('saya-yt-replace', isReplace);
     toggleBtn.setAttribute('aria-pressed', String(on));
     toggleBtn.title = on ? t('ytSubOnTitle', [modeLabel]) : t('ytSubOffTitle');
   }

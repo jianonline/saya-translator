@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.27 · 2026-12-07
+
+### 中文（Chinese）
+
+- **调整缓存条目上限后即时裁剪并刷新统计**（`src/background/cache.js`、`service-worker.js`、`src/options/options.js`）：
+  - 新增 `cache.trim()` 与 `cache:trim` 接口，在设置页调低 `maxCacheEntries` 后立即按 LRU 淘汰超额旧缓存并落盘，同时实时更新占用条目与体积显示。
+- **YouTube 播放器「仅看译文」按钮视觉区分**（`src/content/content-subtitles.js`、`content.css`）：
+  - 在「仅看译文」模式下为播放器「译」按钮添加 `.saya-yt-replace` 青色双下划线样式，无需悬停即可一眼区分「双语对照」与「仅看译文」。
+- **更新关于页缓存说明与中英文 README**（`src/options/about.html`、`_locales`、`README.md`、`README.zh-CN.md`）：
+  - 修正关于页缓存说明为「默认上限 2000 条（可在设置页自定义，总体积上限 4 MB）」；同步完善中英文 README 中的 YouTube 字幕、PDF 双语阅读器与 WebDAV 测试连接特性说明。
+
+### English
+
+- **Immediate cache trimming & stats refresh when lowering `maxCacheEntries`** (`src/background/cache.js`, `service-worker.js`, `src/options/options.js`):
+  - Added `cache.trim()` and `cache:trim` so reducing `maxCacheEntries` in Settings immediately prunes excess LRU entries, flushes to storage, and updates the usage display.
+- **Visual distinction for YouTube "Translation only" mode on player button** (`src/content/content-subtitles.js`, `content.css`):
+  - Added `.saya-yt-replace` styling (cyan accent + double underline) on the player "译" button when in Translation-only mode so users can distinguish modes at a glance.
+- **Updated About page cache note & bilingual READMEs** (`src/options/about.html`, `_locales`, `README.md`, `README.zh-CN.md`):
+  - Updated `aDataCache` to reflect customizable entry limits (default 2,000, up to 4 MB), and updated both `README.md` and `README.zh-CN.md` with the latest YouTube subtitle, PDF Reader, and WebDAV test-connection features.
+
 ## v1.0.26 · 2026-12-07
 
 ### 中文（Chinese）

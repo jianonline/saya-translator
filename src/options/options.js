@@ -899,16 +899,20 @@ function formatBytes(bytes) {
   return `${(n / (1024 * 1024)).toFixed(n >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
 }
 
+function renderCacheStats(res) {
+  if (!res?.ok) {
+    $('cacheInfo').textContent = '';
+    return;
+  }
+  $('cacheInfo').textContent = typeof res.bytes === 'number'
+    ? t('oCacheCountBytes', [String(res.size), formatBytes(res.bytes), formatBytes(res.maxBytes || 4 * 1024 * 1024)])
+    : t('oCacheCount', [String(res.size)]);
+}
+
 async function refreshCacheInfo() {
   try {
     const res = await chrome.runtime.sendMessage({ type: 'cache:size' });
-    if (!res?.ok) {
-      $('cacheInfo').textContent = '';
-      return;
-    }
-    $('cacheInfo').textContent = typeof res.bytes === 'number'
-      ? t('oCacheCountBytes', [String(res.size), formatBytes(res.bytes), formatBytes(res.maxBytes || 4 * 1024 * 1024)])
-      : t('oCacheCount', [String(res.size)]);
+    renderCacheStats(res);
   } catch {
     $('cacheInfo').textContent = '';
   }
@@ -962,6 +966,15 @@ function bind() {
     const node = $(id);
     if (node) node.addEventListener('input', queueSave);
   }
+  $('maxCacheEntries')?.addEventListener('change', async () => {
+    await flushSave();
+    try {
+      const res = await chrome.runtime.sendMessage({ type: 'cache:trim', maxEntries: settings.maxCacheEntries });
+      renderCacheStats(res);
+    } catch {
+      /* ignore */
+    }
+  });
   $('glossary')?.addEventListener('input', updateGlossaryStats);
   $('glossaryClean')?.addEventListener('click', cleanGlossary);
   for (const id of [...SIMPLE_SELECT_IDS, ...SIMPLE_CHECK_IDS]) {

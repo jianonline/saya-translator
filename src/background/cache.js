@@ -248,3 +248,16 @@ export async function stats() {
   const map = await load();
   return { size: map.size, bytes: cachedBytes, maxBytes: MAX_CACHE_BYTES };
 }
+
+/** 主动按新条目上限裁剪超额旧缓存并立即落盘 */
+export async function trim(maxEntries = 2000, maxBytes = MAX_CACHE_BYTES) {
+  const map = await load();
+  const limit = Math.max(1, Number(maxEntries) || 2000);
+  if (map.size > limit || cachedBytes > maxBytes) {
+    prune(map, limit);
+    pruneBytes(map, maxBytes);
+    cachedBytes = estimateBytes(map);
+    await flushNow();
+  }
+  return { size: map.size, bytes: cachedBytes, maxBytes };
+}

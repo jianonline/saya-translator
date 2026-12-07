@@ -553,6 +553,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === 'cache:trim') {
+    const maxEntries = Math.max(100, Math.min(20000, Number(msg.maxEntries) || 2000));
+    cache.trim(maxEntries)
+      .then((s) => sendResponse({ ok: true, size: s.size, bytes: s.bytes, maxBytes: s.maxBytes }))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return true;
+  }
+
   if (msg.type === 'cache:lookup-batch') {
     (async () => {
       const settings = await getSettings();
