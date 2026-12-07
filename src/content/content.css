@@ -117,6 +117,10 @@ a .saya-translation,
   opacity: 1 !important;
 }
 
+.saya-yt-sub.loading {
+  opacity: 0.55 !important;
+}
+
 .ytp-autohide .saya-yt-sub {
   bottom: 24px !important;
 }

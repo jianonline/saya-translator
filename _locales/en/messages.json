@@ -1289,5 +1289,14 @@
   "pdfTranslateFiltered": {
     "message": "Translate filtered ($N$)",
     "placeholders": { "n": { "content": "$1" } }
+  },
+  "pSubtitleTranslate": {
+    "message": "Video subtitles"
+  },
+  "pdfNoMatch": {
+    "message": "No matching paragraphs"
+  },
+  "pdfClearFilter": {
+    "message": "Clear filter"
   }
 }

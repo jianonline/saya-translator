@@ -1289,5 +1289,14 @@
   "pdfTranslateFiltered": {
     "message": "翻译筛选结果（$N$）",
     "placeholders": { "n": { "content": "$1" } }
+  },
+  "pSubtitleTranslate": {
+    "message": "视频双语字幕"
+  },
+  "pdfNoMatch": {
+    "message": "没有匹配的段落"
+  },
+  "pdfClearFilter": {
+    "message": "清空筛选"
   }
 }

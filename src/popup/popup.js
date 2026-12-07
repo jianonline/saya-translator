@@ -247,6 +247,7 @@ async function init() {
   $('autoBubble').checked = settings.autoBubble !== false;
   $('displayMode').value = settings.displayMode === 'replace' ? 'replace' : 'bilingual';
   $('imageTranslate').checked = settings.imageTranslate === true;
+  if ($('subtitleTranslate')) $('subtitleTranslate').checked = settings.subtitleTranslate !== false;
   $('cacheEnabled').checked = settings.cacheEnabled !== false;
 
   const langSelect = $('targetLang');
@@ -266,6 +267,9 @@ async function init() {
     } catch {
       $('host').textContent = tab.url.slice(0, 40);
     }
+  }
+  if ($('subtitleRow')) {
+    $('subtitleRow').hidden = !/(^|\.)youtube(?:-nocookie)?\.com$/i.test(activeHost);
   }
   if (tab?.id && /^https?:/i.test(tab.url || '')) {
     try {
@@ -351,6 +355,10 @@ async function init() {
 
   $('imageTranslate').addEventListener('change', (event) => {
     save({ imageTranslate: event.target.checked });
+  });
+
+  $('subtitleTranslate')?.addEventListener('change', (event) => {
+    save({ subtitleTranslate: event.target.checked });
   });
 
   $('cacheEnabled').addEventListener('change', (event) => {

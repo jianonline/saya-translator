@@ -28,6 +28,7 @@
   let debounceTimer = null;
   let hideTimer = null;
   let lastCaption = '';
+  let lastTargetLang = '';
   let activeReqId = null;
 
   function isShortsRoute() {
@@ -69,7 +70,7 @@
     clearTimeout(hideTimer);
     if (overlayEl) {
       overlayEl.textContent = '';
-      overlayEl.classList.remove('visible');
+      overlayEl.classList.remove('visible', 'loading');
       overlayEl.style.removeProperty('bottom');
     }
   }
@@ -100,6 +101,7 @@
     clearTimeout(hideTimer);
     overlayEl.textContent = text;
     positionOverlayAboveNative();
+    overlayEl.classList.remove('loading');
     overlayEl.classList.add('visible');
   }
 
@@ -299,6 +301,12 @@
       return;
     }
     if (!ensurePlayerUi()) return;
+    const curLang = state.settings.targetLang || '简体中文';
+    const langChanged = Boolean(lastTargetLang && lastTargetLang !== curLang);
+    lastTargetLang = curLang;
+    if (langChanged && overlayEl?.classList.contains('visible')) {
+      overlayEl.classList.add('loading');
+    }
     lastCaption = '';
     onCaptionMutation();
   }

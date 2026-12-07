@@ -622,8 +622,24 @@ body.layout-side .stage {
   color: var(--muted);
 }
 
-.doc-foot[hidden] {
+.doc-foot[hidden],
+.empty-filter[hidden] {
   display: none;
+}
+
+.empty-filter {
+  margin: 40px auto;
+  padding: 28px 20px;
+  max-width: 400px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
 
 @media print {
@@ -634,6 +650,7 @@ body.layout-side .stage {
   .para-actions,
   .dropzone,
   .doc-foot,
+  .empty-filter,
   .drag-overlay,
   .toast {
     display: none !important;

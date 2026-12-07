@@ -394,9 +394,12 @@ function renderDocument(title, parsed) {
   if (searchCount) searchCount.textContent = '';
   if (statusFilter) statusFilter.value = 'all';
 
+  if ($('emptyFilter')) $('emptyFilter').hidden = true;
+
   if (parsed.encrypted) {
     docState = null;
     docEl.hidden = true;
+    if ($('docFoot')) $('docFoot').hidden = true;
     dropEl.hidden = false;
     jumpEl.hidden = true;
     if (searchWrap) searchWrap.hidden = true;
@@ -411,6 +414,7 @@ function renderDocument(title, parsed) {
   if (!parsed.hasText) {
     docState = null;
     docEl.hidden = true;
+    if ($('docFoot')) $('docFoot').hidden = true;
     dropEl.hidden = false;
     jumpEl.hidden = true;
     if (searchWrap) searchWrap.hidden = true;
@@ -705,6 +709,7 @@ function applySearchFilter() {
     }
     for (const { card } of docState.pageCards || []) card.hidden = false;
     if (countEl) countEl.textContent = '';
+    if ($('emptyFilter')) $('emptyFilter').hidden = true;
     updateButtons();
     return;
   }
@@ -733,6 +738,7 @@ function applySearchFilter() {
     card.hidden = pageHits === 0;
   }
   if (countEl) countEl.textContent = `${matched}/${docState.paragraphs.length}`;
+  if ($('emptyFilter')) $('emptyFilter').hidden = matched > 0;
   updateButtons();
 }
 
@@ -831,6 +837,11 @@ async function init() {
 
   $('statusFilter')?.addEventListener('change', applySearchFilter);
   $('searchInput')?.addEventListener('input', applySearchFilter);
+  $('clearFilterBtn')?.addEventListener('click', () => {
+    if ($('searchInput')) $('searchInput').value = '';
+    if ($('statusFilter')) $('statusFilter').value = 'all';
+    applySearchFilter();
+  });
   $('searchInput')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       const firstHit = $('doc').querySelector('.para-row:not([hidden])');

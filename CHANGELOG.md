@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.19 · 2026-12-07
+
+### 中文（Chinese）
+
+- **Popup 新增 YouTube 视频双语字幕快捷开关**（`src/popup/popup.html`、`popup.js`）：
+  - 在 YouTube 标签页打开扩展弹窗时，自动露出「视频双语字幕」快捷开关，修改后即时同步到当前播放页，无需跳转设置页。
+- **YouTube 字幕切换目标语言即时加载反馈**（`src/content/content-subtitles.js`、`content.css`）：
+  - 暂停视频并切换目标语言时，当前译文条立即进入半透明加载态，新译文到达后无缝替换。
+- **PDF 阅读器空筛选结果引导与异常状态底栏清理**（`src/pdf/pdf.html`、`pdf.css`、`pdf.js`）：
+  - 搜索或状态筛选命中 0 条时展示「没有匹配的段落」与「清空筛选」按钮；打开加密或无文本层 PDF 时同步隐藏快捷键底栏，避免界面残留。
+
+### English
+
+- **Quick YouTube subtitles toggle in Popup** (`src/popup/popup.html`, `popup.js`):
+  - Automatically displays a "Video subtitles" toggle in the Popup when the active tab is YouTube, syncing changes live to the player.
+- **Instant loading feedback on YouTube target-language switch** (`src/content/content-subtitles.js`, `content.css`):
+  - Dims the visible subtitle overlay cleanly while re-translating the paused cue into the newly selected target language.
+- **PDF Reader empty filter state & footer cleanup** (`src/pdf/pdf.html`, `pdf.css`, `pdf.js`):
+  - Displays a "No matching paragraphs" card with a "Clear filter" button when search/status filters match zero rows; hides the keyboard-hint footer when opening encrypted or image-only PDFs.
+
 ## v1.0.18 · 2026-12-07
 
 ### 中文（Chinese）
