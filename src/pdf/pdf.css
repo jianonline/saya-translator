@@ -613,3 +613,80 @@ body.layout-side .stage {
     color: #b7adff;
   }
 }
+
+.kbd-hint,
+.doc-foot {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.doc-foot[hidden] {
+  display: none;
+}
+
+@media print {
+  .topbar,
+  .subbar,
+  .progress-track,
+  .page-actions,
+  .para-actions,
+  .dropzone,
+  .doc-foot,
+  .drag-overlay,
+  .toast {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .stage,
+  body.layout-side .stage {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .page-card {
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    margin-bottom: 12pt !important;
+  }
+
+  .page-head {
+    background: transparent !important;
+    border-bottom: 1px solid #d4d7e0 !important;
+    padding: 4pt 0 !important;
+  }
+
+  .page-body {
+    padding: 8pt 0 !important;
+    gap: 8pt !important;
+  }
+
+  .para-row {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    padding: 4pt 0 !important;
+    border: 0 !important;
+  }
+
+  .para-src {
+    padding-right: 0 !important;
+    color: #111111 !important;
+  }
+
+  .para-dst {
+    background: #f5f5f8 !important;
+    color: #111111 !important;
+    border-left: 2pt solid #7c5cff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

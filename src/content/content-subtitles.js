@@ -22,6 +22,8 @@
   let toggleBtn = null;
   let captionObserver = null;
   let observedTarget = null;
+  let resizeObserver = null;
+  let resizeTarget = null;
   let mountObserver = null;
   let debounceTimer = null;
   let hideTimer = null;
@@ -68,6 +70,7 @@
     if (overlayEl) {
       overlayEl.textContent = '';
       overlayEl.classList.remove('visible');
+      overlayEl.style.removeProperty('bottom');
     }
   }
 
@@ -214,11 +217,20 @@
 
   function attachCaptionObserver(player) {
     const target = player.querySelector('.ytp-caption-window-container') || player;
-    if (captionObserver && observedTarget === target && target.isConnected) return;
-    if (captionObserver) captionObserver.disconnect();
-    observedTarget = target;
-    captionObserver = new MutationObserver(onCaptionMutation);
-    captionObserver.observe(target, { childList: true, subtree: true, characterData: true });
+    if (!captionObserver || observedTarget !== target || !target.isConnected) {
+      if (captionObserver) captionObserver.disconnect();
+      observedTarget = target;
+      captionObserver = new MutationObserver(onCaptionMutation);
+      captionObserver.observe(target, { childList: true, subtree: true, characterData: true });
+    }
+    if (typeof ResizeObserver === 'function' && (!resizeObserver || resizeTarget !== player)) {
+      if (resizeObserver) resizeObserver.disconnect();
+      resizeTarget = player;
+      resizeObserver = new ResizeObserver(() => {
+        if (overlayEl?.classList.contains('visible')) positionOverlayAboveNative();
+      });
+      resizeObserver.observe(player);
+    }
   }
 
   function ensurePlayerUi() {
@@ -305,6 +317,11 @@
         mountObserver.observe(document.body, { childList: true, subtree: true });
       }
     }
+    document.addEventListener('fullscreenchange', () => {
+      if (overlayEl?.classList.contains('visible')) {
+        setTimeout(() => positionOverlayAboveNative(), 120);
+      }
+    });
     window.addEventListener('yt-navigate-finish', () => {
       lastCaption = '';
       hideOverlay();

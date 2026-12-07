@@ -45,6 +45,7 @@
 
       <button class="btn primary" id="translateAll" type="button" disabled data-i18n="pdfTranslateAll">翻译全文</button>
       <button class="btn ghost" id="exportMd" type="button" disabled data-i18n="pdfExportMd">导出 Markdown</button>
+      <button class="btn ghost" id="printPdf" type="button" disabled data-i18n="pdfPrint">打印 / 存PDF</button>
       <button class="icon-btn" id="openOptions" type="button" title="设置" data-i18n-title="pSettings">⚙</button>
     </div>
   </header>
@@ -96,9 +97,11 @@
       <div class="drop-actions">
         <button class="btn primary" id="dropPickBtn" type="button" data-i18n="pdfChooseFile">选择本地 PDF</button>
       </div>
+      <p class="kbd-hint" data-i18n="pdfKbdHint">快捷键：j / k 翻页 · / 搜索 · Esc 清空筛选</p>
     </section>
 
     <div class="doc" id="doc" hidden></div>
+    <footer class="doc-foot" id="docFoot" hidden data-i18n="pdfKbdHint">快捷键：j / k 翻页 · / 搜索 · Esc 清空筛选</footer>
   </main>
 
   <div class="drag-overlay" id="dragOverlay" hidden>

@@ -1279,5 +1279,15 @@
   },
   "pdfFontLg": {
     "message": "大字号"
+  },
+  "pdfPrint": {
+    "message": "打印 / 存PDF"
+  },
+  "pdfKbdHint": {
+    "message": "快捷键：j / k 翻页 · / 搜索 · Esc 清空筛选"
+  },
+  "pdfTranslateFiltered": {
+    "message": "翻译筛选结果（$N$）",
+    "placeholders": { "n": { "content": "$1" } }
   }
 }

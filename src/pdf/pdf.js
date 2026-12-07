@@ -100,15 +100,32 @@ function renderModelSelect() {
   select.value = config?.modelId || settings.models[0].id;
 }
 
+function isFilterActive() {
+  return Boolean(($('searchInput')?.value || '').trim()) || ($('statusFilter')?.value || 'all') !== 'all';
+}
+
+function getVisibleEligibleItems() {
+  if (!docState?.paragraphs?.length) return [];
+  const eligible = filterEligibleItems(docState.paragraphs);
+  if (!isFilterActive()) return eligible;
+  return eligible.filter((item) => !item.elRow.hidden);
+}
+
 function updateButtons() {
   const hasParas = Boolean(docState && docState.paragraphs.length > 0);
   const translateBtn = $('translateAll');
   const exportBtn = $('exportMd');
+  const printBtn = $('printPdf');
 
   if (isTranslating) {
     translateBtn.disabled = false;
     translateBtn.classList.add('danger');
     translateBtn.textContent = t('pdfStop');
+  } else if (hasParas && isFilterActive()) {
+    const visible = getVisibleEligibleItems();
+    translateBtn.disabled = visible.length === 0;
+    translateBtn.classList.remove('danger');
+    translateBtn.textContent = t('pdfTranslateFiltered', [String(visible.length)]);
   } else {
     translateBtn.disabled = !hasParas;
     translateBtn.classList.remove('danger');
@@ -116,6 +133,7 @@ function updateButtons() {
     translateBtn.textContent = translated > 0 ? t('pdfRetranslateAll') : t('pdfTranslateAll');
   }
   exportBtn.disabled = !hasParas;
+  if (printBtn) printBtn.disabled = !hasParas;
 }
 
 /* ------------------------------------------------------------------ */
@@ -525,6 +543,7 @@ function renderDocument(title, parsed) {
 
   docEl.append(frag);
   docEl.hidden = false;
+  if ($('docFoot')) $('docFoot').hidden = false;
   dropEl.hidden = true;
   jumpEl.hidden = parsed.pages.length <= 1;
   if (searchWrap) searchWrap.hidden = allParagraphs.length === 0;
@@ -686,6 +705,7 @@ function applySearchFilter() {
     }
     for (const { card } of docState.pageCards || []) card.hidden = false;
     if (countEl) countEl.textContent = '';
+    updateButtons();
     return;
   }
   let matched = 0;
@@ -713,6 +733,7 @@ function applySearchFilter() {
     card.hidden = pageHits === 0;
   }
   if (countEl) countEl.textContent = `${matched}/${docState.paragraphs.length}`;
+  updateButtons();
 }
 
 /* ------------------------------------------------------------------ */
@@ -794,13 +815,15 @@ async function init() {
       return;
     }
     if (!docState?.paragraphs?.length) return;
-    const eligible = filterEligibleItems(docState.paragraphs);
-    const allDone = eligible.every((p) => Boolean(p.translation));
-    const todo = allDone ? eligible : eligible.filter((p) => !p.translation);
+    const scope = getVisibleEligibleItems();
+    if (!scope.length) return;
+    const allDone = scope.every((p) => Boolean(p.translation));
+    const todo = allDone ? scope : scope.filter((p) => !p.translation);
     runNodesTranslation(todo, { bypassCache: allDone });
   });
 
   $('exportMd').addEventListener('click', exportMarkdown);
+  $('printPdf')?.addEventListener('click', () => window.print());
 
   $('skipNoise')?.addEventListener('change', (e) => {
     $('doc').classList.toggle('skip-noise', e.target.checked);

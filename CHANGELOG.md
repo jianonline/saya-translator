@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.18 · 2026-12-07
+
+### 中文（Chinese）
+
+- **YouTube 双语字幕窗口缩放与全屏切换实时重算**（`src/content/content-subtitles.js`）：
+  - 为播放器绑定 `ResizeObserver` 与 `fullscreenchange` 监听，切换全屏或拖动浏览器窗口尺寸时实时重算译文条避让位置；隐藏浮层时清除内联 `bottom` 偏移，防止全屏坐标残留。
+- **PDF 阅读器打印友好样式（原生另存为双语 PDF）**（`src/pdf/pdf.html`、`pdf.css`、`pdf.js`）：
+  - 工具栏新增「打印 / 存PDF」按钮并补充 `@media print` 排版样式：自动隐藏工具栏与操作按钮、采用 `break-inside: avoid` 防止段落被跨页截断，可直接通过浏览器打印导出干净的双语 PDF。
+- **PDF 阅读器支持一键翻译筛选结果与快捷键提示**（`src/pdf/pdf.html`、`pdf.js`）：
+  - 开启关键词搜索或「仅看未译 / 仅看已译」筛选时，主翻译按钮自动切换为「翻译筛选结果（N）」，仅对当前可见命中段落发起翻译；在空状态与文档底栏补充 `j/k 翻页 · / 搜索 · Esc 清空筛选` 提示。
+
+### English
+
+- **YouTube bilingual subtitles live resize & fullscreen repositioning** (`src/content/content-subtitles.js`):
+  - Added a `ResizeObserver` on `#movie_player` and a `fullscreenchange` listener to recalculate subtitle placement live when entering/exiting fullscreen or resizing the window; clears inline `bottom` offsets on hide.
+- **PDF Reader print-friendly styling (Save as Bilingual PDF)** (`src/pdf/pdf.html`, `pdf.css`, `pdf.js`):
+  - Added a "Print / Save PDF" toolbar button and `@media print` rules that hide toolbars/controls and apply `break-inside: avoid` on paragraphs for clean native bilingual PDF exports.
+- **PDF Reader translate-filtered paragraphs & keyboard shortcut hint** (`src/pdf/pdf.html`, `pdf.js`):
+  - When keyword search or status filters are active, the primary button switches to "Translate filtered (N)" to translate only visible matched paragraphs; added a concise keyboard shortcut hint (`j/k` page nav, `/` search, `Esc` clear).
+
 ## v1.0.17 · 2026-12-07
 
 ### 中文（Chinese）

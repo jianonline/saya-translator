@@ -1279,5 +1279,15 @@
   },
   "pdfFontLg": {
     "message": "Large text"
+  },
+  "pdfPrint": {
+    "message": "Print / Save PDF"
+  },
+  "pdfKbdHint": {
+    "message": "Shortcuts: j / k page nav · / search · Esc clear filter"
+  },
+  "pdfTranslateFiltered": {
+    "message": "Translate filtered ($N$)",
+    "placeholders": { "n": { "content": "$1" } }
   }
 }
