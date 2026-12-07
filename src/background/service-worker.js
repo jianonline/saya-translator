@@ -464,6 +464,54 @@ async function handleWebdavPull(msg) {
   return { ok: true, content };
 }
 
+async function handleWebdavTest(msg) {
+  let fileUrl;
+  try {
+    fileUrl = buildWebdavFileUrl(msg.url, msg.filename);
+  } catch {
+    return { ok: false, error: t('bgErrWebdavUrl') };
+  }
+
+  const headers = {};
+  const auth = buildBasicAuthHeader(msg.username, msg.password);
+  if (auth) headers.Authorization = auth;
+
+  let res;
+  try {
+    res = await fetch(fileUrl, {
+      method: 'HEAD',
+      headers,
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (err) {
+    return { ok: false, error: t('bgErrWebdavConnect', [String(err?.message || err)]) };
+  }
+
+  if (res.ok) return { ok: true, exists: true };
+  if (res.status === 401 || res.status === 403) return { ok: false, error: t('bgErrWebdavAuth') };
+  if (res.status === 404 || res.status === 405) {
+    const dirUrl = new URL('./', fileUrl).toString();
+    try {
+      const dirRes = await fetch(dirUrl, {
+        method: 'OPTIONS',
+        headers,
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000),
+      });
+      if (dirRes.status === 401 || dirRes.status === 403) return { ok: false, error: t('bgErrWebdavAuth') };
+      if (dirRes.status === 404 || dirRes.status === 409) return { ok: false, error: t('bgErrWebdavDirMissing') };
+      if (dirRes.ok || dirRes.status === 405) return { ok: true, exists: false };
+      return { ok: false, error: t('bgErrWebdavHttp', [String(dirRes.status)]) };
+    } catch (err) {
+      return { ok: false, error: t('bgErrWebdavConnect', [String(err?.message || err)]) };
+    }
+  }
+  return { ok: false, error: t('bgErrWebdavHttp', [String(res.status)]) };
+}
+
 async function handleTest(settings) {
   const started = Date.now();
   try {
@@ -499,8 +547,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'cache:size') {
-    cache.size()
-      .then((size) => sendResponse({ ok: true, size }))
+    cache.stats()
+      .then((s) => sendResponse({ ok: true, size: s.size, bytes: s.bytes, maxBytes: s.maxBytes }))
       .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;
   }
@@ -560,6 +608,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'webdav:pull') {
     handleWebdavPull(msg)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return true;
+  }
+
+  if (msg.type === 'webdav:test') {
+    handleWebdavTest(msg)
       .then(sendResponse)
       .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;

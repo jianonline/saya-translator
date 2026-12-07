@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.26 · 2026-12-07
+
+### 中文（Chinese）
+
+- **PDF 搜索支持 `Enter` / `Shift+Enter` 逐条循环跳转**（`src/pdf/pdf.js`、`pdf.css`）：
+  - 在 PDF 阅读器搜索框按 `Enter` 依次跳转下一条命中段落、按 `Shift+Enter` 返回上一条，当前定位段落新增高亮边框与背景（`.search-active`），命中计数器同步显示当前序号（如 `3/12`）。
+- **设置页 WebDAV 新增只读「测试连接」**（`src/background/service-worker.js`、`src/options/options.html`、`options.js`）：
+  - 新增 `webdav:test`（`HEAD` + 目录 `OPTIONS` 探测），无需覆盖云端配置即可提前校验 WebDAV 地址、账号密码与目录权限，并区分「已有云端配置」与「目录可访问、尚未推送」。
+- **性能与缓存卡片展示占用体积并开放条目上限配置**（`src/background/cache.js`、`service-worker.js`、`options.html`、`options.js`）：
+  - `cache.stats()` 返回条目数、当前占用字节与 4 MB 上限，设置页直观显示「当前 N 条 · XX KB / 4 MB」；同步在性能与缓存卡片开放 `maxCacheEntries`（最大缓存条目数，100–20000）配置。
+
+### English
+
+- **Step through PDF search hits with `Enter` / `Shift+Enter`** (`src/pdf/pdf.js`, `pdf.css`):
+  - Pressing `Enter` cycles to the next matched paragraph and `Shift+Enter` steps backward, highlighting the active match (`.search-active`) and updating the match counter (e.g., `3/12`).
+- **Read-only WebDAV "Test connection" in Settings** (`src/background/service-worker.js`, `src/options/options.html`, `options.js`):
+  - Added `webdav:test` (`HEAD` + directory `OPTIONS` probe) to verify endpoint URL, credentials, and folder reachability without overwriting remote files, distinguishing between an existing backup and an empty reachable folder.
+- **Cache byte-usage stats & `maxCacheEntries` control in Settings** (`src/background/cache.js`, `service-worker.js`, `options.html`, `options.js`):
+  - `cache.stats()` exposes entry count, estimated bytes used, and the 4 MB cap (displayed as `N entries · XX KB / 4 MB`), and Settings now exposes the `maxCacheEntries` (100–20000) input.
+
 ## v1.0.25 · 2026-12-07
 
 ### 中文（Chinese）

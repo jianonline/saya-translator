@@ -1339,5 +1339,28 @@
   "pCacheHitSuffix": {
     "message": "$N$ cached",
     "placeholders": { "n": { "content": "$1" } }
+  },
+  "oMaxCacheEntries": {
+    "message": "Max cache entries"
+  },
+  "oCacheCountBytes": {
+    "message": "$N$ entries · $USED$ / $LIMIT$",
+    "placeholders": {
+      "n": { "content": "$1" },
+      "used": { "content": "$2" },
+      "limit": { "content": "$3" }
+    }
+  },
+  "oWebdavTest": {
+    "message": "Test connection"
+  },
+  "oWebdavTesting": {
+    "message": "Testing WebDAV connection…"
+  },
+  "oWebdavTestOkExists": {
+    "message": "Connected · backup file found"
+  },
+  "oWebdavTestOkReady": {
+    "message": "Connected · folder reachable (no backup file yet)"
   }
 }

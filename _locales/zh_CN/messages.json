@@ -1339,5 +1339,28 @@
   "pCacheHitSuffix": {
     "message": "缓存命中 $N$",
     "placeholders": { "n": { "content": "$1" } }
+  },
+  "oMaxCacheEntries": {
+    "message": "最大缓存条目数"
+  },
+  "oCacheCountBytes": {
+    "message": "当前 $N$ 条 · $USED$ / $LIMIT$",
+    "placeholders": {
+      "n": { "content": "$1" },
+      "used": { "content": "$2" },
+      "limit": { "content": "$3" }
+    }
+  },
+  "oWebdavTest": {
+    "message": "测试连接"
+  },
+  "oWebdavTesting": {
+    "message": "正在测试 WebDAV 连接…"
+  },
+  "oWebdavTestOkExists": {
+    "message": "连接正常 · 已检测到云端配置文件"
+  },
+  "oWebdavTestOkReady": {
+    "message": "连接正常 · 目录可访问（尚未推送配置文件）"
   }
 }

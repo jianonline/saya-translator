@@ -243,3 +243,8 @@ export async function size() {
   const map = await load();
   return map.size;
 }
+
+export async function stats() {
+  const map = await load();
+  return { size: map.size, bytes: cachedBytes, maxBytes: MAX_CACHE_BYTES };
+}

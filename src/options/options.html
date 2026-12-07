@@ -381,6 +381,11 @@
         </label>
       </div>
 
+      <label class="field">
+        <span data-i18n="oMaxCacheEntries">最大缓存条目数</span>
+        <input id="maxCacheEntries" type="number" min="100" max="20000" step="100" />
+      </label>
+
       <label class="field checkbox">
         <span><span data-i18n="oCacheEnable">启用译文缓存</span> <em id="cacheInfo">—</em></span>
         <input id="cacheEnabled" type="checkbox" />
@@ -445,6 +450,7 @@
       </div>
 
       <div class="actions">
+        <button class="ghost" id="webdavTest" type="button" data-i18n="oWebdavTest">测试连接</button>
         <button class="ghost" id="webdavPush" type="button" data-i18n="oWebdavPush">推送到 WebDAV</button>
         <button class="ghost" id="webdavPull" type="button" data-i18n="oWebdavPull">从 WebDAV 拉取</button>
       </div>

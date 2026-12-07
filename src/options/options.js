@@ -43,7 +43,7 @@ const PROVIDER_PRESETS = {
 };
 
 const SIMPLE_TEXT_IDS = ['glossary', 'extraPrompt'];
-const SIMPLE_NUMBER_IDS = ['temperature', 'timeoutMs', 'chunkSize', 'concurrency', 'imageMaxPerPage', 'imageMinSide', 'imageOverlayOpacity'];
+const SIMPLE_NUMBER_IDS = ['temperature', 'timeoutMs', 'chunkSize', 'concurrency', 'maxCacheEntries', 'imageMaxPerPage', 'imageMinSide', 'imageOverlayOpacity'];
 const SIMPLE_SELECT_IDS = ['sourceLang', 'targetLang', 'displayMode', 'inputTargetLang', 'subtitleMode'];
 const SIMPLE_CHECK_IDS = ['stream', 'autoBubble', 'hoverOriginal', 'subtitleTranslate', 'dynamicTranslate', 'inputTranslate', 'cacheEnabled', 'imageTranslate'];
 
@@ -892,10 +892,23 @@ function syncSimpleFieldsFromStorage() {
   }
 }
 
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(n >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
+}
+
 async function refreshCacheInfo() {
   try {
     const res = await chrome.runtime.sendMessage({ type: 'cache:size' });
-    $('cacheInfo').textContent = res?.ok ? t('oCacheCount', [String(res.size)]) : '';
+    if (!res?.ok) {
+      $('cacheInfo').textContent = '';
+      return;
+    }
+    $('cacheInfo').textContent = typeof res.bytes === 'number'
+      ? t('oCacheCountBytes', [String(res.size), formatBytes(res.bytes), formatBytes(res.maxBytes || 4 * 1024 * 1024)])
+      : t('oCacheCount', [String(res.size)]);
   } catch {
     $('cacheInfo').textContent = '';
   }
@@ -1088,6 +1101,7 @@ function bind() {
     input.type = showing ? 'password' : 'text';
     $('toggleWebdavPass').textContent = showing ? t('oShowKey') : t('oHideKey');
   });
+  $('webdavTest')?.addEventListener('click', testWebdav);
   $('webdavPush')?.addEventListener('click', pushToWebdav);
   $('webdavPull')?.addEventListener('click', pullFromWebdav);
 
@@ -1356,6 +1370,28 @@ function queueWebdavSave() {
   webdavTimer = setTimeout(() => {
     saveWebdavConfig().catch(() => {});
   }, 300);
+}
+
+async function testWebdav() {
+  const btn = $('webdavTest');
+  btn.disabled = true;
+  setWebdavResult(t('oWebdavTesting'), '');
+  try {
+    const cfg = await saveWebdavConfig();
+    const res = await chrome.runtime.sendMessage({
+      type: 'webdav:test',
+      ...cfg,
+    });
+    if (res?.ok) {
+      setWebdavResult(res.exists ? t('oWebdavTestOkExists') : t('oWebdavTestOkReady'), 'ok');
+    } else {
+      setWebdavResult(t('oSyncFailedPrefix') + (res?.error || t('oTestNoResult')), 'err');
+    }
+  } catch (err) {
+    setWebdavResult(t('oSyncFailedPrefix') + (err?.message || err), 'err');
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function pushToWebdav() {

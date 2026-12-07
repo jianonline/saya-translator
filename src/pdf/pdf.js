@@ -25,6 +25,8 @@ let toastTimer = null;
 
 /** 当前加载的 PDF 状态 */
 let docState = null;
+let searchHitRows = [];
+let searchHitIdx = -1;
 
 /* ------------------------------------------------------------------ */
 /* 设置与 UI 辅助                                                       */
@@ -763,8 +765,15 @@ function renderHighlighted(el, text, queryLower) {
   if (pos < text.length) el.append(document.createTextNode(text.slice(pos)));
 }
 
+function clearSearchActive() {
+  for (const row of searchHitRows) row.classList.remove('search-active');
+}
+
 function applySearchFilter() {
   const countEl = $('searchCount');
+  clearSearchActive();
+  searchHitRows = [];
+  searchHitIdx = -1;
   if (!docState?.paragraphs?.length) {
     if (countEl) countEl.textContent = '';
     return;
@@ -801,6 +810,7 @@ function applySearchFilter() {
       if (hit) {
         pageHits++;
         matched++;
+        searchHitRows.push(item.elRow);
         if (q) {
           renderHighlighted(item.elSrc, item.text, q);
           if (item.translation) renderHighlighted(item.elDst, item.translation, q);
@@ -923,9 +933,16 @@ async function init() {
   });
   $('searchInput')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
-      const skip = $('doc').classList.contains('skip-noise');
-      const firstHit = $('doc').querySelector(skip ? '.para-row:not([hidden]):not(.is-noise)' : '.para-row:not([hidden])');
-      firstHit?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      e.preventDefault();
+      if (!searchHitRows.length) return;
+      clearSearchActive();
+      searchHitIdx = e.shiftKey
+        ? (searchHitIdx <= 0 ? searchHitRows.length - 1 : searchHitIdx - 1)
+        : (searchHitIdx + 1) % searchHitRows.length;
+      const target = searchHitRows[searchHitIdx];
+      target.classList.add('search-active');
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if ($('searchCount')) $('searchCount').textContent = `${searchHitIdx + 1}/${searchHitRows.length}`;
     } else if (e.key === 'Escape') {
       e.target.value = '';
       applySearchFilter();

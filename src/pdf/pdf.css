@@ -377,6 +377,11 @@ input[type="url"]:focus {
   background: rgba(124, 92, 255, 0.02);
 }
 
+.para-row.search-active {
+  border-color: var(--accent);
+  background: rgba(124, 92, 255, 0.08);
+}
+
 .para-src {
   color: var(--text);
   white-space: pre-wrap;
