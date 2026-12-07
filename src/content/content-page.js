@@ -344,19 +344,18 @@
             span.textContent = text;
             styleIfInShadow(span, el, true);
             // 横向 flex 容器（如单子项 flex 卡片或 flex 导航链接）需允许换行并占满整行，避免译文横向挤压原文
-            let prevFlexWrap;
             const cs = getComputedStyle(el);
             if ((cs.display === 'flex' || cs.display === 'inline-flex') && !cs.flexDirection.startsWith('column')) {
               span.style.flexBasis = '100%';
               if (cs.flexWrap === 'nowrap') {
-                prevFlexWrap = el.style.flexWrap;
+                if (el.__sayaPrevFlexWrap === undefined) el.__sayaPrevFlexWrap = el.style.flexWrap;
                 el.style.flexWrap = 'wrap';
               }
             }
             el.appendChild(span);
             el.__sayaSourceText = unit.text;
             el.__sayaSpan = span;
-            state.applied.push({ kind: 'block', mode: 'bilingual', el, span, prevFlexWrap });
+            state.applied.push({ kind: 'block', mode: 'bilingual', el, span });
           }
         } else {
           const node = unit.node;
@@ -713,7 +712,10 @@
             item.span.parentNode.removeChild(item.span);
           }
           if (item.el) {
-            if (item.prevFlexWrap !== undefined) item.el.style.flexWrap = item.prevFlexWrap;
+            if (item.el.__sayaPrevFlexWrap !== undefined) {
+              item.el.style.flexWrap = item.el.__sayaPrevFlexWrap;
+              delete item.el.__sayaPrevFlexWrap;
+            }
             delete item.el.__sayaApplied;
             delete item.el.__sayaSourceText;
             delete item.el.__sayaSpan;
@@ -871,7 +873,9 @@
     if (msg.type === 'translate-selection') {
       // 快捷键会被广播到所有 frame：没有选区的 frame 一律安静退出，
       // 否则每个 iframe 都会弹一次「先选中文字」并建一份无用的 Shadow DOM。
-      const text = (msg.text || window.getSelection()?.toString() || '').trim();
+      // 优先取页面内实时选区（保留多段换行），仅当选区已清空时回退使用 Chrome 右键菜单展平后的 msg.text。
+      const liveSel = window.getSelection()?.toString().trim() || '';
+      const text = (liveSel || msg.text || '').trim();
       if (!text) {
         if (IS_TOP && window.length === 0) toast(t('cToastSelectText'), true);
         sendResponse({ ok: false });

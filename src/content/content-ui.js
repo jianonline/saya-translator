@@ -94,6 +94,7 @@
           outline: none;
         }
         .panel-lang:hover { background: #e6e0fd; }
+        .panel-lang option { background: #ffffff; color: #1f2336; }
         .spacer { flex: 1; }
         .icon-btn {
           width: 24px;
@@ -159,6 +160,7 @@
           .panel-foot { background: #20222f; border-top-color: rgba(255,255,255,.07); }
           .panel-lang { background: #2f2a52; color: #b9b2ff; }
           .panel-lang:hover { background: #3b3466; }
+          .panel-lang option { background: #242636; color: #e8eaf2; }
           .panel-title { color: #a99cff; }
           .icon-btn:hover, .link-btn:hover:not(:disabled) { background: #2a2c3d; }
         }

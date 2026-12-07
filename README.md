@@ -9,23 +9,23 @@
 
 ## Features
 
-- **Selection Translation**: Highlight text to show a floating translate bubble; click to stream the translation in place.
+- **Selection Translation**: Highlight text to show a floating translate bubble; click to open a draggable panel with streaming output, in-panel target language switching, and one-click **Retry** (bypasses cache for a fresh translation).
 - **Input / Comment Box Translation (`Alt+Enter`)**: Press `Alt+Enter` inside any `<input>`, `<textarea>`, or `contenteditable` editor (GitHub, X, Reddit, Gmail, Slack, etc.) to translate the selected text or full input in place with an independent target language (default `English`) and native `Ctrl/⌘+Z` undo support.
-- **Block-Level Full-Page Translation**: Translates whole paragraphs/blocks (`<p>`, `<li>`, headings, table cells, etc.) while preserving inline `<a>`/`<strong>`/`<code>` context. Supports bilingual mode (appends a clean accent-bar block without mutating original text nodes, SPA-safe for React/Vue; single-link headings/items append inside `<a>` so the translated line stays clickable) and link-safe replace mode (replaces text nodes in place for blocks containing links so `<a>` elements and click handlers remain clickable, and restores non-link blocks via `DocumentFragment`).
-- **Smart Batching & Concurrency**: Merges page segments by character budget and runs batches concurrently, saving tokens and latency compared to per-node requests.
-- **Automatic Fallback**: If a batch fails or parses partially, missing segments fall back to individual translation so one paragraph never breaks the whole page.
-- **Local Translation Cache**: Re-translating identical text hits `chrome.storage.local` immediately; automatically invalidates when switching model, endpoint, source/target language, glossary, or extra prompt.
-- **Any OpenAI-Compatible API**: Works with DeepSeek, OpenAI, SiliconFlow, OpenRouter, or local servers like llama.cpp, Ollama, and LM Studio.
-- **Reasoning Model Friendly**: Automatically omits `temperature` for reasoning models (`o1`/`o3`/`o4`/`gpt-5`/`deepseek-reasoner`), keeps connections alive with a thinking indicator during `reasoning_content`, and strips inline `<think>` blocks.
+- **Block-Level Full-Page & Dynamic Translation**: Translates whole paragraphs/blocks (`<p>`, `<li>`, headings, table cells, etc.) while preserving inline `<a>`/`<strong>`/`<code>` context and traversing open Shadow DOM (Web Components). Bilingual mode appends a clean accent-bar block (SPA-safe for React/Vue, wraps row-flex containers automatically, keeps single-link headings clickable, and refreshes stale translations when SPAs reuse DOM nodes); replace mode preserves links and media/interactive elements (`<img>`, `<svg>`, `<button>`, `<input>`, `<video>`) via in-place `TextNode` updates and restores multi-node blocks via `DocumentFragment`. Includes CJK target-language heuristic skipping to avoid redundant translation on bilingual sites.
+- **Smart Batching, Dedup & MV3 Keepalive**: Merges page segments by character budget and runs batches concurrently, with ref-counted in-flight dedup for non-streaming single requests (cancelling all callers aborts the underlying `fetch` immediately) and a global 20s MV3 Service Worker heartbeat across text, page, and image translations.
+- **Automatic Fallback & Partial Cache Preservation**: Missing or failed batch segments fall back individually without re-translating already-succeeded items; already-paid segments are written to cache even if a batch is cancelled mid-way; strips outer Markdown code fences automatically.
+- **16-Bucket Sharded Local Cache**: Shards up to 2,000 entries / 4 MB (true LRU) across 16 buckets in `chrome.storage.local`, flushing only dirty buckets; invalidates on model, endpoint, language, glossary, or extra-prompt changes without thrashing when toggling streaming, timeout, or routing thresholds.
+- **Any OpenAI-Compatible API**: Works with DeepSeek, OpenAI, Azure OpenAI (preserves query strings like `?api-version=`), SiliconFlow, OpenRouter, or local servers like llama.cpp, Ollama, and LM Studio (including `.local` mDNS LAN hosts without requiring an API key).
+- **Reasoning Model Friendly**: Automatically omits `temperature` for reasoning models (`o1`/`o3`/`o4`/`gpt-5`/`deepseek-reasoner`/`deepseek-r1`/`qwq`, including provider prefixes and Ollama colon tags like `deepseek-r1:7b`), keeps connections alive with a thinking indicator during `reasoning_content` / `reasoning`, and strips streaming `<think>` blocks as well as bare closing `</think>` tags.
 - **Multi-Provider & Multi-Model**: Manage providers (base URL + API key) and models separately; switch active models anytime from the toolbar popup.
 - **Automatic Model Routing by Paragraph Length**: Route short paragraphs to a fast/lightweight model, medium paragraphs to the active model, and long paragraphs to a stronger model (supports CJK-weighted or plain character length, per-model batch bucketing, and automatic fallback to the active model on error).
 - **Auto-Fetch Model List**: Click **Fetch models** after entering a provider URL/key to pull available IDs from `/models`, or type any model name manually.
-- **Site & Language Rules**: Configure blocked sites (completely disabled), auto-translate sites, always-translate languages, and never-auto-translate languages (suppresses auto-translation while keeping manual translation available).
-- **Image Text Translation** *(optional)*: Detects text inside `<img>` elements via a vision-capable model and overlays translated text at the original coordinates, dynamically repositioning on scroll and resize.
-- **Code-Safe & Shadow DOM Isolated**: Extension UI lives inside a Shadow DOM; page traversal skips `<pre>`, `<code>`, `<svg>`, `<math>`, `[translate="no"]`, and `.notranslate` (including nested syntax-highlighting spans).
+- **Site & Language Rules**: Configure blocked sites (completely disabled, applied immediately to open tabs when updated), auto-translate sites, always-translate languages, and never-auto-translate languages (suppresses auto-translation while keeping manual translation available); path rules match URLs with trailing slashes and query strings.
+- **Image Text Translation** *(optional)*: Detects text inside `<img>` elements (including same-origin `blob:` images and `octet-stream` CDNs) via a vision-capable model, reusing results across duplicate image URLs, aligning overlays to `object-fit` bounds with scroll-container clipping and adaptive font sizing, and supporting `bbox_2d` two-point and `0~1000` normalized coordinates.
+- **Code-Safe & Shadow DOM Isolated**: Extension UI lives inside a Shadow DOM with full dark-mode support across Popup, Options, and About; page and dynamic traversal skip `<pre>`, `<code>`, `contenteditable`, `<svg>`, `<math>`, `[translate="no"]`, and `.notranslate`.
 - **Instant Fallback Injection**: Triggering via popup, context menu, or shortcuts automatically injects the content script into already-open tabs via `chrome.scripting` — no page reload required after install.
 - **Multi-Language UI**: Follows the browser UI language (`zh_CN` and `en` bundled; other locales fall back to English), and picks a sensible default target language on first install.
-- **Backup & Multi-Device Sync**: Export/import settings as JSON, push/pull via Chrome Sync (`chrome.storage.sync`), or sync directly to any WebDAV server (Jianguoyun, Nextcloud, Synology, Unraid, etc.), with an optional toggle to include/exclude API keys (local keys are automatically preserved when importing or pulling key-stripped configs).
+- **Backup & Multi-Device Sync**: Export/import settings as JSON, push/pull via 5-shard Chrome Sync (`chrome.storage.sync`, with a dedicated glossary shard), or sync directly to any WebDAV server (Jianguoyun, Nextcloud, Synology, Unraid, etc.), with an optional toggle to include/exclude API keys (local keys are automatically preserved when importing or pulling key-stripped configs).
 - **Privacy First**: API keys stay in `chrome.storage.local` (and are excluded from exports/sync by default); requests go directly from your browser to the endpoint you configure.
 
 ## Quick Start
@@ -64,11 +64,11 @@ Context menu entries are also provided for **Translate selection**, **Translate 
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
 | SiliconFlow | `https://api.siliconflow.cn/v1` | `Qwen/Qwen2.5-7B-Instruct` |
 | Local llama.cpp | `http://127.0.0.1:8092/v1` | Alias set via `-a` or model filename |
-| Ollama | `http://127.0.0.1:11434/v1` | `qwen2.5:7b` |
+| Ollama | `http://127.0.0.1:11434/v1` | `qwen2.5:7b`, `deepseek-r1:7b` |
 | LM Studio | `http://127.0.0.1:1234/v1` | Loaded model identifier |
 
-> Local endpoints (`localhost`, `127.0.0.1`, `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`) do not require an API key.
-> Both base URLs ending in `/v1` and full `/chat/completions` URLs are supported.
+> Local & LAN endpoints (`localhost`, `127.0.0.1`, `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`, `*.local`) do not require an API key.
+> Base URLs ending in `/v1`, full `/chat/completions` paths, and URLs with query strings (e.g. `?api-version=...`) are all supported.
 
 ### How Providers & Models Are Structured
 
@@ -88,7 +88,7 @@ provider { label, apiBaseUrl, apiKey }
 
 Optional two/three-tier routing: short paragraphs go to a cheap model, long
 paragraphs to a stronger one, everything else to the active model. Enable it in
-Settings → Models → Routing.
+Settings → Auto model routing by length.
 
 ```json
 {
@@ -106,7 +106,7 @@ Settings → Models → Routing.
 - `metric`: `weighted_chars` (CJK chars count as 2) or `chars`.
 - `shortModelId` / `longModelId` left empty = follow the active model.
 - IDs are re-validated on every load; deleted models are dropped automatically.
-- Config is included in the translation cache key, so switching routing takes effect immediately.
+- Cache keys use the resolved `model` + `apiBaseUrl`: routing to a different model naturally uses its own cache entry, while tuning length thresholds does not invalidate existing cached translations.
 
 ## Project Structure
 
@@ -119,32 +119,33 @@ saya-translator/
 ├── store/                     # Chrome Web Store assets, listings & review justifications
 ├── src/
 │   ├── background/            # Service Worker
-│   │   ├── service-worker.js  #   Port routing, context menus, shortcuts, fallback injection
-│   │   ├── translator.js      #   Length-routed bucketing, batching, concurrency, caching, fallback
-│   │   ├── llm.js             #   OpenAI-compatible client (SSE streaming & reasoning support)
+│   │   ├── service-worker.js  #   Port routing, context menus, shortcuts, injection, 20s keepalive
+│   │   ├── translator.js      #   Length-routed bucketing, batching, concurrency, dedup, fallback
+│   │   ├── llm.js             #   OpenAI-compatible client (SSE, think filter & reasoning support)
 │   │   ├── vision.js          #   Image pipeline: fetch → resize → vision LLM → box parsing
 │   │   ├── prompt.js          #   Prompt templates
-│   │   ├── cache.js           #   Debounced & flushable local cache with LRU pruning
+│   │   ├── cache.js           #   16-bucket sharded local cache (dirty-bucket flush & true LRU)
 │   │   └── settings.js        #   Settings storage wrapper
 │   ├── shared/
 │   │   ├── defaults.js        # Single source of truth for default settings
 │   │   ├── i18n.js            # t(), localizeDom(), browser language → default target lang
 │   │   ├── rules.js           # Site & language rules engine
 │   │   ├── routing.js         # Paragraph-length measurement & model routing rules
-│   │   ├── sync.js            # JSON export/import & Chrome Sync sharding helpers
+│   │   ├── sync.js            # JSON export/import, 5-shard Chrome Sync & WebDAV helpers
 │   │   └── model-config.js    # Pure helpers for migration, resolution, and CRUD
 │   ├── content/               # Content script
-│   │   ├── content-core.js     #   Constants, shared state, settings, port plumbing
-│   │   ├── content-ui.js       #   Bubble/panel UI (Shadow DOM), selection & input translate
-│   │   ├── content-images.js   #   Image translation & overlays
-│   │   ├── content-page.js     #   Block-level page translation, dynamic continuation, restore
+│   │   ├── content-core.js    #   Constants, shared state, settings, port plumbing
+│   │   ├── content-ui.js      #   Bubble/draggable panel (Shadow DOM), selection & input translate
+│   │   ├── content-images.js  #   Image translation, blob conversion, adaptive font & clipped overlays
+│   │   ├── content-page.js    #   Block-level page translation, Shadow DOM, dynamic continuation, restore
 │   │   └── content.css        #   Bilingual & image overlay styles
 │   ├── popup/                 # Toolbar popup (ES module)
 │   └── options/               # Options & About pages (ES module)
 └── tools/
     ├── make-icons.ps1         # Regenerate extension icons
     ├── make-store-assets.ps1  # Regenerate Chrome Web Store promo assets
-    ├── verify.mjs             # Zero-dep checks: syntax, manifest refs, pure-function & i18n tests
+    ├── verify.mjs             # Zero-dep checks: syntax, sandbox, manifest refs, pure tests & i18n
+    ├── verify-unit.mjs        # Pure-function unit tests (routing, batching, sharded cache, rules, sync)
     ├── verify-image.mjs       # Vision parser, box clamp & image loader tests
     └── pack.ps1               # Package store-ready zip
 ```
@@ -200,20 +201,22 @@ The parser matches `<<<n>>>` (with `[n]` fallback if a model ignores the format)
 | Setting | Description |
 | --- | --- |
 | Active Model | The provider + model pair used for requests (also switchable in the popup) |
+| Stream Output | Stream selection translations as tokens arrive (default on) |
 | Auto Model Routing | Optional length-based routing (short `≤ N` / medium / long `≥ N`, CJK-weighted or plain chars) with automatic fallback to the active model |
 | Max Chars per Batch | Character budget per batch request (default `1200`; lower for smaller models) |
 | Concurrency | Number of parallel batch requests (default `3`; lower if rate-limited) |
 | Display Mode | Bilingual (original + translation) or Replace |
+| Dynamic Continuation | Auto-translate dynamically loaded feeds, comments, `<details>`, and tab panels after full-page translation (default on) |
 | Input Box Translation | Enable `Alt+Enter` in-place translation inside input/comment boxes (default on) |
 | Input Target Language | Target language for `Alt+Enter` input translation (default `English`, or follow page target language) |
 | Glossary | One `source=target` entry per line, injected into the system prompt |
 | Extra Prompt | Custom style/tone instructions appended to the system prompt |
-| Translation Cache | Local cache up to `2000` entries; auto-invalidates on config/prompt changes |
+| Translation Cache | 16-bucket sharded local cache (up to `2000` entries / `4 MB` true LRU); auto-invalidates on model/language/prompt changes |
 | Image Translation | Translate text in `<img>` elements during full-page translation (supports a dedicated Vision model or following the active model) |
 | Max Images / Page | Default `12` to control cost and rate limits |
 | Min Image Side | Default `80px` to skip small icons |
-| Overlay Opacity | Default `0.92` for translated text boxes over images |
-| Blocked Sites | One rule per line; extension does not run at all on matching sites |
+| Overlay Opacity | Default `0.92` (`0.3`–`1.0`) for translated text boxes over images |
+| Blocked Sites | One rule per line; extension stays completely off (applied live to open tabs) |
 | Auto-Translate Sites | One rule per line; automatically translates full page on load |
 | Always-Translate Languages | Auto-translate pages matching `<html lang>` (e.g. `en`, `ja`) |
 | Never-Auto-Translate Languages | Suppresses auto-translation (overrides Auto-Translate Sites / Always-Translate), while keeping manual translation enabled |
@@ -231,7 +234,7 @@ Rules are evaluated in priority order on page load:
 | --- | --- |
 | `example.com` | Root domain and all subdomains (e.g. `news.example.com`) |
 | `*.example.com` | Subdomains only (excludes `example.com`) |
-| `example.com/docs/*` | Host + path glob |
+| `example.com/docs/*` | Host + path glob (non-glob paths also match trailing `/` and query strings) |
 | `127.0.0.1:8092` | Localhost / IP (port is ignored) |
 
 Language codes accept `en`, `ja`, `zh-CN`, as well as Chinese names (e.g. `英语`, `日语`, `中文`), matched against `<html lang>`.
@@ -248,8 +251,11 @@ UI language follows the browser's locale automatically via `chrome.i18n` (`zh_CN
 Pure native ES modules — edit files and click the reload icon on `chrome://extensions`, **no build step required**.
 
 ```bash
-# Self-check: ESM/classic syntax, manifest refs, pure-function tests & i18n checks (Node 18+)
+# Self-check: ESM/classic syntax, sandbox load, manifest refs, pure-function & i18n checks (Node 18+)
 node tools/verify.mjs
+
+# Pure-function unit tests (routing, batching, sharded cache, rules, sync)
+node tools/verify-unit.mjs
 
 # Vision pipeline tests: JSON repair, box clamping, SVG/error handling
 node tools/verify-image.mjs

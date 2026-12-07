@@ -136,15 +136,16 @@ export function resolveRoutedApiConfig(text, saved) {
   return { ...active, routeTier: route.tier, routeLength: route.length, routed: false };
 }
 
-/** 本地地址一般不强制要 key */
+/** 本地及局域网（含 .local mDNS）地址不强制要求填写 API Key */
 export function isLocalEndpoint(apiBaseUrl) {
   let host = '';
   try {
-    host = new URL(apiBaseUrl).hostname;
+    host = new URL(apiBaseUrl).hostname.toLowerCase();
   } catch {
     return false;
   }
-  return /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+  return /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+    || /\.local$/.test(host);
 }
 
 export function isConfigReady(config) {

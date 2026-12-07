@@ -2,6 +2,22 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.9 · 2026-12-06
+
+### 中文（Chinese）
+
+- **修复右键划词多段换行丢失**：`translate-selection` 优先读取页面内实时 `window.getSelection()`（保留段落换行），仅在选区已清空时回退使用 Chrome 右键菜单展平后的 `info.selectionText`。
+- **修复深色模式划词语言下拉选项配色**：为 `.panel-lang option` 补充浅色/深色显式背景与文字颜色，解决 Windows/Linux 深色模式下原生下拉菜单文字对比度不足的问题。
+- **修复 SPA 刷新横向 Flex 节点后还原丢失 `flexWrap`**：将原始 `flexWrap` 保存在元素自身属性上，避免动态续翻刷新旧译文后还原失效；`isLocalEndpoint` 新增兼容 `.local` 局域网 mDNS 地址（如 `mac-mini.local`、`unraid.local`）免填 API Key。
+- **完善中英文 README 文档**：同步更新 v1.0.4–v1.0.9 的全部核心特性、16 分片缓存与 5 分片 Chrome Sync 说明、修正过期的模型路由缓存键描述，并补充 `tools/verify-unit.mjs` 单测命令与新设置项说明。
+
+### English
+
+- **Preserve newlines on context-menu selection translation**: `translate-selection` now prefers live `window.getSelection()` (preserving paragraph breaks) and falls back to Chrome's flattened `info.selectionText` only when selection is empty.
+- **Fix dark-mode dropdown contrast in selection panel**: added explicit light/dark colors for `.panel-lang option` so native `<select>` popups stay readable on Windows/Linux dark mode.
+- **Preserve original `flexWrap` across SPA refreshes & support `.local` LAN hosts**: stored `__sayaPrevFlexWrap` directly on the element so restore never loses original wrapping after SPA refresh; `isLocalEndpoint` now treats `.local` mDNS hostnames as local endpoints.
+- **Updated English & Chinese READMEs**: documented all v1.0.4–v1.0.9 features, 16-bucket sharded cache, 5-shard Chrome Sync, corrected the outdated routing cache-key note, and added `tools/verify-unit.mjs` and newly exposed settings.
+
 ## v1.0.8 · 2026-12-06
 
 ### 中文（Chinese）
