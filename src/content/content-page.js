@@ -999,7 +999,7 @@
     }, true);
   }
 
-  /** 设置页修改站点规则后，已打开标签页即时响应禁用/解除禁用状态 */
+  /** 设置页或 Popup 修改站点规则后，已打开标签页即时响应禁用/解除禁用与自动翻译状态 */
   async function syncPageRules() {
     let decision = null;
     try {
@@ -1013,16 +1013,26 @@
     }
     if (!decision) return;
     const nextBlocked = decision.blocked === true;
-    if (nextBlocked === state.blocked) return;
-    state.blocked = nextBlocked;
-    if (nextBlocked) {
-      hideBubble();
-      if (state.ui && !state.ui.panel.hidden) state.ui.panel.hidden = true;
-      if (state.selectionRequestId != null) abortRequest(state.selectionRequestId);
-      if (state.inputRequestId != null) abortRequest(state.inputRequestId);
-      if (IS_TOP) restorePage();
-    } else {
-      bindPageListeners();
+    const nextAuto = decision.autoTranslate === true;
+    const wasAuto = state.autoTranslate;
+    state.autoTranslate = nextAuto;
+
+    if (nextBlocked !== state.blocked) {
+      state.blocked = nextBlocked;
+      if (nextBlocked) {
+        hideBubble();
+        S.hideOrigTip?.();
+        if (state.ui && !state.ui.panel.hidden) state.ui.panel.hidden = true;
+        if (state.selectionRequestId != null) abortRequest(state.selectionRequestId);
+        if (state.inputRequestId != null) abortRequest(state.inputRequestId);
+        if (IS_TOP) restorePage();
+      } else {
+        bindPageListeners();
+      }
+    }
+
+    if (!state.blocked && nextAuto && !wasAuto && IS_TOP && !state.busy && countConnectedApplied() === 0) {
+      translatePage().catch(() => {});
     }
   }
 

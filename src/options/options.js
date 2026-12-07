@@ -893,6 +893,13 @@ function bind() {
   $('addProvider').addEventListener('click', () => openProviderForm(null));
   $('providerSave').addEventListener('click', saveProvider);
   $('providerCancel').addEventListener('click', closeProviderForm);
+  $('providerForm').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeProviderForm();
+    else if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      e.preventDefault();
+      saveProvider();
+    }
+  });
 
   document.querySelectorAll('[data-provider-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -940,6 +947,13 @@ function bind() {
   $('addModel').addEventListener('click', () => openModelForm(null));
   $('modelSave').addEventListener('click', saveModel);
   $('modelCancel').addEventListener('click', closeModelForm);
+  $('modelForm').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModelForm();
+    else if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      e.preventDefault();
+      saveModel();
+    }
+  });
   $('model-fetch').addEventListener('click', fetchModelList);
 
   // —— 按段落长度自动路由 ——

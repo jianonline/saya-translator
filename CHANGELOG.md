@@ -2,6 +2,22 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.12 · 2026-12-06
+
+### 中文（Chinese）
+
+- **修复术语表含冒号条目被误拆**：`formatGlossary` 优先按 `=` 拆分，避免把原文中的冒号（如 `std::vector = 动态数组` 或 URL）误当分隔符破坏术语对照。
+- **修复 Popup 未注入标签页的禁用状态展示 & 自动翻译规则即时触发**：Popup 状态栏直接结合 `rules.blockSites` 判定禁用态，未注入内容脚本的旧标签页也能准确提示；新增「自动翻译本站」规则后，当前未翻译标签页会即时开始翻译。
+- **修复 Shadow DOM 内移动鼠标导致悬浮原文浮层闪烁**：`onHoverMouseOut` 识别 Shadow DOM 宿主重定向的 `relatedTarget`，避免在组件内部子节点间移动时误关闭浮层。
+- **设置页表单快捷键优化**：供应商与模型编辑表单支持按 `Enter` 快速保存、按 `Esc` 取消关闭。
+
+### English
+
+- **Fix glossary splitting when source terms contain colons**: `formatGlossary` now prefers `=` as the delimiter when present, preventing colons in terms like `std::vector = ...` or URLs from being corrupted.
+- **Accurate Popup blocked status & live auto-translate trigger**: Popup now checks `rules.blockSites` directly so blocked sites show accurately even before content-script injection; enabling "Auto-translate site" now starts translating the active untranslated tab immediately.
+- **Prevent hover-original flicker inside Shadow DOM**: `onHoverMouseOut` handles retargeted Shadow DOM host `relatedTarget` cleanly.
+- **Keyboard shortcuts for Settings forms**: Provider and Model inline forms now support `Enter` to save and `Esc` to cancel.
+
 ## v1.0.11 · 2026-12-06
 
 ### 中文（Chinese）

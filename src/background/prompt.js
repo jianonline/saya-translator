@@ -9,7 +9,13 @@ function formatGlossary(glossary) {
     .map((line) => line.trim())
     .filter(Boolean);
   if (!lines.length) return '';
-  return lines.map((line) => '- ' + line.replace(/\s*[=:：]\s*/, ' → ')).join('\n');
+  return lines.map((line) => {
+    // 优先按 "=" 拆分，避免误把原文中的冒号（如 std::vector、URL）当成分隔符
+    const formatted = line.includes('=')
+      ? line.replace(/\s*=\s*/, ' → ')
+      : line.replace(/\s*[:：]\s*/, ' → ');
+    return '- ' + formatted;
+  }).join('\n');
 }
 
 /** 单段翻译的 system prompt */

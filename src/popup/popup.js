@@ -92,7 +92,11 @@ function renderStatus() {
     node.textContent = t('pMissingKey');
     return;
   }
-  if (pageStatus?.blocked) {
+  const siteBlocked = Boolean(
+    pageStatus?.blocked
+    || (activeTab?.url && /^https?:/i.test(activeTab.url) && matchAnySite(settings.rules?.blockSites, activeTab.url))
+  );
+  if (siteBlocked) {
     node.className = 'status warn';
     node.textContent = t('pStatusBlocked');
     return;

@@ -797,6 +797,9 @@
     if (!hoverTarget) return;
     const related = event.relatedTarget;
     if (related && hoverTarget.contains?.(related)) return;
+    // 在 Shadow DOM 内部子节点间移动时 relatedTarget 会被重定向到宿主，交由紧随其后的 mouseover 判断防闪烁
+    const root = hoverTarget.getRootNode?.();
+    if (typeof ShadowRoot === 'function' && root instanceof ShadowRoot && related === root.host) return;
     hideOrigTip();
   }
 
