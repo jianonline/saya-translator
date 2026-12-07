@@ -1362,5 +1362,22 @@
   },
   "oWebdavTestOkReady": {
     "message": "Connected · folder reachable (no backup file yet)"
+  },
+  "pdfExportMeta": {
+    "message": "Target: $LANG$ · Translated $DONE$/$TOTAL$",
+    "placeholders": {
+      "lang": { "content": "$1" },
+      "done": { "content": "$2" },
+      "total": { "content": "$3" }
+    }
+  },
+  "oResetDefaults": {
+    "message": "Reset defaults"
+  },
+  "oConfirmResetDefaults": {
+    "message": "Reset translation behavior, routing, rules, and performance settings to defaults? (Configured providers, models, and API keys will be kept.)"
+  },
+  "oResetDefaultsDone": {
+    "message": "Defaults restored"
   }
 }

@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.29 · 2026-12-07
+
+### 中文（Chinese）
+
+- **PDF 导出 Markdown 补充译文进度元数据**（`src/pdf/pdf.js`、`_locales`）：
+  - 全文与单页导出的 Markdown 文件头自动附带目标语言与已译段落统计（如 `目标语言：简体中文 · 已译 42/42 段`），便于归档与检索。
+- **YouTube 字幕切页提前清场与全屏重建自愈**（`src/content/content-subtitles.js`）：
+  - 监听 `yt-navigate-start` 在切视频启动瞬间即刻清空旧字幕浮层并中止在途请求，消除切换残影；全屏状态切换后自动重检播放器按钮与浮层定位。
+- **设置页新增「恢复默认设置」（保留供应商与 API Key）**（`src/options/options.html`、`options.js`、`_locales`）：
+  - 底栏新增带确认弹窗的「恢复默认设置」按钮，可将翻译行为、长度路由、图片设置、站点规则与性能参数一键恢复出厂默认，同时完整保留已配置的供应商、模型与本地 API Key。
+
+### English
+
+- **Metadata header in exported PDF Markdown** (`src/pdf/pdf.js`, `_locales`):
+  - Prepends target language and translated paragraph count (e.g., `Target: English · Translated 42/42`) right beneath the Markdown heading for both full-document and per-page exports.
+- **Early YouTube subtitle clear on `yt-navigate-start` & fullscreen UI re-sync** (`src/content/content-subtitles.js`):
+  - Clears pending debounces, aborts in-flight cues, and hides the overlay immediately on `yt-navigate-start` to prevent transition flicker; re-ensures player controls and overlay positioning after `fullscreenchange`.
+- **"Reset defaults" in Settings (preserves providers & API keys)** (`src/options/options.html`, `options.js`, `_locales`):
+  - Added a confirmed "Reset defaults" button in the Settings footer to restore behavior, routing, image, rule, and performance defaults while keeping configured providers, models, and local API keys intact.
+
 ## v1.0.28 · 2026-12-07
 
 ### 中文（Chinese）

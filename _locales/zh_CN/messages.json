@@ -1362,5 +1362,22 @@
   },
   "oWebdavTestOkReady": {
     "message": "连接正常 · 目录可访问（尚未推送配置文件）"
+  },
+  "pdfExportMeta": {
+    "message": "目标语言：$LANG$ · 已译 $DONE$/$TOTAL$ 段",
+    "placeholders": {
+      "lang": { "content": "$1" },
+      "done": { "content": "$2" },
+      "total": { "content": "$3" }
+    }
+  },
+  "oResetDefaults": {
+    "message": "恢复默认设置"
+  },
+  "oConfirmResetDefaults": {
+    "message": "确定将翻译行为、路由、规则与性能参数恢复为默认值吗？（已配置的供应商、模型与 API Key 会保留）"
+  },
+  "oResetDefaultsDone": {
+    "message": "已恢复默认设置"
   }
 }

@@ -29,6 +29,7 @@ import {
   packForChromeSync,
   unpackFromChromeSync,
 } from '../shared/sync.js';
+import { DEFAULT_SETTINGS } from '../shared/defaults.js';
 import { t, localizeDom } from '../shared/i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1121,6 +1122,27 @@ function bind() {
   $('saveBtn').addEventListener('click', async () => {
     await flushSave();
     flashSaved();
+  });
+
+  $('resetDefaultsBtn')?.addEventListener('click', async () => {
+    if (!window.confirm(t('oConfirmResetDefaults'))) return;
+    await flushSave();
+    const { providers, models, activeModelId, imageModelId } = settings;
+    const { providers: _p, models: _m, activeModelId: _a, ...behaviorDefaults } = DEFAULT_SETTINGS;
+    await persist({
+      ...behaviorDefaults,
+      providers,
+      models,
+      activeModelId,
+      imageModelId: models.some((m) => m.id === imageModelId && m.vision) ? imageModelId : '',
+    });
+    rerenderAll();
+    const tip = $('savedTip');
+    if (tip) {
+      tip.textContent = t('oResetDefaultsDone');
+      tip.classList.add('show');
+      setTimeout(() => tip.classList.remove('show'), 1800);
+    }
   });
 
   document.addEventListener('visibilitychange', () => {

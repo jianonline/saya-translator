@@ -703,7 +703,13 @@ async function loadPdfFromUrl(url, { autoTranslate = false } = {}) {
 function downloadMarkdown(items, heading, filename) {
   if (!items?.length) return;
   const onlyTranslation = $('viewMode').value === 'translation';
-  const lines = [`# ${heading}`, ''];
+  const doneCount = items.filter((x) => Boolean(x.translation)).length;
+  const lines = [
+    `# ${heading}`,
+    '',
+    `> ${t('pdfExportMeta', [settings?.targetLang || '', String(doneCount), String(items.length)])}`,
+    '',
+  ];
 
   let currentPage = -1;
   for (const item of items) {

@@ -386,9 +386,16 @@
       }
     }
     document.addEventListener('fullscreenchange', () => {
-      if (overlayEl?.classList.contains('visible')) {
-        setTimeout(() => positionOverlayAboveNative(), 120);
-      }
+      setTimeout(() => {
+        ensurePlayerUi();
+        if (overlayEl?.classList.contains('visible')) positionOverlayAboveNative();
+      }, 120);
+    });
+    window.addEventListener('yt-navigate-start', () => {
+      clearTimeout(debounceTimer);
+      cancelPendingCue();
+      lastCaption = '';
+      hideOverlay();
     });
     window.addEventListener('yt-navigate-finish', () => {
       clearTimeout(debounceTimer);
