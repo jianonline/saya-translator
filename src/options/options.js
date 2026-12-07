@@ -749,6 +749,41 @@ function updateGlossaryStats() {
   out.textContent = parts.join(' · ');
 }
 
+/** 统一分隔符为 = 并按原文大小写不敏感去重（保留最后一条定义），无法识别的行原样保留在末尾防误删 */
+function cleanGlossary() {
+  const input = $('glossary');
+  if (!input) return;
+  const lines = String(input.value || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return;
+  const orderedKeys = [];
+  const byKey = new Map();
+  const keptRaw = [];
+  for (const line of lines) {
+    const eq = line.indexOf('=');
+    const sep = eq > 0 ? eq : line.search(/[:：]|->/);
+    if (sep <= 0) {
+      keptRaw.push(line);
+      continue;
+    }
+    const left = line.slice(0, sep).trim();
+    const right = line.slice(sep + (line.slice(sep, sep + 2) === '->' ? 2 : 1)).trim();
+    if (!left || !right) {
+      keptRaw.push(line);
+      continue;
+    }
+    const key = left.toLowerCase();
+    if (!byKey.has(key)) orderedKeys.push(key);
+    byKey.set(key, `${left}=${right}`);
+  }
+  const normalized = [...orderedKeys.map((k) => byKey.get(k)), ...keptRaw].join('\n');
+  if (normalized !== input.value) {
+    input.value = normalized;
+    updateGlossaryStats();
+    queueSave();
+    flashSaved();
+  }
+}
+
 function fillSimpleFields() {
   for (const id of SIMPLE_TEXT_IDS) {
     const node = $(id);
@@ -834,6 +869,7 @@ function syncSimpleFieldsFromStorage() {
     const node = $(id);
     if (node && node !== active) node.value = settings[id] ?? '';
   }
+  updateGlossaryStats();
   for (const id of SIMPLE_NUMBER_IDS) {
     const node = $(id);
     if (node && node !== active) node.value = settings[id] ?? '';
@@ -914,6 +950,7 @@ function bind() {
     if (node) node.addEventListener('input', queueSave);
   }
   $('glossary')?.addEventListener('input', updateGlossaryStats);
+  $('glossaryClean')?.addEventListener('click', cleanGlossary);
   for (const id of [...SIMPLE_SELECT_IDS, ...SIMPLE_CHECK_IDS]) {
     const node = $(id);
     if (node) node.addEventListener('change', queueSave);

@@ -1314,5 +1314,8 @@
   "oGlossaryInvalid": {
     "message": "$N$ invalid (missing =)",
     "placeholders": { "n": { "content": "$1" } }
+  },
+  "oGlossaryClean": {
+    "message": "Format & deduplicate"
   }
 }

@@ -100,7 +100,7 @@ a .saya-translation,
   border-radius: 8px !important;
   background: rgba(14, 15, 24, 0.84) !important;
   color: #f6f7ff !important;
-  font: 500 18px/1.45 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif !important;
+  font: 500 clamp(13px, 2.4vw, 18px)/1.45 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif !important;
   text-align: center !important;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75) !important;
   border-bottom: 2px solid rgba(124, 92, 255, 0.75) !important;
@@ -127,7 +127,7 @@ a .saya-translation,
 
 .ytp-fullscreen .saya-yt-sub {
   bottom: 84px !important;
-  font-size: 24px !important;
+  font-size: clamp(18px, 2.2vw, 26px) !important;
   padding: 8px 18px !important;
 }
 

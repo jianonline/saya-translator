@@ -925,6 +925,15 @@ async function init() {
     if ([...langSelect.options].some((o) => o.value === settings.targetLang)) {
       langSelect.value = settings.targetLang;
     }
+    const statusEl = $('statusText');
+    const cfg = resolveApiConfig(settings);
+    if (statusEl?.classList.contains('warn') && cfg && isConfigReady(cfg)) {
+      if (docState) {
+        setStatus(t('pdfStatusLoaded', [docState.title, String(docState.pageCount), String(docState.paragraphs.length)]));
+      } else {
+        setStatus(t('pdfStatusIdle'));
+      }
+    }
   });
 
   const params = new URLSearchParams(location.search);

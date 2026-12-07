@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.21 · 2026-12-07
+
+### 中文（Chinese）
+
+- **YouTube 双语字幕响应式字号自适应**（`src/content/content.css`）：
+  - 将 `.saya-yt-sub` 字号升级为 `clamp(13px, 2.4vw, 18px)`（全屏模式 `clamp(18px, 2.2vw, 26px)`），在第三方网页的窄小嵌入式 iframe（480px–640px）中同样清晰紧凑不溢出。
+- **PDF 阅读器设置同步自动解除旧警告态**（`src/pdf/pdf.js`）：
+  - 在设置页补全模型或 API Key 后切回已打开的 PDF 阅读器标签页时，`storage.onChanged` 自动检测到配置就绪并恢复正常状态栏提示。
+- **设置页术语表一键「整理去重」**（`src/options/options.html`、`options.js`）：
+  - 在术语表实时统计栏旁新增「整理去重」按钮：一键将 `:` / `：` / `->` 统一规范为 `=`，按原文大小写不敏感去重并保留最后一条定义（无法识别的行保留在末尾防误删）；跨标签页同步设置时同步刷新术语表统计。
+
+### English
+
+- **Responsive font sizing for embedded YouTube subtitles** (`src/content/content.css`):
+  - Updated `.saya-yt-sub` to use `clamp(13px, 2.4vw, 18px)` (`clamp(18px, 2.2vw, 26px)` in fullscreen) so narrow embedded YouTube iframes stay crisp and proportional.
+- **Auto-clear stale config warnings in PDF Reader** (`src/pdf/pdf.js`):
+  - When a user adds a missing model or API key in Settings and returns to an open PDF Reader tab, `storage.onChanged` now clears the stale warning status automatically.
+- **One-click Glossary "Format & deduplicate" in Settings** (`src/options/options.html`, `options.js`):
+  - Added a "Format & deduplicate" button that unifies `:` / `：` / `->` delimiters into `=`, deduplicates source terms case-insensitively (keeping the latest definition), and preserves unrecognized lines safely; also refreshes glossary stats on cross-tab sync.
+
 ## v1.0.20 · 2026-12-07
 
 ### 中文（Chinese）

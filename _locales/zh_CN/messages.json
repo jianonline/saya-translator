@@ -1314,5 +1314,8 @@
   "oGlossaryInvalid": {
     "message": "$N$ 行格式无效（需用 = 分隔）",
     "placeholders": { "n": { "content": "$1" } }
+  },
+  "oGlossaryClean": {
+    "message": "整理去重"
   }
 }
