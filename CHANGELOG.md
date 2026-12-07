@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.14 · 2026-12-06
+
+### 中文（Chinese）
+
+- **修复整页「重新翻译」未绕过缓存的问题**：`content-page.js` 在 Popup 点击「重新翻译」时现将 `bypassCache: true` 透传至后台 `translate-nodes`，避免还原后再次命中本地旧缓存。
+- **PDF 双栏学术论文阅读顺序重排与 CTM 矩阵支持**：
+  - `src/shared/pdf-extract.js` 新增 `q`/`Q`/`cm` 图形状态矩阵跟踪，精准还原由 Chrome 打印、Safari、Figma、Matplotlib 等通过 `cm` 定位的文本坐标与字号，并透传至 Form XObject。
+  - 新增同基线大水平跳变拆分与双栏排版启发式检测：自动按「顶部通栏（标题/摘要）→ 左栏自上而下 → 右栏自上而下 → 底部通栏（页脚）」重排，解决双栏学术论文左右交错问题，同时不影响单栏文档与宽表格。
+- **PDF 阅读器新增搜索过滤、单页导出与请求泄漏修复**：
+  - 次栏新增实时搜索框（同时匹配原文与译文，实时展示命中计数）；每页标题栏新增「导出本页」Markdown 按钮；切换打开新 PDF 时中止全部进行中的批量与单段请求，防止旧请求继续消耗额度。
+
+### English
+
+- **Fix full-page "Re-translate" hitting stale cache**: `content-page.js` now forwards `bypassCache: true` to background `translate-nodes` when triggered with `retranslate: true` from the Popup.
+- **Two-column academic PDF reading-order reordering & CTM matrix support**:
+  - `src/shared/pdf-extract.js` now tracks the `q`/`Q`/`cm` graphics-state matrix stack (propagated into Form XObjects), accurately recovering coordinates and font sizes in PDFs positioned via `cm` (Chrome Print-to-PDF, Safari, Figma, Matplotlib, etc.).
+  - Added horizontal gap splitting and two-column layout heuristics to reorder academic papers as "top spanning header → left column → right column → bottom footer" without affecting single-column pages or wide tables.
+- **PDF Reader search filter, per-page export & leaked-request fix**:
+  - Added real-time search/filtering across original and translated paragraphs with live match counts, added per-page "Export page" Markdown buttons, and aborted all pending batch and single-paragraph requests when loading a new PDF.
+
 ## v1.0.13 · 2026-12-06
 
 ### 中文（Chinese）

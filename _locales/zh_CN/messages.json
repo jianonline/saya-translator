@@ -1230,5 +1230,11 @@
   },
   "pdfStopped": {
     "message": "已停止翻译"
+  },
+  "pdfSearchPlaceholder": {
+    "message": "搜索原文或译文…"
+  },
+  "pdfExportPage": {
+    "message": "导出本页"
   }
 }

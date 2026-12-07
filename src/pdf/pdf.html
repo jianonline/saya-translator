@@ -54,6 +54,15 @@
     </form>
 
     <div class="meta-bar">
+      <div class="search-wrap" id="searchWrap" hidden>
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="搜索原文或译文…"
+          data-i18n-placeholder="pdfSearchPlaceholder"
+        />
+        <span class="search-count" id="searchCount"></span>
+      </div>
       <select id="pageJump" hidden></select>
       <span class="status-text" id="statusText" data-i18n="pdfStatusIdle">请选择本地 PDF 或输入 PDF 链接</span>
     </div>

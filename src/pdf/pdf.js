@@ -156,6 +156,21 @@ function cancelActiveTranslation() {
   updateButtons();
 }
 
+/** 切换 PDF 时中止全部进行中的批量与单段请求，避免旧请求继续消耗额度 */
+function cancelAllPending() {
+  activeRequestId = null;
+  for (const reqId of pending.keys()) {
+    try {
+      port?.postMessage({ type: 'abort', requestId: reqId });
+    } catch {
+      /* ignore */
+    }
+  }
+  pending.clear();
+  isTranslating = false;
+  updateButtons();
+}
+
 function runNodesTranslation(items, { bypassCache = false } = {}) {
   const config = resolveApiConfig(settings);
   if (!config) {
@@ -316,19 +331,25 @@ function extractFilenameFromUrl(url) {
 }
 
 function renderDocument(title, parsed) {
-  cancelActiveTranslation();
+  cancelAllPending();
 
   const docEl = $('doc');
   const dropEl = $('dropzone');
   const jumpEl = $('pageJump');
+  const searchWrap = $('searchWrap');
+  const searchInput = $('searchInput');
+  const searchCount = $('searchCount');
   docEl.textContent = '';
   jumpEl.textContent = '';
+  if (searchInput) searchInput.value = '';
+  if (searchCount) searchCount.textContent = '';
 
   if (parsed.encrypted) {
     docState = null;
     docEl.hidden = true;
     dropEl.hidden = false;
     jumpEl.hidden = true;
+    if (searchWrap) searchWrap.hidden = true;
     setStatus(t('pdfErrEncrypted'), 'warn');
     showToast(t('pdfErrEncrypted'));
     updateButtons();
@@ -340,6 +361,7 @@ function renderDocument(title, parsed) {
     docEl.hidden = true;
     dropEl.hidden = false;
     jumpEl.hidden = true;
+    if (searchWrap) searchWrap.hidden = true;
     setStatus(t('pdfErrNoText'), 'warn');
     showToast(t('pdfErrNoText'));
     updateButtons();
@@ -347,6 +369,7 @@ function renderDocument(title, parsed) {
   }
 
   const allParagraphs = [];
+  const pageCards = [];
   const frag = document.createDocumentFragment();
 
   for (const pageObj of parsed.pages) {
@@ -366,13 +389,23 @@ function renderDocument(title, parsed) {
     pageTitle.className = 'page-title';
     pageTitle.textContent = `${t('pdfPageNum', [String(pageObj.page)])} · ${t('pdfParaCount', [String(pageObj.paragraphs.length)])}`;
 
+    const pageActions = document.createElement('div');
+    pageActions.className = 'page-actions';
+
     const pageBtn = document.createElement('button');
     pageBtn.className = 'btn ghost sm';
     pageBtn.type = 'button';
     pageBtn.textContent = t('pdfTranslatePage');
     pageBtn.disabled = pageObj.paragraphs.length === 0;
 
-    head.append(pageTitle, pageBtn);
+    const pageExportBtn = document.createElement('button');
+    pageExportBtn.className = 'btn ghost sm';
+    pageExportBtn.type = 'button';
+    pageExportBtn.textContent = t('pdfExportPage');
+    pageExportBtn.disabled = pageObj.paragraphs.length === 0;
+
+    pageActions.append(pageBtn, pageExportBtn);
+    head.append(pageTitle, pageActions);
 
     const body = document.createElement('div');
     body.className = 'page-body';
@@ -424,19 +457,27 @@ function renderDocument(title, parsed) {
       runNodesTranslation(pageItems, { bypassCache: anyTranslated });
     });
 
+    pageExportBtn.addEventListener('click', () => {
+      const baseName = title.replace(/\.pdf$/i, '') || 'document';
+      downloadMarkdown(pageItems, `${title} · ${t('pdfPageNum', [String(pageObj.page)])}`, `${baseName}.p${pageObj.page}.saya.md`);
+    });
+
     card.append(head, body);
     frag.append(card);
+    pageCards.push({ card, items: pageItems });
   }
 
   docEl.append(frag);
   docEl.hidden = false;
   dropEl.hidden = true;
   jumpEl.hidden = parsed.pages.length <= 1;
+  if (searchWrap) searchWrap.hidden = allParagraphs.length === 0;
 
   docState = {
     title,
     pageCount: parsed.pageCount,
     pages: parsed.pages,
+    pageCards,
     paragraphs: allParagraphs,
   };
   document.title = `${title} · ${t('pdfPageTitle')}`;
@@ -499,13 +540,13 @@ async function loadPdfFromUrl(url, { autoTranslate = false } = {}) {
 /* 导出 Markdown                                                       */
 /* ------------------------------------------------------------------ */
 
-function exportMarkdown() {
-  if (!docState?.paragraphs?.length) return;
+function downloadMarkdown(items, heading, filename) {
+  if (!items?.length) return;
   const onlyTranslation = $('viewMode').value === 'translation';
-  const lines = [`# ${docState.title}`, ''];
+  const lines = [`# ${heading}`, ''];
 
   let currentPage = -1;
-  for (const item of docState.paragraphs) {
+  for (const item of items) {
     if (item.page !== currentPage) {
       currentPage = item.page;
       lines.push(`## ${t('pdfPageNum', [String(currentPage)])}`, '');
@@ -523,12 +564,46 @@ function exportMarkdown() {
   const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
   const blobUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const baseName = docState.title.replace(/\.pdf$/i, '') || 'document';
   a.href = blobUrl;
-  a.download = `${baseName}.saya.md`;
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
   showToast(t('pdfExported'));
+}
+
+function exportMarkdown() {
+  if (!docState?.paragraphs?.length) return;
+  const baseName = docState.title.replace(/\.pdf$/i, '') || 'document';
+  downloadMarkdown(docState.paragraphs, docState.title, `${baseName}.saya.md`);
+}
+
+function applySearchFilter() {
+  const countEl = $('searchCount');
+  if (!docState?.paragraphs?.length) {
+    if (countEl) countEl.textContent = '';
+    return;
+  }
+  const q = ($('searchInput')?.value || '').trim().toLowerCase();
+  if (!q) {
+    for (const p of docState.paragraphs) p.elRow.hidden = false;
+    for (const { card } of docState.pageCards || []) card.hidden = false;
+    if (countEl) countEl.textContent = '';
+    return;
+  }
+  let matched = 0;
+  for (const { card, items } of docState.pageCards || []) {
+    let pageHits = 0;
+    for (const item of items) {
+      const hit = item.text.toLowerCase().includes(q) || (item.translation || '').toLowerCase().includes(q);
+      item.elRow.hidden = !hit;
+      if (hit) {
+        pageHits++;
+        matched++;
+      }
+    }
+    card.hidden = pageHits === 0;
+  }
+  if (countEl) countEl.textContent = `${matched}/${docState.paragraphs.length}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -595,6 +670,8 @@ async function init() {
   });
 
   $('exportMd').addEventListener('click', exportMarkdown);
+
+  $('searchInput')?.addEventListener('input', applySearchFilter);
 
   $('pageJump').addEventListener('change', (e) => {
     const target = document.getElementById(e.target.value);

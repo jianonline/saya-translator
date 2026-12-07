@@ -1005,7 +1005,18 @@ const DEFAULT_DECODER = (bytes) => {
   return out;
 };
 
-async function extractRunsFromStream(streamText, resources, objects, fontCache, runs, depth = 0) {
+function multiplyMatrix(m1, m2) {
+  return [
+    m1[0] * m2[0] + m1[1] * m2[2],
+    m1[0] * m2[1] + m1[1] * m2[3],
+    m1[2] * m2[0] + m1[3] * m2[2],
+    m1[2] * m2[1] + m1[3] * m2[3],
+    m1[4] * m2[0] + m1[5] * m2[2] + m2[4],
+    m1[4] * m2[1] + m1[5] * m2[3] + m2[5],
+  ];
+}
+
+async function extractRunsFromStream(streamText, resources, objects, fontCache, runs, depth = 0, initCtm = null) {
   if (!streamText || depth > 5) return;
 
   // 预加载当前资源中用到的字体解码器
@@ -1024,6 +1035,9 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
   let inArray = false;
   let arrItems = null;
 
+  let ctm = initCtm ? [...initCtm] : [1, 0, 0, 1, 0, 0];
+  const ctmStack = [];
+
   let currentDecoder = DEFAULT_DECODER;
   let fontSize = 12;
   let leading = 0;
@@ -1035,11 +1049,15 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
 
   const pushText = (str) => {
     if (!str) return;
+    const gx = ctm[0] * tx + ctm[2] * ty + ctm[4];
+    const gy = ctm[1] * tx + ctm[3] * ty + ctm[5];
+    const ctmScaleY = Math.hypot(ctm[2], ctm[3]) || 1;
+    const effSize = Math.max(4, Math.min(200, Math.abs(fontSize * scaleY * ctmScaleY) || 12));
     runs.push({
       text: str,
-      x: tx,
-      y: ty,
-      fontSize: Math.max(4, Math.abs(fontSize * scaleY) || 12),
+      x: gx,
+      y: gy,
+      fontSize: effSize,
     });
   };
 
@@ -1065,7 +1083,23 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
     }
 
     const op = tok.value;
-    if (op === 'BT') {
+    if (op === 'q') {
+      ctmStack.push([...ctm]);
+    } else if (op === 'Q') {
+      if (ctmStack.length) ctm = ctmStack.pop();
+    } else if (op === 'cm') {
+      if (stack.length >= 6) {
+        const m = [
+          Number(stack[stack.length - 6]?.value) || 0,
+          Number(stack[stack.length - 5]?.value) || 0,
+          Number(stack[stack.length - 4]?.value) || 0,
+          Number(stack[stack.length - 3]?.value) || 0,
+          Number(stack[stack.length - 2]?.value) || 0,
+          Number(stack[stack.length - 1]?.value) || 0,
+        ];
+        ctm = multiplyMatrix(m, ctm);
+      }
+    } else if (op === 'BT') {
       tx = 0; ty = 0; lineX = 0; lineY = 0; scaleY = 1;
     } else if (op === 'Tf') {
       const sizeTok = stack[stack.length - 1];
@@ -1126,7 +1160,7 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
       const s = stack[stack.length - 1];
       if (s?.type === 'str') pushText(currentDecoder(s.value));
     } else if (op === 'Do') {
-      // 递归解析 Form XObject 中的文本
+      // 递归解析 Form XObject 中的文本，继承当前 CTM
       const nameTok = stack[stack.length - 1];
       if (nameTok?.type === 'name' && resources.xobjects.has(nameTok.value)) {
         const xRef = parseRef(resources.xobjects.get(nameTok.value));
@@ -1135,7 +1169,7 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
           try {
             const subBytes = await decodeStream(xObj);
             const subRes = mergeResourceMaps(resources, extractDictValue(xObj.dictText, 'Resources'), objects);
-            await extractRunsFromStream(bytesToLatin1(subBytes), subRes, objects, fontCache, runs, depth + 1);
+            await extractRunsFromStream(bytesToLatin1(subBytes), subRes, objects, fontCache, runs, depth + 1, ctm);
           } catch {
             /* 忽略单个损坏的 XObject */
           }
@@ -1147,7 +1181,7 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
 }
 
 /* ------------------------------------------------------------------ */
-/* 行重组与段落合并                                                     */
+/* 行重组、双栏阅读顺序重排与段落合并                                    */
 /* ------------------------------------------------------------------ */
 
 const CJK_CHAR_RE = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]/;
@@ -1175,38 +1209,15 @@ function joinLines(prev, next) {
   return `${prev} ${next}`;
 }
 
-function groupRunsIntoParagraphs(runs) {
-  if (!runs.length) return [];
-
-  // 1. 按基线 Y 合并成行（允许极小上下标偏移）
-  const lines = [];
-  let cur = null;
-
-  for (const run of runs) {
-    const piece = run.text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
-    if (!piece) continue;
-    const tol = Math.max(2, (cur?.fontSize || run.fontSize) * 0.45);
-    if (!cur || Math.abs(run.y - cur.y) > tol) {
-      if (cur) lines.push(cur);
-      cur = { y: run.y, fontSize: run.fontSize, text: piece };
-    } else {
-      // 同行拼接：若前段结尾与新段开头都是非空白且水平跳转较大，补一个空格
-      if (cur.text && !/\s$/.test(cur.text) && !/^\s/.test(piece)) {
-        const lastCh = cur.text[cur.text.length - 1];
-        const firstCh = piece[0];
-        if (!CJK_CHAR_RE.test(lastCh) && !CJK_CHAR_RE.test(firstCh) && run.x > 0 && Math.abs(run.y - cur.y) > 0.5) {
-          cur.text += ' ';
-        }
-      }
-      cur.text += piece;
-      cur.fontSize = Math.max(cur.fontSize, run.fontSize);
-    }
+function estimateTextWidth(text, fontSize) {
+  let w = 0;
+  for (let i = 0; i < text.length; i++) {
+    w += CJK_CHAR_RE.test(text[i]) ? fontSize * 0.95 : fontSize * 0.5;
   }
-  if (cur) lines.push(cur);
+  return w;
+}
 
-  const cleanedLines = lines
-    .map((l) => ({ ...l, text: cleanLineText(l.text) }))
-    .filter((l) => l.text.length > 0);
+function buildParagraphsFromLines(cleanedLines) {
   if (!cleanedLines.length) return [];
 
   // 取偏低分位（35%）估算常规行距，避免少行数页面上段落间距拉高阈值
@@ -1218,7 +1229,6 @@ function groupRunsIntoParagraphs(runs) {
   gaps.sort((a, b) => a - b);
   const normalStep = gaps.length ? gaps[Math.floor((gaps.length - 1) * 0.35)] : 14;
 
-  // 2. 按行距、字号变化、列表项标记切分段落
   const paragraphs = [];
   let para = cleanedLines[0].text;
   let prevLine = cleanedLines[0];
@@ -1231,7 +1241,7 @@ function groupRunsIntoParagraphs(runs) {
     const isLargeGap = dy > paraThreshold;
     const isNewHeading = fontRatio >= 1.22;
     const isListStart = /^([•●◦▪■\-–—*]|\d+[.)]|\([a-zA-Z0-9]+\))\s+/.test(line.text);
-    const isReverseJump = (line.y - prevLine.y) > prevLine.fontSize * 2; // 换栏（双栏论文）
+    const isReverseJump = (line.y - prevLine.y) > prevLine.fontSize * 2;
 
     if (isLargeGap || isNewHeading || isListStart || isReverseJump || para.length >= 900) {
       paragraphs.push(para);
@@ -1244,6 +1254,119 @@ function groupRunsIntoParagraphs(runs) {
   if (para) paragraphs.push(para);
 
   return paragraphs.filter((p) => p.length > 0);
+}
+
+/**
+ * 启发式检测双栏学术排版（如 IEEE/ACM/arXiv）：
+ * 若左右两栏在中线两侧各有足够行且跨中线行占比很低，则按
+ * 「顶部通栏（标题/摘要）→ 左栏自上而下 → 右栏自上而下 → 底部通栏（页脚）」重排。
+ */
+function splitTwoColumnZones(lines) {
+  if (lines.length < 8) return null;
+
+  let minX = Infinity;
+  let maxEndX = -Infinity;
+  for (const l of lines) {
+    if (l.x < minX) minX = l.x;
+    if (l.endX > maxEndX) maxEndX = l.endX;
+  }
+  const pageSpan = maxEndX - minX;
+  if (pageSpan < 220) return null;
+
+  const midX = minX + pageSpan * 0.5;
+  const left = [];
+  const right = [];
+  const spanning = [];
+
+  for (const l of lines) {
+    const pad = Math.max(8, l.fontSize * 0.8);
+    if (l.endX <= midX + pad) left.push(l);
+    else if (l.x >= midX - pad) right.push(l);
+    else spanning.push(l);
+  }
+
+  // 两栏各自至少有 4 行，且跨中线行不超过总数的 35%（允许标题/摘要/页脚通栏）
+  if (left.length < 4 || right.length < 4) return null;
+  if (spanning.length / lines.length > 0.35) return null;
+
+  // 确认左右栏在垂直区间上确实存在并排重叠（排除单栏窄行）
+  const leftMaxY = Math.max(...left.map((l) => l.y));
+  const leftMinY = Math.min(...left.map((l) => l.y));
+  const rightMaxY = Math.max(...right.map((l) => l.y));
+  const rightMinY = Math.min(...right.map((l) => l.y));
+  const colTop = Math.min(leftMaxY, rightMaxY);
+  const colBottom = Math.max(leftMinY, rightMinY);
+  if (colTop <= colBottom + 20) return null;
+
+  const byYDesc = (a, b) => (b.y - a.y) || (a.x - b.x);
+  const topHeader = spanning.filter((l) => l.y > colTop).sort(byYDesc);
+  const bottomFooter = spanning.filter((l) => l.y < colBottom).sort(byYDesc);
+  const midSpanning = spanning.filter((l) => l.y <= colTop && l.y >= colBottom);
+  // 若双栏重叠区内还有过多跨栏行（可能是宽表格），放弃双栏重排
+  if (midSpanning.length > Math.max(2, (left.length + right.length) * 0.15)) return null;
+
+  const zones = [];
+  if (topHeader.length) zones.push(topHeader);
+  zones.push(left.sort(byYDesc));
+  zones.push(right.sort(byYDesc));
+  if (bottomFooter.length) zones.push(bottomFooter);
+  return zones;
+}
+
+function groupRunsIntoParagraphs(runs) {
+  if (!runs.length) return [];
+
+  // 1. 按基线 Y 合并成行片段；同一基线上若存在大水平跳变（如双栏横向写流），拆成独立片段
+  const lines = [];
+  let cur = null;
+
+  for (const run of runs) {
+    const piece = run.text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+    if (!piece) continue;
+    const tol = Math.max(2, (cur?.fontSize || run.fontSize) * 0.45);
+    const sameBaseline = cur && Math.abs(run.y - cur.y) <= tol;
+    // 检测同基线大水平跳跃（超过 ~3.5 个字宽且至少 36pt），防止把左右两栏拼成同一行
+    const bigHorizJump = sameBaseline && (
+      run.x - cur.endX > Math.max(36, cur.fontSize * 3.5)
+      || cur.x - run.x > Math.max(36, cur.fontSize * 3.5)
+    );
+
+    if (!sameBaseline || bigHorizJump) {
+      if (cur) lines.push(cur);
+      cur = {
+        x: run.x,
+        endX: run.x + estimateTextWidth(piece, run.fontSize),
+        y: run.y,
+        fontSize: run.fontSize,
+        text: piece,
+      };
+    } else {
+      if (cur.text && !/\s$/.test(cur.text) && !/^\s/.test(piece)) {
+        const lastCh = cur.text[cur.text.length - 1];
+        const firstCh = piece[0];
+        if (!CJK_CHAR_RE.test(lastCh) && !CJK_CHAR_RE.test(firstCh) && (run.x - cur.endX > run.fontSize * 0.25 || Math.abs(run.y - cur.y) > 0.5)) {
+          cur.text += ' ';
+        }
+      }
+      cur.text += piece;
+      cur.endX = Math.max(cur.endX, run.x + estimateTextWidth(piece, run.fontSize));
+      cur.fontSize = Math.max(cur.fontSize, run.fontSize);
+    }
+  }
+  if (cur) lines.push(cur);
+
+  const cleanedLines = lines
+    .map((l) => ({ ...l, text: cleanLineText(l.text) }))
+    .filter((l) => l.text.length > 0);
+  if (!cleanedLines.length) return [];
+
+  // 2. 双栏学术论文检测与阅读顺序重排
+  const zones = splitTwoColumnZones(cleanedLines);
+  if (zones) {
+    return zones.flatMap((zone) => buildParagraphsFromLines(zone));
+  }
+
+  return buildParagraphsFromLines(cleanedLines);
 }
 
 /* ------------------------------------------------------------------ */

@@ -747,7 +747,7 @@
     state.nodes = [];
   }
 
-  async function runTranslationBatch(units, { silent = false, epoch } = {}) {
+  async function runTranslationBatch(units, { silent = false, epoch, bypassCache = false } = {}) {
     state.busy = true;
     state.nodes = units;
     for (const unit of units) {
@@ -761,7 +761,8 @@
     if (!silent) toast(t('cToastStart', [String(texts.length)]));
 
     try {
-      await request('translate-nodes', { texts }, {
+      const payload = bypassCache ? { texts, bypassCache: true } : { texts };
+      await request('translate-nodes', payload, {
         onStart: (requestId) => {
           state.pageRequestId = requestId;
         },
@@ -833,7 +834,7 @@
 
     const epoch = ++state.pageEpoch;
     state.pageActive = true;
-    const result = await runTranslationBatch(units, { silent: false, epoch });
+    const result = await runTranslationBatch(units, { silent: false, epoch, bypassCache: retranslate });
     if (result.ok && epoch === state.pageEpoch) {
       if (state.settings.dynamicTranslate) startDynamicObserver();
       // 文本先落地，图片慢一点；开关关着就完全不动
