@@ -251,6 +251,7 @@ async function init() {
   $('displayMode').value = settings.displayMode === 'replace' ? 'replace' : 'bilingual';
   $('imageTranslate').checked = settings.imageTranslate === true;
   if ($('subtitleTranslate')) $('subtitleTranslate').checked = settings.subtitleTranslate !== false;
+  if ($('subtitleMode')) $('subtitleMode').value = settings.subtitleMode === 'replace' ? 'replace' : 'bilingual';
   $('cacheEnabled').checked = settings.cacheEnabled !== false;
 
   const langSelect = $('targetLang');
@@ -271,9 +272,9 @@ async function init() {
       $('host').textContent = tab.url.slice(0, 40);
     }
   }
-  if ($('subtitleRow')) {
-    $('subtitleRow').hidden = !/(^|\.)youtube(?:-nocookie)?\.com$/i.test(activeHost);
-  }
+  const isYouTube = /(^|\.)youtube(?:-nocookie)?\.com$/i.test(activeHost);
+  if ($('subtitleRow')) $('subtitleRow').hidden = !isYouTube;
+  if ($('subtitleModeRow')) $('subtitleModeRow').hidden = !isYouTube || settings.subtitleTranslate === false;
   if (tab?.id && /^https?:/i.test(tab.url || '')) {
     try {
       pageStatus = await chrome.tabs.sendMessage(tab.id, { type: 'page:status' }, { frameId: 0 });
@@ -361,7 +362,13 @@ async function init() {
   });
 
   $('subtitleTranslate')?.addEventListener('change', (event) => {
-    save({ subtitleTranslate: event.target.checked });
+    const on = event.target.checked;
+    if ($('subtitleModeRow')) $('subtitleModeRow').hidden = !on;
+    save({ subtitleTranslate: on });
+  });
+
+  $('subtitleMode')?.addEventListener('change', (event) => {
+    save({ subtitleMode: event.target.value });
   });
 
   $('cacheEnabled').addEventListener('change', (event) => {

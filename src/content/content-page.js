@@ -416,6 +416,7 @@
     dynamic.lastHref = location.href;
     dynamic.translatedCount = 0;
     dynamic.consecutiveFails = 0;
+    state.cacheHits = 0;
   }
 
   function isOwnNode(node) {
@@ -944,7 +945,8 @@
     }
 
     if (msg.type === 'page:status') {
-      sendResponse({ ok: true, translated: countConnectedApplied(), cacheHits: state.cacheHits || 0, busy: state.busy });
+      const translated = countConnectedApplied();
+      sendResponse({ ok: true, translated, cacheHits: Math.min(state.cacheHits || 0, translated), busy: state.busy });
       return undefined;
     }
 

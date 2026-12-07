@@ -129,7 +129,8 @@ function updateButtons() {
   } else {
     translateBtn.disabled = !hasParas;
     translateBtn.classList.remove('danger');
-    const translated = docState ? docState.paragraphs.filter((p) => p.translation).length : 0;
+    const eligible = docState ? filterEligibleItems(docState.paragraphs) : [];
+    const translated = eligible.filter((p) => p.translation).length;
     translateBtn.textContent = translated > 0 ? t('pdfRetranslateAll') : t('pdfTranslateAll');
   }
   exportBtn.disabled = !hasParas;
@@ -254,8 +255,9 @@ function runNodesTranslation(items, { bypassCache = false } = {}) {
         }
       }
       updateProgress(total, total);
-      const totalDone = docState ? docState.paragraphs.filter((x) => x.translation).length : doneCount;
-      const totalAll = docState ? docState.paragraphs.length : total;
+      const eligible = docState ? filterEligibleItems(docState.paragraphs) : [];
+      const totalDone = eligible.length ? eligible.filter((x) => x.translation).length : doneCount;
+      const totalAll = eligible.length || total;
       setStatus(t('pdfStatusDone', [String(totalDone), String(totalAll), settings.targetLang]));
       updateButtons();
       if ($('searchInput')?.value || $('statusFilter')?.value !== 'all') applySearchFilter();
@@ -605,10 +607,12 @@ async function restoreCachedTranslations(snapshot, { overwrite = false } = {}) {
       }
     });
     if (!isTranslating) {
+      const eligible = filterEligibleItems(snapshot.paragraphs);
+      const restoredEligible = eligible.filter((x) => x.translation).length;
       if (restored > 0) {
-        setStatus(t('pdfCacheRestored', [snapshot.title, String(restored), String(snapshot.paragraphs.length)]));
+        setStatus(t('pdfCacheRestored', [snapshot.title, String(restoredEligible || restored), String(eligible.length || snapshot.paragraphs.length)]));
       } else if (overwrite) {
-        setStatus(t('pdfStatusLoaded', [snapshot.title, String(snapshot.pageCount), String(snapshot.paragraphs.length)]));
+        setStatus(t('pdfStatusLoaded', [snapshot.title, String(snapshot.pageCount), String(eligible.length || snapshot.paragraphs.length)]));
       }
       updateButtons();
       if (isFilterActive()) applySearchFilter();

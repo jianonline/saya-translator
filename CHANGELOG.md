@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.24 · 2026-12-07
+
+### 中文（Chinese）
+
+- **Popup 新增 YouTube 字幕显示方式快捷切换**（`src/popup/popup.html`、`popup.js`）：
+  - 在 YouTube 标签页且开启「视频双语字幕」时，弹窗自动露出「双语对照 / 仅看译文」快捷下拉框，看视频时无需跳转设置页即可秒切。
+- **修复 SPA 切页后缓存命中计数偏高的问题**（`src/content/content-page.js`）：
+  - SPA 切页（`syncDynamicHref`）时同步重置 `state.cacheHits = 0`，并在 `page:status` 上报时以当前存活已译段数为上限做 `Math.min` 约束，避免出现缓存命中数大于当前页已译段数。
+- **PDF 阅读器状态统计自动排除已跳过页眉/页脚**（`src/pdf/pdf.js`）：
+  - 勾选「跳过页眉/页脚」时，翻译完成进度与缓存恢复计数均按有效正文段落统计（如 `42/42`），不再把被跳过的页眉页脚计入分母。
+
+### English
+
+- **Quick YouTube subtitle display mode selector in Popup** (`src/popup/popup.html`, `popup.js`):
+  - Shows a "Bilingual / Translation only" dropdown right inside the Popup on YouTube tabs when video subtitles are enabled.
+- **Fix SPA cache-hit counter drift** (`src/content/content-page.js`):
+  - Resets `state.cacheHits` on SPA navigation (`syncDynamicHref`) and clamps reported `cacheHits` to the live `translated` count in `page:status`.
+- **Exclude skipped headers/footers from PDF status totals** (`src/pdf/pdf.js`):
+  - When "Skip headers/footers" is checked, completion and cache-restore counts now report against eligible body paragraphs (e.g., `42/42`) instead of counting skipped noise rows in the denominator.
+
 ## v1.0.23 · 2026-12-07
 
 ### 中文（Chinese）
