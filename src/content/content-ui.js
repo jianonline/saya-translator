@@ -313,7 +313,11 @@
       setTimeout(() => setHint(''), 1500);
     });
 
-    document.documentElement.appendChild(host);
+    (document.fullscreenElement || document.documentElement).appendChild(host);
+    document.addEventListener('fullscreenchange', () => {
+      const target = document.fullscreenElement || document.documentElement;
+      if (target && host.parentNode !== target) target.appendChild(host);
+    });
     state.ui = ui;
     return ui;
   }
@@ -378,6 +382,10 @@
   let toastTimer = null;
   function toast(message, isError = false) {
     const ui = ensureUI();
+    const mountTarget = document.fullscreenElement || document.documentElement;
+    if (mountTarget && ui.host.parentNode !== mountTarget) {
+      mountTarget.appendChild(ui.host);
+    }
     ui.toast.hidden = false;
     ui.toast.className = 'toast' + (isError ? ' error' : '');
     ui.toast.textContent = message;

@@ -864,12 +864,17 @@ async function init() {
 
   let savedView = '';
   let savedFont = '';
+  let savedSkipNoise = null;
   try {
     savedView = localStorage.getItem('sayaPdfViewMode') || '';
     savedFont = localStorage.getItem('sayaPdfFontSize') || '';
+    savedSkipNoise = localStorage.getItem('sayaPdfSkipNoise');
   } catch { /* ignore */ }
   applyViewMode(savedView || (settings.displayMode === 'replace' ? 'translation' : 'bilingual'));
   applyFontSize(savedFont || 'md');
+  if ($('skipNoise') && savedSkipNoise !== null) {
+    $('skipNoise').checked = savedSkipNoise === '1';
+  }
 
   const triggerFilePick = () => $('fileInput').click();
   $('openFile').addEventListener('click', triggerFilePick);
@@ -920,6 +925,7 @@ async function init() {
 
   $('skipNoise')?.addEventListener('change', (e) => {
     $('doc').classList.toggle('skip-noise', e.target.checked);
+    try { localStorage.setItem('sayaPdfSkipNoise', e.target.checked ? '1' : '0'); } catch { /* ignore */ }
     applySearchFilter();
     refreshIdleStatus();
   });

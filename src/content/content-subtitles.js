@@ -391,6 +391,8 @@
       }
     });
     window.addEventListener('yt-navigate-finish', () => {
+      clearTimeout(debounceTimer);
+      cancelPendingCue();
       lastCaption = '';
       hideOverlay();
       setTimeout(() => ensurePlayerUi(), 300);

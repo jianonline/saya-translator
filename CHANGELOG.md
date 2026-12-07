@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.28 · 2026-12-07
+
+### 中文（Chinese）
+
+- **修复全屏观影/阅读时 Toast 提示被全屏层遮挡的问题**（`src/content/content-ui.js`）：
+  - 当页面处于全屏态（如 YouTube 全屏播放器右键切换「双语 / 仅译文」模式）时，自动将 Shadow DOM 宿主动态挂载至 `document.fullscreenElement` 并在退出全屏后归位，确保全屏下所有提示稳定可见。
+- **YouTube SPA 切视频时中止残留字幕请求**（`src/content/content-subtitles.js`）：
+  - `yt-navigate-finish` 触发时同步清理未执行的防抖定时器并中止在途字幕翻译请求，防止切入新视频或 Shorts 短视频时旧请求串台。
+- **PDF 阅读器「跳过页眉/页脚」开关持久化**（`src/pdf/pdf.js`）：
+  - 将 `#skipNoise` 开关状态持久化到 `localStorage`（`sayaPdfSkipNoise`），刷新或新开 PDF 时自动沿用上次偏好。
+
+### English
+
+- **Fix extension toasts hidden behind fullscreen elements** (`src/content/content-ui.js`):
+  - Dynamically mounts the Shadow DOM host onto `document.fullscreenElement` while fullscreen is active (such as right-clicking the YouTube player button to switch subtitle modes in fullscreen) and restores it on exit.
+- **Abort pending subtitle requests on YouTube SPA navigation** (`src/content/content-subtitles.js`):
+  - Clears pending debounces and aborts in-flight caption requests on `yt-navigate-finish` so stale requests never bleed into the next video or Shorts.
+- **Persist PDF Reader "Skip headers/footers" preference** (`src/pdf/pdf.js`):
+  - Saves the `#skipNoise` toggle state in `localStorage` (`sayaPdfSkipNoise`) across reloads and newly opened PDFs.
+
 ## v1.0.27 · 2026-12-07
 
 ### 中文（Chinese）
