@@ -1030,6 +1030,7 @@
       } else {
         bindPageListeners();
       }
+      S.syncSubtitles?.();
     }
 
     if (!state.blocked && nextAuto && !wasAuto && IS_TOP && !state.busy && countConnectedApplied() === 0) {

@@ -1255,5 +1255,14 @@
   },
   "ytSubOffTitle": {
     "message": "Saya 双语字幕：已关闭（点击开启）"
+  },
+  "pdfFilterAll": {
+    "message": "全部段落"
+  },
+  "pdfFilterUntranslated": {
+    "message": "仅看未译"
+  },
+  "pdfFilterTranslated": {
+    "message": "仅看已译"
   }
 }

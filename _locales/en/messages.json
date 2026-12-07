@@ -1255,5 +1255,14 @@
   },
   "ytSubOffTitle": {
     "message": "Saya bilingual subtitles: OFF (click to enable)"
+  },
+  "pdfFilterAll": {
+    "message": "All paragraphs"
+  },
+  "pdfFilterUntranslated": {
+    "message": "Untranslated"
+  },
+  "pdfFilterTranslated": {
+    "message": "Translated"
   }
 }

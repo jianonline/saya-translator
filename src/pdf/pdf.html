@@ -63,6 +63,11 @@
         />
         <span class="search-count" id="searchCount"></span>
       </div>
+      <select id="statusFilter" hidden>
+        <option value="all" data-i18n="pdfFilterAll">全部段落</option>
+        <option value="untranslated" data-i18n="pdfFilterUntranslated">仅看未译</option>
+        <option value="translated" data-i18n="pdfFilterTranslated">仅看已译</option>
+      </select>
       <label class="noise-toggle" id="noiseToggleWrap" hidden>
         <input type="checkbox" id="skipNoise" checked />
         <span id="noiseToggleLabel" data-i18n="pdfSkipNoise">跳过页眉/页脚</span>

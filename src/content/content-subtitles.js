@@ -133,7 +133,7 @@
   }
 
   function onCaptionMutation() {
-    if (state.blocked || !state.settings.subtitleTranslate) {
+    if (state.blocked || !state.settings.subtitleTranslate || playerEl?.classList?.contains('ad-showing')) {
       hideOverlay();
       return;
     }
@@ -183,7 +183,7 @@
   function ensurePlayerUi() {
     const player = document.getElementById('movie_player');
     if (!player) return false;
-    if (playerEl === player && overlayEl?.isConnected) {
+    if (playerEl === player && overlayEl?.isConnected && toggleBtn?.isConnected) {
       updateToggleButton();
       return true;
     }
@@ -249,7 +249,9 @@
     onCaptionMutation();
   }
 
-  function boot() {
+  async function boot() {
+    // 等待设置与站点规则就绪后再挂载，避免禁用站点或关闭字幕开关时首帧误触发请求
+    await S.ensureReady?.();
     if (!ensurePlayerUi()) {
       mountObserver = new MutationObserver(() => {
         if (ensurePlayerUi()) {

@@ -2,6 +2,27 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.16 · 2026-12-07
+
+### 中文（Chinese）
+
+- **YouTube 双语字幕交互与生命周期加固**（`src/content/content-subtitles.js`、`content.css`、`content-page.js`）：
+  - 随 YouTube 播放器 `.ytp-autohide`（控制栏自动隐藏）平滑下移贴底，适配全屏与普通窗口；广告播放（`.ad-showing`）期间自动隐藏浮层并跳过翻译，避免浪费 Token。
+  - 启动时等待设置与站点规则就绪（`S.ensureReady`），防止禁用站点或关闭字幕开关时首帧误触发请求；Popup 或设置页切换「禁用本站」时同步调用 `S.syncSubtitles()` 即时隐藏浮层并更新按钮状态。
+  - 播放器控制栏延迟渲染时自动补挂「译」切换按钮。
+- **PDF 阅读器暗黑模式统一与已译/未译筛选**（`src/pdf/pdf.html`、`pdf.css`、`pdf.js`）：
+  - 次栏新增「全部段落 / 仅看未译 / 仅看已译」状态筛选，可与关键词搜索组合使用，方便长论文断点续翻；翻译完成时自动刷新关键词 `<mark>` 高亮与筛选计数。
+  - 统一暗黑模式下搜索输入框边框/背景与 `<mark>` 高亮对比度。
+
+### English
+
+- **YouTube bilingual subtitles polish & lifecycle hardening** (`src/content/content-subtitles.js`, `content.css`, `content-page.js`):
+  - Smoothly shifts the subtitle overlay lower when YouTube player controls auto-hide (`.ytp-autohide`, both windowed and fullscreen), and automatically hides & skips translation during ads (`.ad-showing`).
+  - Awaits `S.ensureReady()` before initial mount so disabled sites or turned-off settings never fire premature requests; `syncPageRules()` now calls `S.syncSubtitles()` for instant hide/restore when toggling "Disable on site"; re-mounts the player toggle button if controls load lazily.
+- **PDF Reader dark-mode search polish & translated/untranslated filter** (`src/pdf/pdf.html`, `pdf.css`, `pdf.js`):
+  - Added an "All / Untranslated / Translated" status filter next to the search box (combinable with keyword search), auto-refreshing `<mark>` highlights and match counts when translations finish.
+  - Unified dark-mode styling for the search input and `<mark>` highlights.
+
 ## v1.0.15 · 2026-12-06
 
 ### 中文（Chinese）

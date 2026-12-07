@@ -240,6 +240,7 @@ function runNodesTranslation(items, { bypassCache = false } = {}) {
       const totalAll = docState ? docState.paragraphs.length : total;
       setStatus(t('pdfStatusDone', [String(totalDone), String(totalAll), settings.targetLang]));
       updateButtons();
+      if ($('searchInput')?.value || $('statusFilter')?.value !== 'all') applySearchFilter();
       return;
     }
     if (msg.type === 'error') {
@@ -298,6 +299,7 @@ function translateSingleParagraph(item) {
     if (msg.type === 'done') {
       pending.delete(requestId);
       updateButtons();
+      if ($('searchInput')?.value || $('statusFilter')?.value !== 'all') applySearchFilter();
       return;
     }
     if (msg.type === 'error') {
@@ -365,12 +367,14 @@ function renderDocument(title, parsed) {
   const searchWrap = $('searchWrap');
   const searchInput = $('searchInput');
   const searchCount = $('searchCount');
+  const statusFilter = $('statusFilter');
   const noiseWrap = $('noiseToggleWrap');
   const noiseLabel = $('noiseToggleLabel');
   docEl.textContent = '';
   jumpEl.textContent = '';
   if (searchInput) searchInput.value = '';
   if (searchCount) searchCount.textContent = '';
+  if (statusFilter) statusFilter.value = 'all';
 
   if (parsed.encrypted) {
     docState = null;
@@ -378,6 +382,7 @@ function renderDocument(title, parsed) {
     dropEl.hidden = false;
     jumpEl.hidden = true;
     if (searchWrap) searchWrap.hidden = true;
+    if (statusFilter) statusFilter.hidden = true;
     if (noiseWrap) noiseWrap.hidden = true;
     setStatus(t('pdfErrEncrypted'), 'warn');
     showToast(t('pdfErrEncrypted'));
@@ -391,6 +396,7 @@ function renderDocument(title, parsed) {
     dropEl.hidden = false;
     jumpEl.hidden = true;
     if (searchWrap) searchWrap.hidden = true;
+    if (statusFilter) statusFilter.hidden = true;
     if (noiseWrap) noiseWrap.hidden = true;
     setStatus(t('pdfErrNoText'), 'warn');
     showToast(t('pdfErrNoText'));
@@ -522,6 +528,7 @@ function renderDocument(title, parsed) {
   dropEl.hidden = true;
   jumpEl.hidden = parsed.pages.length <= 1;
   if (searchWrap) searchWrap.hidden = allParagraphs.length === 0;
+  if (statusFilter) statusFilter.hidden = allParagraphs.length === 0;
   const noiseTotal = parsed.noiseCount || 0;
   if (noiseWrap) {
     noiseWrap.hidden = noiseTotal === 0;
@@ -670,7 +677,8 @@ function applySearchFilter() {
     return;
   }
   const q = ($('searchInput')?.value || '').trim().toLowerCase();
-  if (!q) {
+  const filter = $('statusFilter')?.value || 'all';
+  if (!q && filter === 'all') {
     for (const p of docState.paragraphs) {
       p.elRow.hidden = false;
       p.elSrc.textContent = p.text;
@@ -684,13 +692,22 @@ function applySearchFilter() {
   for (const { card, items } of docState.pageCards || []) {
     let pageHits = 0;
     for (const item of items) {
-      const hit = item.text.toLowerCase().includes(q) || (item.translation || '').toLowerCase().includes(q);
+      const statusOk = filter === 'all'
+        || (filter === 'translated' && Boolean(item.translation))
+        || (filter === 'untranslated' && !item.translation);
+      const textOk = !q || item.text.toLowerCase().includes(q) || (item.translation || '').toLowerCase().includes(q);
+      const hit = statusOk && textOk;
       item.elRow.hidden = !hit;
       if (hit) {
         pageHits++;
         matched++;
-        renderHighlighted(item.elSrc, item.text, q);
-        if (item.translation) renderHighlighted(item.elDst, item.translation, q);
+        if (q) {
+          renderHighlighted(item.elSrc, item.text, q);
+          if (item.translation) renderHighlighted(item.elDst, item.translation, q);
+        } else {
+          item.elSrc.textContent = item.text;
+          if (item.translation) item.elDst.textContent = item.translation;
+        }
       }
     }
     card.hidden = pageHits === 0;
@@ -767,6 +784,7 @@ async function init() {
     $('doc').classList.toggle('skip-noise', e.target.checked);
   });
 
+  $('statusFilter')?.addEventListener('change', applySearchFilter);
   $('searchInput')?.addEventListener('input', applySearchFilter);
   $('searchInput')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {

@@ -108,7 +108,7 @@ a .saya-translation,
   pointer-events: none !important;
   z-index: 62 !important;
   opacity: 0 !important;
-  transition: opacity 0.14s ease !important;
+  transition: opacity 0.14s ease, bottom 0.18s ease !important;
   white-space: pre-wrap !important;
   word-break: break-word !important;
 }
@@ -117,10 +117,22 @@ a .saya-translation,
   opacity: 1 !important;
 }
 
+.ytp-autohide .saya-yt-sub {
+  bottom: 24px !important;
+}
+
 .ytp-fullscreen .saya-yt-sub {
   bottom: 84px !important;
   font-size: 24px !important;
   padding: 8px 18px !important;
+}
+
+.ytp-fullscreen.ytp-autohide .saya-yt-sub {
+  bottom: 34px !important;
+}
+
+.ad-showing .saya-yt-sub {
+  display: none !important;
 }
 
 .saya-yt-btn {

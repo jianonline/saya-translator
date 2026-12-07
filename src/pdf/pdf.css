@@ -548,9 +548,14 @@ input[type="url"]:focus {
   }
 
   select,
-  input[type="url"] {
+  input[type="url"],
+  .search-wrap input[type="search"] {
     border-color: rgba(255, 255, 255, 0.14);
     background: #232636;
+  }
+
+  .pdf-mark {
+    background: rgba(250, 204, 21, 0.32);
   }
 
   .btn.ghost {
