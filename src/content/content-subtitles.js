@@ -76,8 +76,23 @@
   }
 
   /** 动态避让 YouTube 原生多行字幕框，防止译文条与原生字幕重叠 */
+  function applyNativeVisibility() {
+    if (!playerEl) return;
+    const hideNative = Boolean(
+      state.settings.subtitleTranslate
+      && !state.blocked
+      && !isShortsRoute()
+      && state.settings.subtitleMode === 'replace'
+    );
+    playerEl.classList.toggle('saya-yt-hide-native', hideNative);
+  }
+
   function positionOverlayAboveNative() {
     if (!overlayEl || !playerEl) return;
+    if (playerEl.classList.contains('saya-yt-hide-native')) {
+      overlayEl.style.removeProperty('bottom');
+      return;
+    }
     const nativeWin = playerEl.querySelector('.ytp-caption-window-bottom, .caption-window');
     if (!nativeWin) {
       overlayEl.style.removeProperty('bottom');
@@ -240,6 +255,7 @@
 
   function ensurePlayerUi() {
     if (isShortsRoute()) {
+      applyNativeVisibility();
       hideOverlay();
       return false;
     }
@@ -247,6 +263,7 @@
     if (!player) return false;
     if (playerEl === player && overlayEl?.isConnected && toggleBtn?.isConnected) {
       attachCaptionObserver(player);
+      applyNativeVisibility();
       updateToggleButton();
       return true;
     }
@@ -289,6 +306,7 @@
       toggleBtn = controls?.querySelector('.saya-yt-btn') || null;
     }
 
+    applyNativeVisibility();
     updateToggleButton();
     attachCaptionObserver(player);
     onCaptionMutation();
@@ -296,6 +314,7 @@
   }
 
   function syncSubtitles() {
+    applyNativeVisibility();
     updateToggleButton();
     if (state.blocked || !state.settings.subtitleTranslate || isShortsRoute()) {
       clearTimeout(debounceTimer);

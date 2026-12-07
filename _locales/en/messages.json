@@ -1331,5 +1331,12 @@
   },
   "aShortcutPdfSearch": {
     "message": "Focus search box in PDF Reader"
+  },
+  "oSubtitleMode": {
+    "message": "YouTube subtitle display"
+  },
+  "pCacheHitSuffix": {
+    "message": "$N$ cached",
+    "placeholders": { "n": { "content": "$1" } }
   }
 }

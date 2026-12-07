@@ -745,6 +745,7 @@
     }
     state.applied = [];
     state.nodes = [];
+    state.cacheHits = 0;
   }
 
   async function runTranslationBatch(units, { silent = false, epoch, bypassCache = false } = {}) {
@@ -769,6 +770,7 @@
         onChunk: (results) => {
           if (epoch !== state.pageEpoch) return; // 已被「还原」废弃
           done += results.length;
+          for (const r of results) if (r.cached) state.cacheHits = (state.cacheHits || 0) + 1;
           applyResults(units, results);
           if (!silent) toast(t('cToastProgress', [String(done), String(texts.length)]));
         },
@@ -942,7 +944,7 @@
     }
 
     if (msg.type === 'page:status') {
-      sendResponse({ ok: true, translated: countConnectedApplied(), busy: state.busy });
+      sendResponse({ ok: true, translated: countConnectedApplied(), cacheHits: state.cacheHits || 0, busy: state.busy });
       return undefined;
     }
 

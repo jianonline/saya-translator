@@ -124,7 +124,10 @@ function renderStatus() {
 
   if (pageStatus?.translated > 0) {
     node.className = 'status';
-    node.textContent = t('pStatusTranslated', [String(pageStatus.translated), settings.targetLang]) + routeSuffix;
+    const cacheSuffix = pageStatus.cacheHits > 0
+      ? ` · ${t('pCacheHitSuffix', [String(pageStatus.cacheHits)])}`
+      : '';
+    node.textContent = t('pStatusTranslated', [String(pageStatus.translated), settings.targetLang]) + cacheSuffix + routeSuffix;
     if (translateLabel) translateLabel.textContent = t('pRetranslatePage');
     return;
   }

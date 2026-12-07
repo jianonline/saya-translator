@@ -1331,5 +1331,12 @@
   },
   "aShortcutPdfSearch": {
     "message": "PDF 阅读器内聚焦搜索框"
+  },
+  "oSubtitleMode": {
+    "message": "YouTube 字幕显示方式"
+  },
+  "pCacheHitSuffix": {
+    "message": "缓存命中 $N$",
+    "placeholders": { "n": { "content": "$1" } }
   }
 }

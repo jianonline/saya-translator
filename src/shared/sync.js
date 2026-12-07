@@ -27,7 +27,7 @@ export const SYNC_ITEM_LIMIT = 7600;
 
 const KNOWN_SETTING_KEYS = [
   'providers', 'models', 'activeModelId', 'modelRouting', 'rules',
-  'targetLang', 'sourceLang', 'displayMode', 'hoverOriginal', 'subtitleTranslate', 'glossary', 'extraPrompt',
+  'targetLang', 'sourceLang', 'displayMode', 'hoverOriginal', 'subtitleTranslate', 'subtitleMode', 'glossary', 'extraPrompt',
   'inputTranslate', 'inputTargetLang', 'imageTranslate', 'imageModelId',
 ];
 
@@ -68,6 +68,7 @@ export function sanitizeSettingsForExport(saved, { includeKeys = false, exported
       displayMode: settings.displayMode,
       hoverOriginal: settings.hoverOriginal,
       subtitleTranslate: settings.subtitleTranslate,
+      subtitleMode: settings.subtitleMode,
       autoBubble: settings.autoBubble,
       inputTranslate: settings.inputTranslate,
       inputTargetLang: settings.inputTargetLang,
@@ -181,6 +182,7 @@ export function packForChromeSync(saved, { includeKeys = false, updatedAt } = {}
       displayMode: s.displayMode,
       hoverOriginal: s.hoverOriginal,
       subtitleTranslate: s.subtitleTranslate,
+      subtitleMode: s.subtitleMode,
       autoBubble: s.autoBubble,
       inputTranslate: s.inputTranslate,
       inputTargetLang: s.inputTargetLang,

@@ -574,8 +574,8 @@ function renderDocument(title, parsed) {
   restoreCachedTranslations(docState);
 }
 
-/** 打开本地或在线 PDF 时，静默回填 16 分片缓存中已有译文（零 API 消耗） */
-async function restoreCachedTranslations(snapshot) {
+/** 打开 PDF 或切换目标语言/模型时，静默回填 16 分片缓存中已有译文（零 API 消耗） */
+async function restoreCachedTranslations(snapshot, { overwrite = false } = {}) {
   if (!snapshot?.paragraphs?.length) return;
   try {
     const res = await chrome.runtime.sendMessage({
@@ -583,21 +583,35 @@ async function restoreCachedTranslations(snapshot) {
       texts: snapshot.paragraphs.map((p) => p.text),
       targetLang: settings?.targetLang,
     });
-    if (!res?.ok || !Array.isArray(res.hits) || !res.hits.length) return;
+    if (!res?.ok || !Array.isArray(res.hits)) return;
     if (docState !== snapshot) return;
+    const hitMap = new Map(res.hits.map((h) => [h.index, h.text]));
     let restored = 0;
-    for (const { index, text } of res.hits) {
-      const item = snapshot.paragraphs[index];
-      if (!item || item.translation) continue;
-      item.translation = text;
-      item.elDst.className = 'para-dst';
-      item.elDst.textContent = text;
-      item.elRow.classList.add('has-translation');
-      restored++;
-    }
-    if (restored > 0 && !isTranslating) {
-      setStatus(t('pdfCacheRestored', [snapshot.title, String(restored), String(snapshot.paragraphs.length)]));
+    snapshot.paragraphs.forEach((item, idx) => {
+      const hit = hitMap.get(idx);
+      if (hit !== undefined) {
+        if (overwrite || !item.translation) {
+          item.translation = hit;
+          item.elDst.className = 'para-dst';
+          item.elDst.textContent = hit;
+          item.elRow.classList.add('has-translation');
+          restored++;
+        }
+      } else if (overwrite && item.translation) {
+        item.translation = '';
+        item.elDst.className = 'para-dst';
+        item.elDst.textContent = '';
+        item.elRow.classList.remove('has-translation');
+      }
+    });
+    if (!isTranslating) {
+      if (restored > 0) {
+        setStatus(t('pdfCacheRestored', [snapshot.title, String(restored), String(snapshot.paragraphs.length)]));
+      } else if (overwrite) {
+        setStatus(t('pdfStatusLoaded', [snapshot.title, String(snapshot.pageCount), String(snapshot.paragraphs.length)]));
+      }
       updateButtons();
+      if (isFilterActive()) applySearchFilter();
     }
   } catch {
     /* 忽略缓存预热失败 */
@@ -844,10 +858,12 @@ async function init() {
     if (!model) return;
     await patchSettings({ activeModelId: model.id });
     showToast(t('pSwitchedTo', [describeActiveModel(settings)]));
+    if (docState && !isTranslating) restoreCachedTranslations(docState, { overwrite: true });
   });
 
   $('targetLang').addEventListener('change', async (e) => {
     await patchSettings({ targetLang: e.target.value });
+    if (docState && !isTranslating) restoreCachedTranslations(docState, { overwrite: true });
   });
 
   $('viewMode').addEventListener('change', (e) => applyViewMode(e.target.value));

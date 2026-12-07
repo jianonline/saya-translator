@@ -139,6 +139,11 @@ a .saya-translation,
   display: none !important;
 }
 
+.saya-yt-hide-native .ytp-caption-window-container {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 .saya-yt-btn {
   display: inline-flex !important;
   align-items: center !important;

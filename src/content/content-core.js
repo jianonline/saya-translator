@@ -66,6 +66,7 @@
       dynamicTranslate: true,
       hoverOriginal: true,
       subtitleTranslate: true,
+      subtitleMode: 'bilingual',
       inputTranslate: true,
       inputTargetLang: 'English',
       displayMode: 'bilingual',
@@ -89,6 +90,7 @@
     state.settings.dynamicTranslate = settings.dynamicTranslate !== false;
     state.settings.hoverOriginal = settings.hoverOriginal !== false;
     state.settings.subtitleTranslate = settings.subtitleTranslate !== false;
+    state.settings.subtitleMode = settings.subtitleMode === 'replace' ? 'replace' : 'bilingual';
     state.settings.inputTranslate = settings.inputTranslate !== false;
     state.settings.inputTargetLang = typeof settings.inputTargetLang === 'string' ? settings.inputTargetLang : 'English';
     state.settings.displayMode = settings.displayMode === 'replace' ? 'replace' : 'bilingual';

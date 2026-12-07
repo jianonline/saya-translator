@@ -406,6 +406,7 @@ async function fillIndividually(indices, texts, settings, out, signal) {
 
 async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
   const out = new Map();
+  const cachedSet = new Set();
   const missing = [];
   const bypassCache = settings.bypassCache === true;
 
@@ -416,19 +417,20 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
       const hit = await cache.get(cache.cacheKey(source, settings));
       if (hit != null) {
         out.set(index, hit);
+        cachedSet.add(index);
         continue;
       }
     }
     missing.push(index);
   }
 
-  if (!missing.length) return toResults(out);
+  if (!missing.length) return toResults(out, cachedSet);
   if (missing.length === 1) {
     await fillIndividually(missing, texts, settings, out, signal);
     if (!out.has(missing[0])) {
       onWarning?.('low-coverage', '[saya] 单段翻译重试后仍未返回有效译文');
     }
-    return toResults(out);
+    return toResults(out, cachedSet);
   }
 
   const newlyTranslated = new Map();
@@ -492,11 +494,11 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
     }
   }
 
-  return toResults(out);
+  return toResults(out, cachedSet);
 }
 
-function toResults(map) {
-  return [...map.entries()].map(([index, text]) => ({ index, text }));
+function toResults(map, cachedSet = null) {
+  return [...map.entries()].map(([index, text]) => ({ index, text, cached: Boolean(cachedSet?.has(index)) }));
 }
 
 /**
@@ -581,9 +583,9 @@ export async function translateNodes(texts, settings, { onResults, signal, overr
         if (results.length) {
           const usedModel = usedSettings.model || '';
           const expanded = [];
-          for (const { index: uid, text } of results) {
+          for (const { index: uid, text, cached } of results) {
             for (const origIdx of groups[uid]) {
-              expanded.push({ index: origIdx, text, model: usedModel });
+              expanded.push({ index: origIdx, text, model: usedModel, cached: Boolean(cached) });
             }
           }
           onResults?.(expanded);

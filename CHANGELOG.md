@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.23 · 2026-12-07
+
+### 中文（Chinese）
+
+- **PDF 阅读器切换目标语言或模型时自动秒切本地缓存**（`src/pdf/pdf.js`）：
+  - 在已打开 PDF 文档的阅读器内切换目标语言或当前模型时，自动重新查询 `cache:lookup-batch` 并即时回填对应语言/模型的缓存译文（未缓存段落自动复位为待翻态），同一份论文在多语言译文间切换零延迟、零额外 API 消耗。
+- **YouTube 字幕支持「双语对照 / 仅看译文」显示方式**（`src/content/content-subtitles.js`、`content.css`、`options.html`、`sync.js`）：
+  - 设置页新增 `subtitleMode` 选择（并同步至 JSON / Chrome Sync / WebDAV）：选「仅看译文」时通过 `opacity: 0` 视觉隐藏 YouTube 原生字幕容器（不影响原生字幕轨道监听），仅展示清晰译文条。
+- **Popup 整页翻译状态栏新增缓存命中统计**（`src/background/translator.js`、`content-page.js`、`popup.js`）：
+  - 批量翻译结果透传 `cached` 标记，Popup 状态栏直观展示本页命中本地缓存的段数（如「本页已翻译 42 段 · 缓存命中 38」）。
+
+### English
+
+- **Live cache reload on PDF target-language or model switch** (`src/pdf/pdf.js`):
+  - Switching target language or model in an open PDF Reader automatically re-queries `cache:lookup-batch` to swap in cached translations immediately (and clears uncached rows cleanly), enabling zero-latency switching between cached languages.
+- **YouTube subtitle "Bilingual / Translation only" mode** (`src/content/content-subtitles.js`, `content.css`, `options.html`, `sync.js`):
+  - Added `subtitleMode` in Settings (synced via JSON / Chrome Sync / WebDAV); "Translation only" visually hides YouTube's native caption container (`opacity: 0`) while keeping caption tracking active.
+- **Cache-hit counter in Popup page status** (`src/background/translator.js`, `content-page.js`, `popup.js`):
+  - Propagates `cached` flags from batch translations and surfaces how many segments on the active page were served free from local cache.
+
 ## v1.0.22 · 2026-12-07
 
 ### 中文（Chinese）

@@ -280,10 +280,19 @@
         <input id="hoverOriginal" type="checkbox" />
       </label>
 
-      <label class="field checkbox">
-        <span data-i18n="oSubtitleTranslate">YouTube 视频双语字幕翻译（播放器内可一键切换）</span>
-        <input id="subtitleTranslate" type="checkbox" />
-      </label>
+      <div class="grid-2">
+        <label class="field checkbox">
+          <span data-i18n="oSubtitleTranslate">YouTube 视频双语字幕翻译（播放器内可一键切换）</span>
+          <input id="subtitleTranslate" type="checkbox" />
+        </label>
+        <label class="field">
+          <span data-i18n="oSubtitleMode">YouTube 字幕显示方式</span>
+          <select id="subtitleMode">
+            <option value="bilingual" data-i18n="pBilingual">双语对照</option>
+            <option value="replace" data-i18n="pdfOnlyTranslation">仅看译文</option>
+          </select>
+        </label>
+      </div>
 
       <label class="field checkbox">
         <span data-i18n="oDynamicTranslate">整页翻译后自动翻译动态加载内容（滚动流 / 评论区）</span>
