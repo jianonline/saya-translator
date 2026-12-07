@@ -12,6 +12,7 @@ import { translateImage } from './vision.js';
 import { migrateSettings, resolveVisionApiConfig, isConfigReady } from '../shared/model-config.js';
 import { sanitizeSettingsForExport, buildWebdavFileUrl, buildBasicAuthHeader } from '../shared/sync.js';
 import { decidePage } from '../shared/rules.js';
+import { isPdfUrl } from '../shared/pdf-extract.js';
 import { t, detectTargetLang } from '../shared/i18n.js';
 import * as cache from './cache.js';
 
@@ -92,6 +93,12 @@ async function sendToTabWithInject(tabId, message, { frameId } = {}) {
   }
 }
 
+function openPdfReader(pdfUrl) {
+  const base = chrome.runtime.getURL('src/pdf/pdf.html');
+  const url = pdfUrl ? `${base}?url=${encodeURIComponent(pdfUrl)}` : base;
+  chrome.tabs.create({ url });
+}
+
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!tab?.id) return;
   const frameId = typeof info.frameId === 'number' ? info.frameId : 0;
@@ -99,6 +106,10 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU_SELECTION) {
     sendToTabWithInject(tab.id, { type: 'translate-selection', text: info.selectionText }, { frameId });
   } else if (info.menuItemId === MENU_PAGE) {
+    if (isPdfUrl(tab.url)) {
+      openPdfReader(tab.url);
+      return;
+    }
     sendToTabWithInject(tab.id, { type: 'translate-page' }, { frameId: 0 });
   } else if (info.menuItemId === MENU_IMAGES) {
     sendToTabWithInject(tab.id, { type: 'translate-images' }, { frameId: 0 });
@@ -113,6 +124,10 @@ chrome.commands.onCommand.addListener(async (command) => {
   if (command === 'translate-selection') {
     sendToTabWithInject(tab.id, { type: 'translate-selection' });
   } else if (command === 'toggle-page-translate') {
+    if (isPdfUrl(tab.url)) {
+      openPdfReader(tab.url);
+      return;
+    }
     sendToTabWithInject(tab.id, { type: 'toggle-page' }, { frameId: 0 });
   } else if (command === 'translate-images') {
     sendToTabWithInject(tab.id, { type: 'translate-images' }, { frameId: 0 });
@@ -194,8 +209,14 @@ chrome.runtime.onConnect.addListener((port) => {
         post({ type: 'done' });
       } else if (msg.type === 'translate-nodes') {
         const texts = Array.isArray(msg.texts) ? msg.texts : [];
+        const overrides = {};
+        if (typeof msg.targetLang === 'string' && msg.targetLang.trim()) {
+          overrides.targetLang = msg.targetLang.trim();
+        }
+        if (msg.bypassCache === true) overrides.bypassCache = true;
         await translateNodes(texts, settings, {
           signal: controller.signal,
+          overrides: Object.keys(overrides).length ? overrides : undefined,
           onResults: (results) => post({ type: 'chunk', results }),
           onWarning: (reason) => post({ type: 'warning', reason }),
         });

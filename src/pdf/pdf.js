@@ -1,0 +1,649 @@
+/**
+ * Saya PDF 双语阅读器与翻译器。
+ * 复用后台 saya-translate 长连接（translate-nodes / translate-text），
+ * 完整继承模型配置、按段落长度路由、术语表、缓存与中止机制。
+ */
+
+import { extractPdfText } from '../shared/pdf-extract.js';
+import {
+  migrateSettings,
+  resolveApiConfig,
+  isConfigReady,
+  describeActiveModel,
+} from '../shared/model-config.js';
+import { t, localizeDom } from '../shared/i18n.js';
+
+const PORT_NAME = 'saya-translate';
+const $ = (id) => document.getElementById(id);
+
+let settings = null;
+let port = null;
+let reqSeq = 0;
+let activeRequestId = null;
+let isTranslating = false;
+let toastTimer = null;
+
+/** 当前加载的 PDF 状态 */
+let docState = null; // { title, pageCount, pages, paragraphs: Array<{ id, page, text, translation, model, elRow, elDst }> }
+
+/* ------------------------------------------------------------------ */
+/* 设置与 UI 辅助                                                       */
+/* ------------------------------------------------------------------ */
+
+async function loadSettings() {
+  const stored = await chrome.storage.local.get('settings');
+  return migrateSettings(stored?.settings || {});
+}
+
+async function patchSettings(patch) {
+  const current = await loadSettings();
+  const next = { ...current, ...patch };
+  if (next.models.length && !next.models.some((m) => m.id === next.activeModelId)) {
+    next.activeModelId = next.models[0].id;
+  }
+  settings = next;
+  await chrome.storage.local.set({ settings });
+}
+
+function showToast(text) {
+  const node = $('toast');
+  node.textContent = text;
+  node.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove('show'), 2000);
+}
+
+function setStatus(text, kind = '') {
+  const el = $('statusText');
+  el.textContent = text;
+  el.className = kind ? `status-text ${kind}` : 'status-text';
+}
+
+function updateProgress(done, total) {
+  const track = $('progressTrack');
+  const fill = $('progressFill');
+  if (!total || done <= 0) {
+    track.hidden = true;
+    fill.style.width = '0%';
+    return;
+  }
+  track.hidden = false;
+  const pct = Math.min(100, Math.round((done / total) * 100));
+  fill.style.width = `${pct}%`;
+  if (done >= total) {
+    setTimeout(() => {
+      if (!isTranslating) track.hidden = true;
+    }, 600);
+  }
+}
+
+function renderModelSelect() {
+  const select = $('modelSelect');
+  select.textContent = '';
+  if (!settings.models.length) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = t('pNoModelsOption');
+    select.append(opt);
+    select.disabled = true;
+    return;
+  }
+  select.disabled = false;
+  for (const model of settings.models) {
+    const provider = settings.providers.find((p) => p.id === model.providerId);
+    const opt = document.createElement('option');
+    opt.value = model.id;
+    opt.textContent = `${model.label || model.model || t('pUnnamedModel')} · ${provider?.label || t('pUnknownProvider')}`;
+    select.append(opt);
+  }
+  const config = resolveApiConfig(settings);
+  select.value = config?.modelId || settings.models[0].id;
+}
+
+function updateButtons() {
+  const hasParas = Boolean(docState && docState.paragraphs.length > 0);
+  const translateBtn = $('translateAll');
+  const exportBtn = $('exportMd');
+
+  if (isTranslating) {
+    translateBtn.disabled = false;
+    translateBtn.classList.add('danger');
+    translateBtn.textContent = t('pdfStop');
+  } else {
+    translateBtn.disabled = !hasParas;
+    translateBtn.classList.remove('danger');
+    const translated = docState ? docState.paragraphs.filter((p) => p.translation).length : 0;
+    translateBtn.textContent = translated > 0 ? t('pdfRetranslateAll') : t('pdfTranslateAll');
+  }
+  exportBtn.disabled = !hasParas;
+}
+
+/* ------------------------------------------------------------------ */
+/* 长连接通信                                                          */
+/* ------------------------------------------------------------------ */
+
+const pending = new Map();
+
+function ensurePort() {
+  if (port) return port;
+  port = chrome.runtime.connect({ name: PORT_NAME });
+  port.onMessage.addListener((msg) => {
+    const handler = pending.get(msg?.requestId);
+    if (handler) handler(msg);
+  });
+  port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
+    port = null;
+    for (const [id, handler] of pending.entries()) {
+      handler({ type: 'error', requestId: id, message: t('pdfDisconnected') });
+    }
+    pending.clear();
+  });
+  return port;
+}
+
+function cancelActiveTranslation() {
+  if (!activeRequestId) return;
+  const reqId = activeRequestId;
+  activeRequestId = null;
+  pending.delete(reqId);
+  try {
+    port?.postMessage({ type: 'abort', requestId: reqId });
+  } catch {
+    /* ignore */
+  }
+  isTranslating = false;
+  updateButtons();
+}
+
+function runNodesTranslation(items, { bypassCache = false } = {}) {
+  const config = resolveApiConfig(settings);
+  if (!config) {
+    setStatus(t('pNoModel'), 'warn');
+    showToast(t('pNoModel'));
+    return;
+  }
+  if (!isConfigReady(config)) {
+    setStatus(t('pMissingKey'), 'warn');
+    showToast(t('pMissingKey'));
+    return;
+  }
+  if (!items.length) return;
+
+  cancelActiveTranslation();
+  isTranslating = true;
+  const requestId = `pdf-${Date.now()}-${++reqSeq}`;
+  activeRequestId = requestId;
+  updateButtons();
+
+  let doneCount = 0;
+  const total = items.length;
+  updateProgress(0, total);
+  setStatus(t('pdfTranslating', ['0', String(total)]));
+
+  for (const item of items) {
+    if (!item.translation || bypassCache) {
+      item.elDst.className = 'para-dst loading';
+      item.elDst.textContent = '…';
+    }
+  }
+
+  const p = ensurePort();
+  pending.set(requestId, (msg) => {
+    if (msg.type === 'ping') return;
+    if (msg.type === 'chunk' && Array.isArray(msg.results)) {
+      for (const r of msg.results) {
+        const target = items[r.index];
+        if (!target) continue;
+        target.translation = r.text;
+        target.model = r.model || '';
+        target.elDst.className = 'para-dst';
+        target.elDst.textContent = r.text;
+        target.elRow.classList.add('has-translation');
+        doneCount++;
+      }
+      updateProgress(doneCount, total);
+      setStatus(t('pdfTranslating', [String(doneCount), String(total)]));
+      return;
+    }
+    if (msg.type === 'warning') {
+      showToast(t('cToastLowCoverage'));
+      return;
+    }
+    if (msg.type === 'done') {
+      pending.delete(requestId);
+      if (activeRequestId === requestId) activeRequestId = null;
+      isTranslating = false;
+      for (const item of items) {
+        if (item.elDst.classList.contains('loading')) {
+          item.elDst.className = 'para-dst';
+          item.elDst.textContent = item.translation || '';
+        }
+      }
+      updateProgress(total, total);
+      const totalDone = docState ? docState.paragraphs.filter((x) => x.translation).length : doneCount;
+      const totalAll = docState ? docState.paragraphs.length : total;
+      setStatus(t('pdfStatusDone', [String(totalDone), String(totalAll), settings.targetLang]));
+      updateButtons();
+      return;
+    }
+    if (msg.type === 'error') {
+      pending.delete(requestId);
+      if (activeRequestId === requestId) activeRequestId = null;
+      isTranslating = false;
+      for (const item of items) {
+        if (item.elDst.classList.contains('loading')) {
+          item.elDst.className = 'para-dst error';
+          item.elDst.textContent = msg.message || t('cErrorGeneric');
+        }
+      }
+      setStatus(msg.message || t('cErrorGeneric'), 'error');
+      showToast(msg.message || t('cErrorGeneric'));
+      updateButtons();
+    }
+  });
+
+  p.postMessage({
+    type: 'translate-nodes',
+    requestId,
+    texts: items.map((x) => x.text),
+    bypassCache,
+    targetLang: settings.targetLang,
+  });
+}
+
+function translateSingleParagraph(item) {
+  const config = resolveApiConfig(settings);
+  if (!config || !isConfigReady(config)) {
+    showToast(!config ? t('pNoModel') : t('pMissingKey'));
+    return;
+  }
+  const requestId = `pdf-one-${Date.now()}-${++reqSeq}`;
+  item.elDst.className = 'para-dst loading';
+  item.elDst.textContent = '…';
+  let streamed = '';
+
+  const p = ensurePort();
+  pending.set(requestId, (msg) => {
+    if (msg.type === 'ping') return;
+    if (msg.type === 'delta') {
+      streamed += msg.delta || '';
+      item.elDst.className = 'para-dst';
+      item.elDst.textContent = streamed;
+      item.elRow.classList.add('has-translation');
+      return;
+    }
+    if (msg.type === 'result') {
+      item.translation = msg.text || streamed;
+      item.elDst.className = 'para-dst';
+      item.elDst.textContent = item.translation;
+      item.elRow.classList.add('has-translation');
+      return;
+    }
+    if (msg.type === 'done') {
+      pending.delete(requestId);
+      updateButtons();
+      return;
+    }
+    if (msg.type === 'error') {
+      pending.delete(requestId);
+      item.elDst.className = 'para-dst error';
+      item.elDst.textContent = msg.message || t('cErrorGeneric');
+    }
+  });
+
+  p.postMessage({
+    type: 'translate-text',
+    requestId,
+    text: item.text,
+    bypassCache: Boolean(item.translation),
+    targetLang: settings.targetLang,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* PDF 加载与渲染                                                       */
+/* ------------------------------------------------------------------ */
+
+function extractFilenameFromUrl(url) {
+  try {
+    const u = new URL(url);
+    const seg = u.pathname.split('/').filter(Boolean).pop() || u.hostname;
+    return decodeURIComponent(seg);
+  } catch {
+    return 'document.pdf';
+  }
+}
+
+function renderDocument(title, parsed) {
+  cancelActiveTranslation();
+
+  const docEl = $('doc');
+  const dropEl = $('dropzone');
+  const jumpEl = $('pageJump');
+  docEl.textContent = '';
+  jumpEl.textContent = '';
+
+  if (parsed.encrypted) {
+    docState = null;
+    docEl.hidden = true;
+    dropEl.hidden = false;
+    jumpEl.hidden = true;
+    setStatus(t('pdfErrEncrypted'), 'warn');
+    showToast(t('pdfErrEncrypted'));
+    updateButtons();
+    return;
+  }
+
+  if (!parsed.hasText) {
+    docState = null;
+    docEl.hidden = true;
+    dropEl.hidden = false;
+    jumpEl.hidden = true;
+    setStatus(t('pdfErrNoText'), 'warn');
+    showToast(t('pdfErrNoText'));
+    updateButtons();
+    return;
+  }
+
+  const allParagraphs = [];
+  const frag = document.createDocumentFragment();
+
+  for (const pageObj of parsed.pages) {
+    const opt = document.createElement('option');
+    opt.value = `pdf-page-${pageObj.page}`;
+    opt.textContent = t('pdfPageNum', [String(pageObj.page)]);
+    jumpEl.append(opt);
+
+    const card = document.createElement('article');
+    card.className = 'page-card';
+    card.id = `pdf-page-${pageObj.page}`;
+
+    const head = document.createElement('div');
+    head.className = 'page-head';
+
+    const pageTitle = document.createElement('span');
+    pageTitle.className = 'page-title';
+    pageTitle.textContent = `${t('pdfPageNum', [String(pageObj.page)])} · ${t('pdfParaCount', [String(pageObj.paragraphs.length)])}`;
+
+    const pageBtn = document.createElement('button');
+    pageBtn.className = 'btn ghost sm';
+    pageBtn.type = 'button';
+    pageBtn.textContent = t('pdfTranslatePage');
+    pageBtn.disabled = pageObj.paragraphs.length === 0;
+
+    head.append(pageTitle, pageBtn);
+
+    const body = document.createElement('div');
+    body.className = 'page-body';
+
+    const pageItems = [];
+    if (!pageObj.paragraphs.length) {
+      const empty = document.createElement('p');
+      empty.className = 'page-empty';
+      empty.textContent = t('pdfPageEmpty');
+      body.append(empty);
+    } else {
+      for (const text of pageObj.paragraphs) {
+        const row = document.createElement('div');
+        row.className = 'para-row';
+
+        const src = document.createElement('div');
+        src.className = 'para-src';
+        src.textContent = text;
+
+        const dst = document.createElement('div');
+        dst.className = 'para-dst';
+
+        const act = document.createElement('button');
+        act.className = 'para-action';
+        act.type = 'button';
+        act.title = t('pdfRetryPara');
+        act.textContent = '↻';
+
+        const item = {
+          id: allParagraphs.length,
+          page: pageObj.page,
+          text,
+          translation: '',
+          model: '',
+          elRow: row,
+          elDst: dst,
+        };
+        act.addEventListener('click', () => translateSingleParagraph(item));
+
+        row.append(src, dst, act);
+        body.append(row);
+        allParagraphs.push(item);
+        pageItems.push(item);
+      }
+    }
+
+    pageBtn.addEventListener('click', () => {
+      const anyTranslated = pageItems.some((x) => x.translation);
+      runNodesTranslation(pageItems, { bypassCache: anyTranslated });
+    });
+
+    card.append(head, body);
+    frag.append(card);
+  }
+
+  docEl.append(frag);
+  docEl.hidden = false;
+  dropEl.hidden = true;
+  jumpEl.hidden = parsed.pages.length <= 1;
+
+  docState = {
+    title,
+    pageCount: parsed.pageCount,
+    pages: parsed.pages,
+    paragraphs: allParagraphs,
+  };
+  document.title = `${title} · ${t('pdfPageTitle')}`;
+  setStatus(t('pdfStatusLoaded', [title, String(parsed.pageCount), String(allParagraphs.length)]));
+  updateButtons();
+}
+
+async function loadPdfBuffer(buffer, title, { autoTranslate = false } = {}) {
+  setStatus(t('pdfParsing'));
+  try {
+    const parsed = await extractPdfText(buffer);
+    renderDocument(title, parsed);
+    if (autoTranslate && docState?.paragraphs?.length) {
+      runNodesTranslation(docState.paragraphs);
+    }
+  } catch (err) {
+    setStatus(t('pdfErrParse', [err?.message || String(err)]), 'error');
+    showToast(err?.message || String(err));
+  }
+}
+
+async function loadPdfFromFile(file) {
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  await loadPdfBuffer(buf, file.name || 'document.pdf', { autoTranslate: false });
+}
+
+async function loadPdfFromUrl(url, { autoTranslate = false } = {}) {
+  const cleanUrl = String(url || '').trim();
+  if (!cleanUrl) return;
+  $('urlInput').value = cleanUrl;
+  setStatus(t('pdfDownloading'));
+
+  let res;
+  try {
+    res = await fetch(cleanUrl, { credentials: 'include' });
+  } catch {
+    try {
+      res = await fetch(cleanUrl, { credentials: 'omit' });
+    } catch (err) {
+      const hint = /^file:/i.test(cleanUrl) ? t('pdfErrFileUrl') : (err?.message || String(err));
+      setStatus(t('pdfErrFetch', [hint]), 'error');
+      showToast(hint);
+      return;
+    }
+  }
+
+  if (!res.ok) {
+    const msg = t('pdfErrHttp', [String(res.status)]);
+    setStatus(msg, 'error');
+    showToast(msg);
+    return;
+  }
+
+  const buf = await res.arrayBuffer();
+  await loadPdfBuffer(buf, extractFilenameFromUrl(cleanUrl), { autoTranslate });
+}
+
+/* ------------------------------------------------------------------ */
+/* 导出 Markdown                                                       */
+/* ------------------------------------------------------------------ */
+
+function exportMarkdown() {
+  if (!docState?.paragraphs?.length) return;
+  const onlyTranslation = $('viewMode').value === 'translation';
+  const lines = [`# ${docState.title}`, ''];
+
+  let currentPage = -1;
+  for (const item of docState.paragraphs) {
+    if (item.page !== currentPage) {
+      currentPage = item.page;
+      lines.push(`## ${t('pdfPageNum', [String(currentPage)])}`, '');
+    }
+    if (onlyTranslation) {
+      lines.push(item.translation || item.text, '');
+    } else {
+      lines.push(item.text, '');
+      if (item.translation) {
+        lines.push(`> ${item.translation.replace(/\n/g, '\n> ')}`, '');
+      }
+    }
+  }
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const baseName = docState.title.replace(/\.pdf$/i, '') || 'document';
+  a.href = blobUrl;
+  a.download = `${baseName}.saya.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+  showToast(t('pdfExported'));
+}
+
+/* ------------------------------------------------------------------ */
+/* 初始化                                                              */
+/* ------------------------------------------------------------------ */
+
+async function init() {
+  settings = await loadSettings();
+  localizeDom();
+
+  renderModelSelect();
+
+  const langSelect = $('targetLang');
+  if (![...langSelect.options].some((o) => o.value === settings.targetLang)) {
+    const opt = document.createElement('option');
+    opt.textContent = settings.targetLang;
+    langSelect.append(opt);
+  }
+  langSelect.value = settings.targetLang;
+
+  $('viewMode').value = settings.displayMode === 'replace' ? 'translation' : 'bilingual';
+  $('doc').classList.toggle('mode-translation', $('viewMode').value === 'translation');
+
+  // 工具栏事件
+  const triggerFilePick = () => $('fileInput').click();
+  $('openFile').addEventListener('click', triggerFilePick);
+  $('dropPickBtn').addEventListener('click', triggerFilePick);
+  $('fileInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) loadPdfFromFile(file);
+    e.target.value = '';
+  });
+
+  $('urlForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    loadPdfFromUrl($('urlInput').value, { autoTranslate: false });
+  });
+
+  $('modelSelect').addEventListener('change', async (e) => {
+    const model = settings.models.find((m) => m.id === e.target.value);
+    if (!model) return;
+    await patchSettings({ activeModelId: model.id });
+    showToast(t('pSwitchedTo', [describeActiveModel(settings)]));
+  });
+
+  $('targetLang').addEventListener('change', async (e) => {
+    await patchSettings({ targetLang: e.target.value });
+  });
+
+  $('viewMode').addEventListener('change', (e) => {
+    $('doc').classList.toggle('mode-translation', e.target.value === 'translation');
+  });
+
+  $('translateAll').addEventListener('click', () => {
+    if (isTranslating) {
+      cancelActiveTranslation();
+      setStatus(t('pdfStopped'));
+      return;
+    }
+    if (!docState?.paragraphs?.length) return;
+    const allDone = docState.paragraphs.every((p) => Boolean(p.translation));
+    const todo = allDone ? docState.paragraphs : docState.paragraphs.filter((p) => !p.translation);
+    runNodesTranslation(todo, { bypassCache: allDone });
+  });
+
+  $('exportMd').addEventListener('click', exportMarkdown);
+
+  $('pageJump').addEventListener('change', (e) => {
+    const target = document.getElementById(e.target.value);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  $('openOptions').addEventListener('click', () => {
+    chrome.runtime.openOptionsPage();
+  });
+
+  // 全窗口拖拽打开本地 PDF
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragDepth++;
+    $('dragOverlay').hidden = false;
+  });
+  window.addEventListener('dragover', (e) => {
+    e.preventDefault();
+  });
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) $('dragOverlay').hidden = true;
+  });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    $('dragOverlay').hidden = true;
+    const file = e.dataTransfer?.files?.[0];
+    if (file) loadPdfFromFile(file);
+  });
+
+  // 同步外部设置变动
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.settings) return;
+    settings = migrateSettings(changes.settings.newValue || {});
+    renderModelSelect();
+    if ([...langSelect.options].some((o) => o.value === settings.targetLang)) {
+      langSelect.value = settings.targetLang;
+    }
+  });
+
+  // 检查 ?url=... 参数：从 Popup / 右键菜单 / 快捷键打开 PDF 标签页时自动加载并开始翻译
+  const params = new URLSearchParams(location.search);
+  const initialUrl = params.get('url');
+  const autoStart = params.get('auto') !== '0';
+  if (initialUrl) {
+    loadPdfFromUrl(initialUrl, { autoTranslate: autoStart });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', init);

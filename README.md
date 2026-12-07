@@ -21,6 +21,7 @@
 - **Automatic Model Routing by Paragraph Length**: Route short paragraphs to a fast/lightweight model, medium paragraphs to the active model, and long paragraphs to a stronger model (supports CJK-weighted or plain character length, per-model batch bucketing, and automatic fallback to the active model on error).
 - **Auto-Fetch Model List**: Click **Fetch models** after entering a provider URL/key to pull available IDs from `/models`, or type any model name manually.
 - **Site & Language Rules**: Configure blocked sites (completely disabled, applied immediately to open tabs when updated), auto-translate sites, always-translate languages, and never-auto-translate languages (suppresses auto-translation while keeping manual translation available); path rules match URLs with trailing slashes and query strings.
+- **Bilingual PDF Translation & Reader**: Zero-dependency, 100% local PDF text extractor (`DecompressionStream` FlateDecode, `/ObjStm`, `/ToUnicode` CMap, Form XObjects) with an integrated bilingual reader supporting local `.pdf` drag-and-drop, online PDF URLs (auto-detected on `.pdf` and `arxiv.org/pdf/...` tabs via Popup, context menu, or `Alt+Shift+T`), per-page or full-document translation, single-paragraph retry, and **Export Bilingual Markdown**.
 - **Image Text Translation** *(optional)*: Detects text inside `<img>` elements (including same-origin `blob:` images and `octet-stream` CDNs) via a vision-capable model, reusing results across duplicate image URLs, aligning overlays to `object-fit` bounds with scroll-container clipping and adaptive font sizing, and supporting `bbox_2d` two-point and `0~1000` normalized coordinates.
 - **Code-Safe & Shadow DOM Isolated**: Extension UI lives inside a Shadow DOM with full dark-mode support across Popup, Options, and About; page and dynamic traversal skip `<pre>`, `<code>`, `contenteditable`, `<svg>`, `<math>`, `[translate="no"]`, and `.notranslate`.
 - **Instant Fallback Injection**: Triggering via popup, context menu, or shortcuts automatically injects the content script into already-open tabs via `chrome.scripting` — no page reload required after install.
@@ -297,7 +298,8 @@ The workflow verifies that the tag matches `manifest.json`, runs both verificati
 - [x] `Alt+Enter` translation inside input/comment boxes
 - [x] Hover to peek original text (Replace mode)
 - [x] Automatic model routing by paragraph length
-- [ ] PDF & video subtitle (YouTube) translation
+- [x] Zero-dependency local PDF bilingual translation & Markdown export
+- [ ] Video subtitle (YouTube) translation
 
 ## Security & Privacy
 

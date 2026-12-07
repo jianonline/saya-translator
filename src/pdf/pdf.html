@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title data-i18n="pdfPageTitle">Saya PDF 翻译</title>
+  <link rel="stylesheet" href="pdf.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">译</span>
+      <strong data-i18n="pdfTitle">Saya PDF 翻译</strong>
+    </div>
+
+    <div class="toolbar">
+      <input type="file" id="fileInput" accept=".pdf,application/pdf" hidden />
+      <button class="btn ghost" id="openFile" type="button" data-i18n="pdfOpenLocal">打开本地 PDF</button>
+
+      <select id="modelSelect" title="切换当前模型" data-i18n-title="pSwitchModel"></select>
+
+      <select id="targetLang" title="目标语言" data-i18n-title="pTargetLang">
+        <option>简体中文</option>
+        <option>繁體中文</option>
+        <option>English</option>
+        <option>日本語</option>
+        <option>한국어</option>
+        <option>Français</option>
+        <option>Deutsch</option>
+        <option>Español</option>
+        <option>Русский</option>
+      </select>
+
+      <select id="viewMode" title="显示方式" data-i18n-title="pDisplayMode">
+        <option value="bilingual" data-i18n="pBilingual">双语对照</option>
+        <option value="translation" data-i18n="pdfOnlyTranslation">仅看译文</option>
+      </select>
+
+      <button class="btn primary" id="translateAll" type="button" disabled data-i18n="pdfTranslateAll">翻译全文</button>
+      <button class="btn ghost" id="exportMd" type="button" disabled data-i18n="pdfExportMd">导出 Markdown</button>
+      <button class="icon-btn" id="openOptions" type="button" title="设置" data-i18n-title="pSettings">⚙</button>
+    </div>
+  </header>
+
+  <section class="subbar">
+    <form class="url-form" id="urlForm">
+      <input
+        type="url"
+        id="urlInput"
+        placeholder="输入 PDF 链接（https://...）或直接拖拽本地 .pdf 文件到此页面"
+        data-i18n-placeholder="pdfUrlPlaceholder"
+      />
+      <button class="btn ghost sm" id="loadUrl" type="submit" data-i18n="pdfLoadUrl">加载</button>
+    </form>
+
+    <div class="meta-bar">
+      <select id="pageJump" hidden></select>
+      <span class="status-text" id="statusText" data-i18n="pdfStatusIdle">请选择本地 PDF 或输入 PDF 链接</span>
+    </div>
+  </section>
+
+  <div class="progress-track" id="progressTrack" hidden>
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+
+  <main class="stage" id="stage">
+    <section class="dropzone" id="dropzone">
+      <div class="drop-icon">PDF</div>
+      <h1 data-i18n="pdfDropTitle">拖拽 PDF 文件到这里，或点击选择</h1>
+      <p class="drop-sub" data-i18n="pdfDropSub">PDF 文本在浏览器本地解析，仅将提取的段落发送给你配置的模型进行翻译。</p>
+      <div class="drop-actions">
+        <button class="btn primary" id="dropPickBtn" type="button" data-i18n="pdfChooseFile">选择本地 PDF</button>
+      </div>
+    </section>
+
+    <div class="doc" id="doc" hidden></div>
+  </main>
+
+  <div class="drag-overlay" id="dragOverlay" hidden>
+    <div class="drag-box" data-i18n="pdfDragRelease">松开鼠标即可打开并解析 PDF</div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="pdf.js"></script>
+</body>
+</html>

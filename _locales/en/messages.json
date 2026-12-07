@@ -1100,5 +1100,135 @@
   "pSiteBlockRemoved": {
     "message": "Re-enabled on $HOST$",
     "placeholders": { "host": { "content": "$1" } }
+  },
+  "pOpenPdf": {
+    "message": "PDF Translate"
+  },
+  "pStatusPdf": {
+    "message": "PDF detected — click below to open in Bilingual Reader"
+  },
+  "pTranslatePdf": {
+    "message": "Translate PDF"
+  },
+  "pdfPageTitle": {
+    "message": "Saya PDF Translator"
+  },
+  "pdfTitle": {
+    "message": "Saya PDF Translator"
+  },
+  "pdfOpenLocal": {
+    "message": "Open local PDF"
+  },
+  "pdfOnlyTranslation": {
+    "message": "Translation only"
+  },
+  "pdfTranslateAll": {
+    "message": "Translate all"
+  },
+  "pdfRetranslateAll": {
+    "message": "Re-translate"
+  },
+  "pdfStop": {
+    "message": "Stop"
+  },
+  "pdfExportMd": {
+    "message": "Export Markdown"
+  },
+  "pdfUrlPlaceholder": {
+    "message": "Enter a PDF URL (https://...) or drag & drop a local .pdf file here"
+  },
+  "pdfLoadUrl": {
+    "message": "Load"
+  },
+  "pdfStatusIdle": {
+    "message": "Choose a local PDF or enter a PDF URL"
+  },
+  "pdfDropTitle": {
+    "message": "Drop a PDF file here, or click to choose"
+  },
+  "pdfDropSub": {
+    "message": "PDF text is parsed locally in your browser; only extracted paragraphs are sent to your configured model."
+  },
+  "pdfChooseFile": {
+    "message": "Choose local PDF"
+  },
+  "pdfDragRelease": {
+    "message": "Release to open and parse PDF"
+  },
+  "pdfDisconnected": {
+    "message": "Disconnected from background — please retry"
+  },
+  "pdfTranslating": {
+    "message": "Translating $DONE$/$TOTAL$ paragraphs…",
+    "placeholders": {
+      "done": { "content": "$1" },
+      "total": { "content": "$2" }
+    }
+  },
+  "pdfStatusDone": {
+    "message": "Done · $DONE$/$TOTAL$ paragraphs · $LANG$",
+    "placeholders": {
+      "done": { "content": "$1" },
+      "total": { "content": "$2" },
+      "lang": { "content": "$3" }
+    }
+  },
+  "pdfErrEncrypted": {
+    "message": "This PDF is encrypted and cannot be parsed directly"
+  },
+  "pdfErrNoText": {
+    "message": "No extractable text layer found (this may be a scanned image-only PDF)"
+  },
+  "pdfPageNum": {
+    "message": "Page $N$",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "pdfParaCount": {
+    "message": "$N$ paragraphs",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "pdfTranslatePage": {
+    "message": "Translate page"
+  },
+  "pdfPageEmpty": {
+    "message": "(No extractable text on this page)"
+  },
+  "pdfRetryPara": {
+    "message": "Translate / retry this paragraph"
+  },
+  "pdfStatusLoaded": {
+    "message": "$TITLE$ · $PAGES$ pages, $PARAS$ paragraphs",
+    "placeholders": {
+      "title": { "content": "$1" },
+      "pages": { "content": "$2" },
+      "paras": { "content": "$3" }
+    }
+  },
+  "pdfParsing": {
+    "message": "Parsing PDF locally…"
+  },
+  "pdfErrParse": {
+    "message": "Parse failed: $MSG$",
+    "placeholders": { "msg": { "content": "$1" } }
+  },
+  "pdfDownloading": {
+    "message": "Fetching PDF file…"
+  },
+  "pdfErrFileUrl": {
+    "message": "Browser restricts reading file:// URLs directly — click “Open local PDF” or drag the file here"
+  },
+  "pdfErrFetch": {
+    "message": "Fetch failed: $MSG$",
+    "placeholders": { "msg": { "content": "$1" } }
+  },
+  "pdfErrHttp": {
+    "message": "Failed to download PDF (HTTP $STATUS$)",
+    "placeholders": { "status": { "content": "$1" } }
+  },
+  "pdfExported": {
+    "message": "Markdown exported"
+  },
+  "pdfStopped": {
+    "message": "Translation stopped"
   }
 }

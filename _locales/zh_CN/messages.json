@@ -1100,5 +1100,135 @@
   "pSiteBlockRemoved": {
     "message": "已恢复 $HOST$ 使用",
     "placeholders": { "host": { "content": "$1" } }
+  },
+  "pOpenPdf": {
+    "message": "PDF 翻译"
+  },
+  "pStatusPdf": {
+    "message": "检测到 PDF 文档，点击下方按钮进入双语阅读器"
+  },
+  "pTranslatePdf": {
+    "message": "翻译 PDF"
+  },
+  "pdfPageTitle": {
+    "message": "Saya PDF 翻译"
+  },
+  "pdfTitle": {
+    "message": "Saya PDF 翻译"
+  },
+  "pdfOpenLocal": {
+    "message": "打开本地 PDF"
+  },
+  "pdfOnlyTranslation": {
+    "message": "仅看译文"
+  },
+  "pdfTranslateAll": {
+    "message": "翻译全文"
+  },
+  "pdfRetranslateAll": {
+    "message": "重新翻译"
+  },
+  "pdfStop": {
+    "message": "停止翻译"
+  },
+  "pdfExportMd": {
+    "message": "导出 Markdown"
+  },
+  "pdfUrlPlaceholder": {
+    "message": "输入 PDF 链接（https://...）或直接拖拽本地 .pdf 文件到此页面"
+  },
+  "pdfLoadUrl": {
+    "message": "加载"
+  },
+  "pdfStatusIdle": {
+    "message": "请选择本地 PDF 或输入 PDF 链接"
+  },
+  "pdfDropTitle": {
+    "message": "拖拽 PDF 文件到这里，或点击选择"
+  },
+  "pdfDropSub": {
+    "message": "PDF 文本在浏览器本地解析，仅将提取的段落发送给你配置的模型进行翻译。"
+  },
+  "pdfChooseFile": {
+    "message": "选择本地 PDF"
+  },
+  "pdfDragRelease": {
+    "message": "松开鼠标即可打开并解析 PDF"
+  },
+  "pdfDisconnected": {
+    "message": "与后台连接已断开，请重试"
+  },
+  "pdfTranslating": {
+    "message": "正在翻译 $DONE$/$TOTAL$ 段…",
+    "placeholders": {
+      "done": { "content": "$1" },
+      "total": { "content": "$2" }
+    }
+  },
+  "pdfStatusDone": {
+    "message": "已完成 $DONE$/$TOTAL$ 段 · $LANG$",
+    "placeholders": {
+      "done": { "content": "$1" },
+      "total": { "content": "$2" },
+      "lang": { "content": "$3" }
+    }
+  },
+  "pdfErrEncrypted": {
+    "message": "该 PDF 已加密，暂不支持直接解析"
+  },
+  "pdfErrNoText": {
+    "message": "未检测到可提取的文本层（可能是纯图片扫描版 PDF）"
+  },
+  "pdfPageNum": {
+    "message": "第 $N$ 页",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "pdfParaCount": {
+    "message": "$N$ 段",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "pdfTranslatePage": {
+    "message": "翻译本页"
+  },
+  "pdfPageEmpty": {
+    "message": "（本页无可提取文本）"
+  },
+  "pdfRetryPara": {
+    "message": "翻译 / 重译本段"
+  },
+  "pdfStatusLoaded": {
+    "message": "$TITLE$ · 共 $PAGES$ 页，$PARAS$ 段",
+    "placeholders": {
+      "title": { "content": "$1" },
+      "pages": { "content": "$2" },
+      "paras": { "content": "$3" }
+    }
+  },
+  "pdfParsing": {
+    "message": "正在本地解析 PDF…"
+  },
+  "pdfErrParse": {
+    "message": "解析失败：$MSG$",
+    "placeholders": { "msg": { "content": "$1" } }
+  },
+  "pdfDownloading": {
+    "message": "正在获取 PDF 文件…"
+  },
+  "pdfErrFileUrl": {
+    "message": "浏览器限制直接读取 file:// 路径，请点击「打开本地 PDF」或直接拖入文件"
+  },
+  "pdfErrFetch": {
+    "message": "获取失败：$MSG$",
+    "placeholders": { "msg": { "content": "$1" } }
+  },
+  "pdfErrHttp": {
+    "message": "下载 PDF 失败（HTTP $STATUS$）",
+    "placeholders": { "status": { "content": "$1" } }
+  },
+  "pdfExported": {
+    "message": "已导出 Markdown"
+  },
+  "pdfStopped": {
+    "message": "已停止翻译"
   }
 }

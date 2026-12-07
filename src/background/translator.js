@@ -407,11 +407,12 @@ async function fillIndividually(indices, texts, settings, out, signal) {
 async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
   const out = new Map();
   const missing = [];
+  const bypassCache = settings.bypassCache === true;
 
   for (const index of indices) {
     const source = normalizeSource(texts[index]);
     if (!source) continue;
-    if (settings.cacheEnabled !== false) {
+    if (settings.cacheEnabled !== false && !bypassCache) {
       const hit = await cache.get(cache.cacheKey(source, settings));
       if (hit != null) {
         out.set(index, hit);

@@ -236,6 +236,13 @@ input[type="checkbox"]:checked::after {
   background: #fcfcff;
 }
 
+.foot-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
 .tip {
   color: var(--muted);
   font-size: 11px;

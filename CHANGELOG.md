@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.13 · 2026-12-06
+
+### 中文（Chinese）
+
+- **新增零依赖 PDF 双语翻译与阅读器**：
+  - 内置纯 JS PDF 文本提取引擎（`src/shared/pdf-extract.js`），基于 Web 标准 `DecompressionStream` 原生支持 `/FlateDecode`（含 PNG/TIFF Predictor）、`/ASCIIHexDecode`、`/ASCII85Decode`、PDF 1.5+ `/ObjStm` 对象流、`/ToUnicode` CMap（含中日韩 UTF-16BE 编码）、`/Differences` 字形映射与 Form XObject，零外部依赖、100% 本地解析。
+  - 新增扩展内 PDF 双语阅读器（`src/pdf/pdf.html`）：支持本地 `.pdf` 拖拽/选择与在线 PDF URL 加载，提供双语对照/仅看译文切换、全文翻译、按页翻译、单段重译、页码跳转、停止中止以及**导出双语 Markdown**，完整复用模型切换、按段落长度路由、术语表与缓存；自动识别加密或纯图片扫描版 PDF 并给出提示。
+  - 无缝接入 Popup、右键菜单与快捷键：在浏览器 PDF 标签页（含 `.pdf` 与 `arxiv.org/pdf/...`）点击 Popup「翻译 PDF」、右键「翻译整页」或按 `Alt+Shift+T` 时自动在新标签页打开 PDF 双语阅读器并开始翻译；Popup 底部新增「PDF 翻译」快捷入口。
+- **修复批量翻译忽略 `bypassCache` 的问题**：`translateBatchSafe` 与后台 `translate-nodes` 现正确支持 `bypassCache` 与 `targetLang` 覆盖，确保整页/PDF 重新翻译时真正绕过旧缓存重新请求模型。
+- **自检扩展**：`tools/verify.mjs` 纳入 `src/pdf/pdf.html`、`src/pdf/pdf.js`、`src/shared/pdf-extract.js` 语法、资源引用与双语 i18n 校验。
+
+### English
+
+- **Zero-dependency PDF Bilingual Translator & Reader**:
+  - Added a pure-JS PDF text extraction engine (`src/shared/pdf-extract.js`) using native `DecompressionStream`, supporting `/FlateDecode` (with PNG/TIFF predictors), `/ASCIIHexDecode`, `/ASCII85Decode`, PDF 1.5+ `/ObjStm` object streams, `/ToUnicode` CMaps (including CJK UTF-16BE), `/Differences` glyph mappings, and Form XObjects—100% local with zero external dependencies.
+  - Added an integrated Bilingual PDF Reader (`src/pdf/pdf.html`) supporting local `.pdf` drag-and-drop/file picker and online PDF URLs, Bilingual / Translation-only toggle, full-document or per-page translation, single-paragraph retry, page jump, stop/abort, and **Export Bilingual Markdown**, reusing all existing model, routing, glossary, and cache features; gracefully detects encrypted or scanned image-only PDFs.
+  - Seamless entry points: on `.pdf` or `arxiv.org/pdf/...` tabs, clicking "Translate PDF" in the Popup, right-clicking "Translate this page", or pressing `Alt+Shift+T` opens the Bilingual PDF Reader automatically; added a "PDF Translate" shortcut in the Popup footer.
+- **Fix `bypassCache` ignored in batch translation**: `translateBatchSafe` and background `translate-nodes` now respect `bypassCache` and `targetLang` overrides so re-translating pages or PDFs genuinely fetches fresh results.
+- **Expanded verification**: registered `src/pdf/pdf.html`, `src/pdf/pdf.js`, and `src/shared/pdf-extract.js` in `tools/verify.mjs` for syntax, asset reference, and bilingual i18n checks.
+
 ## v1.0.12 · 2026-12-06
 
 ### 中文（Chinese）

@@ -24,7 +24,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const CLASSIC = ['src/content/content-core.js', 'src/content/content-ui.js', 'src/content/content-images.js', 'src/content/content-page.js'];
 const ESM_DIRS = ['src/background', 'src/shared'];
-const ESM_PAGES = ['src/popup/popup.js', 'src/options/options.js', 'src/options/about.js']
+const ESM_PAGES = ['src/popup/popup.js', 'src/options/options.js', 'src/options/about.js', 'src/pdf/pdf.js']
   .filter((rel) => fs.existsSync(path.join(root, rel)));
 
 let failed = 0;
@@ -167,7 +167,7 @@ if (manifest) {
   check(manifest.background?.type === 'module', 'background.type = module', manifest.background?.type);
 
   // HTML 里的本地 css/js，并检查 module 脚本声明是否和文件类型一致
-  for (const page of ['src/popup/popup.html', 'src/options/options.html', 'src/options/about.html']
+  for (const page of ['src/popup/popup.html', 'src/options/options.html', 'src/options/about.html', 'src/pdf/pdf.html']
     .filter((rel) => fs.existsSync(path.join(root, rel)))) {
     const html = fs.readFileSync(path.join(root, page), 'utf8');
     const refsInHtml = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map((m) => m[1]);
@@ -175,7 +175,7 @@ if (manifest) {
     check(miss.length === 0, `${page} 引用 ${refsInHtml.length} 个资源`, miss);
   }
 
-  for (const page of ['src/popup/popup.html', 'src/options/options.html']) {
+  for (const page of ['src/popup/popup.html', 'src/options/options.html', 'src/pdf/pdf.html']) {
     const html = fs.readFileSync(path.join(root, page), 'utf8');
     const mod = html.match(/<script[^>]*type="module"[^>]*>/);
     check(Boolean(mod), `${page} 的脚本声明了 type="module"（它 import 了共享默认值）`, mod?.[0]);

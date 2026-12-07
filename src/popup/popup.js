@@ -13,6 +13,7 @@ import {
 } from '../shared/model-config.js';
 import { isRoutingActive } from '../shared/routing.js';
 import { matchAnySite, normalizeRules, normalizePattern } from '../shared/rules.js';
+import { isPdfUrl } from '../shared/pdf-extract.js';
 import { t, localizeDom } from '../shared/i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -92,6 +93,17 @@ function renderStatus() {
     node.textContent = t('pMissingKey');
     return;
   }
+  const translateLabel = $('translatePage')?.querySelector('[data-i18n]');
+  const restoreBtn = $('restorePage');
+  if (isPdfUrl(activeTab?.url)) {
+    node.className = 'status';
+    node.textContent = t('pStatusPdf');
+    if (translateLabel) translateLabel.textContent = t('pTranslatePdf');
+    if (restoreBtn) restoreBtn.disabled = true;
+    return;
+  }
+  if (restoreBtn) restoreBtn.disabled = false;
+
   const siteBlocked = Boolean(
     pageStatus?.blocked
     || (activeTab?.url && /^https?:/i.test(activeTab.url) && matchAnySite(settings.rules?.blockSites, activeTab.url))
@@ -110,7 +122,6 @@ function renderStatus() {
     ? ` · ${t('pAutoRouteBadge')}`
     : '';
 
-  const translateLabel = $('translatePage')?.querySelector('[data-i18n]');
   if (pageStatus?.translated > 0) {
     node.className = 'status';
     node.textContent = t('pStatusTranslated', [String(pageStatus.translated), settings.targetLang]) + routeSuffix;
@@ -172,7 +183,7 @@ function flash(button, text) {
 function renderSiteRules() {
   const bar = $('siteRules');
   if (!bar) return;
-  if (!activeHost || !/^https?:/i.test(activeTab?.url || '')) {
+  if (!activeHost || !/^https?:/i.test(activeTab?.url || '') || isPdfUrl(activeTab?.url)) {
     bar.hidden = true;
     return;
   }
@@ -276,7 +287,18 @@ async function init() {
     showToast(t('pSwitchedTo', [describeActiveModel(settings)]));
   });
 
+  const openPdfReader = (pdfUrl = '') => {
+    const base = chrome.runtime.getURL('src/pdf/pdf.html');
+    const url = pdfUrl ? `${base}?url=${encodeURIComponent(pdfUrl)}` : base;
+    chrome.tabs.create({ url });
+    window.close();
+  };
+
   $('translatePage').addEventListener('click', async () => {
+    if (isPdfUrl(activeTab?.url)) {
+      openPdfReader(activeTab.url);
+      return;
+    }
     const btn = $('translatePage');
     btn.disabled = true;
     try {
@@ -286,6 +308,10 @@ async function init() {
       btn.disabled = false;
       flash(btn, t('pUnsupported'));
     }
+  });
+
+  $('openPdfReader')?.addEventListener('click', () => {
+    openPdfReader(isPdfUrl(activeTab?.url) ? activeTab.url : '');
   });
 
   $('restorePage').addEventListener('click', async () => {
