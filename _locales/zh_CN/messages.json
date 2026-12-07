@@ -1236,5 +1236,24 @@
   },
   "pdfExportPage": {
     "message": "导出本页"
+  },
+  "pdfSkipNoise": {
+    "message": "跳过页眉/页脚"
+  },
+  "pdfSkipNoiseCount": {
+    "message": "跳过页眉/页脚（$N$ 条）",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "pdfCopyPara": {
+    "message": "复制本段译文"
+  },
+  "oSubtitleTranslate": {
+    "message": "YouTube 视频双语字幕翻译（播放器内可一键切换）"
+  },
+  "ytSubOnTitle": {
+    "message": "Saya 双语字幕：已开启（点击关闭）"
+  },
+  "ytSubOffTitle": {
+    "message": "Saya 双语字幕：已关闭（点击开启）"
   }
 }

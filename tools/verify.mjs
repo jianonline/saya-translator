@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const CLASSIC = ['src/content/content-core.js', 'src/content/content-ui.js', 'src/content/content-images.js', 'src/content/content-page.js'];
+const CLASSIC = ['src/content/content-core.js', 'src/content/content-ui.js', 'src/content/content-images.js', 'src/content/content-page.js', 'src/content/content-subtitles.js'];
 const ESM_DIRS = ['src/background', 'src/shared'];
 const ESM_PAGES = ['src/popup/popup.js', 'src/options/options.js', 'src/options/about.js', 'src/pdf/pdf.js']
   .filter((rel) => fs.existsSync(path.join(root, rel)));

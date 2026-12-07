@@ -24,7 +24,7 @@ let isTranslating = false;
 let toastTimer = null;
 
 /** 当前加载的 PDF 状态 */
-let docState = null; // { title, pageCount, pages, paragraphs: Array<{ id, page, text, translation, model, elRow, elDst }> }
+let docState = null;
 
 /* ------------------------------------------------------------------ */
 /* 设置与 UI 辅助                                                       */
@@ -330,6 +330,32 @@ function extractFilenameFromUrl(url) {
   }
 }
 
+function filterEligibleItems(items) {
+  if (!Array.isArray(items)) return [];
+  const skipNoise = Boolean($('skipNoise')?.checked);
+  if (!skipNoise) return items;
+  const kept = items.filter((item) => !item.isNoise);
+  return kept.length ? kept : items;
+}
+
+async function copyParagraph(item) {
+  const text = item.translation || item.text;
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(t('cCopied'));
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch { /* ignore */ }
+    ta.remove();
+    showToast(t('cCopied'));
+  }
+}
+
 function renderDocument(title, parsed) {
   cancelAllPending();
 
@@ -339,6 +365,8 @@ function renderDocument(title, parsed) {
   const searchWrap = $('searchWrap');
   const searchInput = $('searchInput');
   const searchCount = $('searchCount');
+  const noiseWrap = $('noiseToggleWrap');
+  const noiseLabel = $('noiseToggleLabel');
   docEl.textContent = '';
   jumpEl.textContent = '';
   if (searchInput) searchInput.value = '';
@@ -350,6 +378,7 @@ function renderDocument(title, parsed) {
     dropEl.hidden = false;
     jumpEl.hidden = true;
     if (searchWrap) searchWrap.hidden = true;
+    if (noiseWrap) noiseWrap.hidden = true;
     setStatus(t('pdfErrEncrypted'), 'warn');
     showToast(t('pdfErrEncrypted'));
     updateButtons();
@@ -362,6 +391,7 @@ function renderDocument(title, parsed) {
     dropEl.hidden = false;
     jumpEl.hidden = true;
     if (searchWrap) searchWrap.hidden = true;
+    if (noiseWrap) noiseWrap.hidden = true;
     setStatus(t('pdfErrNoText'), 'warn');
     showToast(t('pdfErrNoText'));
     updateButtons();
@@ -410,6 +440,7 @@ function renderDocument(title, parsed) {
     const body = document.createElement('div');
     body.className = 'page-body';
 
+    const noiseSet = new Set(pageObj.noiseIndices || []);
     const pageItems = [];
     if (!pageObj.paragraphs.length) {
       const empty = document.createElement('p');
@@ -417,9 +448,10 @@ function renderDocument(title, parsed) {
       empty.textContent = t('pdfPageEmpty');
       body.append(empty);
     } else {
-      for (const text of pageObj.paragraphs) {
+      pageObj.paragraphs.forEach((text, pIdx) => {
+        const isNoise = noiseSet.has(pIdx);
         const row = document.createElement('div');
-        row.className = 'para-row';
+        row.className = isNoise ? 'para-row is-noise' : 'para-row';
 
         const src = document.createElement('div');
         src.className = 'para-src';
@@ -428,11 +460,20 @@ function renderDocument(title, parsed) {
         const dst = document.createElement('div');
         dst.className = 'para-dst';
 
-        const act = document.createElement('button');
-        act.className = 'para-action';
-        act.type = 'button';
-        act.title = t('pdfRetryPara');
-        act.textContent = '↻';
+        const actions = document.createElement('div');
+        actions.className = 'para-actions';
+
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'para-action';
+        copyBtn.type = 'button';
+        copyBtn.title = t('pdfCopyPara');
+        copyBtn.textContent = '📋';
+
+        const retryBtn = document.createElement('button');
+        retryBtn.className = 'para-action';
+        retryBtn.type = 'button';
+        retryBtn.title = t('pdfRetryPara');
+        retryBtn.textContent = '↻';
 
         const item = {
           id: allParagraphs.length,
@@ -440,26 +481,35 @@ function renderDocument(title, parsed) {
           text,
           translation: '',
           model: '',
+          isNoise,
           elRow: row,
+          elSrc: src,
           elDst: dst,
         };
-        act.addEventListener('click', () => translateSingleParagraph(item));
+        copyBtn.addEventListener('click', () => copyParagraph(item));
+        retryBtn.addEventListener('click', () => translateSingleParagraph(item));
 
-        row.append(src, dst, act);
+        actions.append(copyBtn, retryBtn);
+        row.append(src, dst, actions);
         body.append(row);
         allParagraphs.push(item);
         pageItems.push(item);
-      }
+      });
     }
 
     pageBtn.addEventListener('click', () => {
-      const anyTranslated = pageItems.some((x) => x.translation);
-      runNodesTranslation(pageItems, { bypassCache: anyTranslated });
+      const eligible = filterEligibleItems(pageItems);
+      const anyTranslated = eligible.some((x) => x.translation);
+      runNodesTranslation(eligible, { bypassCache: anyTranslated });
     });
 
     pageExportBtn.addEventListener('click', () => {
       const baseName = title.replace(/\.pdf$/i, '') || 'document';
-      downloadMarkdown(pageItems, `${title} · ${t('pdfPageNum', [String(pageObj.page)])}`, `${baseName}.p${pageObj.page}.saya.md`);
+      downloadMarkdown(
+        filterEligibleItems(pageItems),
+        `${title} · ${t('pdfPageNum', [String(pageObj.page)])}`,
+        `${baseName}.p${pageObj.page}.saya.md`
+      );
     });
 
     card.append(head, body);
@@ -472,6 +522,14 @@ function renderDocument(title, parsed) {
   dropEl.hidden = true;
   jumpEl.hidden = parsed.pages.length <= 1;
   if (searchWrap) searchWrap.hidden = allParagraphs.length === 0;
+  const noiseTotal = parsed.noiseCount || 0;
+  if (noiseWrap) {
+    noiseWrap.hidden = noiseTotal === 0;
+    if (noiseLabel) {
+      noiseLabel.textContent = noiseTotal > 0 ? t('pdfSkipNoiseCount', [String(noiseTotal)]) : t('pdfSkipNoise');
+    }
+  }
+  docEl.classList.toggle('skip-noise', Boolean($('skipNoise')?.checked));
 
   docState = {
     title,
@@ -491,7 +549,7 @@ async function loadPdfBuffer(buffer, title, { autoTranslate = false } = {}) {
     const parsed = await extractPdfText(buffer);
     renderDocument(title, parsed);
     if (autoTranslate && docState?.paragraphs?.length) {
-      runNodesTranslation(docState.paragraphs);
+      runNodesTranslation(filterEligibleItems(docState.paragraphs));
     }
   } catch (err) {
     setStatus(t('pdfErrParse', [err?.message || String(err)]), 'error');
@@ -537,7 +595,7 @@ async function loadPdfFromUrl(url, { autoTranslate = false } = {}) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 导出 Markdown                                                       */
+/* 导出 Markdown 与搜索高亮                                             */
 /* ------------------------------------------------------------------ */
 
 function downloadMarkdown(items, heading, filename) {
@@ -574,7 +632,35 @@ function downloadMarkdown(items, heading, filename) {
 function exportMarkdown() {
   if (!docState?.paragraphs?.length) return;
   const baseName = docState.title.replace(/\.pdf$/i, '') || 'document';
-  downloadMarkdown(docState.paragraphs, docState.title, `${baseName}.saya.md`);
+  downloadMarkdown(filterEligibleItems(docState.paragraphs), docState.title, `${baseName}.saya.md`);
+}
+
+/** 安全高亮关键词（纯 DOM 文本节点拼接，避免 innerHTML 风险） */
+function renderHighlighted(el, text, queryLower) {
+  if (!el) return;
+  if (!queryLower || !text) {
+    el.textContent = text || '';
+    return;
+  }
+  const lower = text.toLowerCase();
+  let idx = lower.indexOf(queryLower);
+  if (idx === -1) {
+    el.textContent = text;
+    return;
+  }
+  el.textContent = '';
+  let pos = 0;
+  const qLen = queryLower.length;
+  while (idx !== -1) {
+    if (idx > pos) el.append(document.createTextNode(text.slice(pos, idx)));
+    const mark = document.createElement('mark');
+    mark.className = 'pdf-mark';
+    mark.textContent = text.slice(idx, idx + qLen);
+    el.append(mark);
+    pos = idx + qLen;
+    idx = lower.indexOf(queryLower, pos);
+  }
+  if (pos < text.length) el.append(document.createTextNode(text.slice(pos)));
 }
 
 function applySearchFilter() {
@@ -585,7 +671,11 @@ function applySearchFilter() {
   }
   const q = ($('searchInput')?.value || '').trim().toLowerCase();
   if (!q) {
-    for (const p of docState.paragraphs) p.elRow.hidden = false;
+    for (const p of docState.paragraphs) {
+      p.elRow.hidden = false;
+      p.elSrc.textContent = p.text;
+      if (p.translation) p.elDst.textContent = p.translation;
+    }
     for (const { card } of docState.pageCards || []) card.hidden = false;
     if (countEl) countEl.textContent = '';
     return;
@@ -599,6 +689,8 @@ function applySearchFilter() {
       if (hit) {
         pageHits++;
         matched++;
+        renderHighlighted(item.elSrc, item.text, q);
+        if (item.translation) renderHighlighted(item.elDst, item.translation, q);
       }
     }
     card.hidden = pageHits === 0;
@@ -627,7 +719,6 @@ async function init() {
   $('viewMode').value = settings.displayMode === 'replace' ? 'translation' : 'bilingual';
   $('doc').classList.toggle('mode-translation', $('viewMode').value === 'translation');
 
-  // 工具栏事件
   const triggerFilePick = () => $('fileInput').click();
   $('openFile').addEventListener('click', triggerFilePick);
   $('dropPickBtn').addEventListener('click', triggerFilePick);
@@ -664,25 +755,66 @@ async function init() {
       return;
     }
     if (!docState?.paragraphs?.length) return;
-    const allDone = docState.paragraphs.every((p) => Boolean(p.translation));
-    const todo = allDone ? docState.paragraphs : docState.paragraphs.filter((p) => !p.translation);
+    const eligible = filterEligibleItems(docState.paragraphs);
+    const allDone = eligible.every((p) => Boolean(p.translation));
+    const todo = allDone ? eligible : eligible.filter((p) => !p.translation);
     runNodesTranslation(todo, { bypassCache: allDone });
   });
 
   $('exportMd').addEventListener('click', exportMarkdown);
 
+  $('skipNoise')?.addEventListener('change', (e) => {
+    $('doc').classList.toggle('skip-noise', e.target.checked);
+  });
+
   $('searchInput')?.addEventListener('input', applySearchFilter);
+  $('searchInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const firstHit = $('doc').querySelector('.para-row:not([hidden])');
+      firstHit?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (e.key === 'Escape') {
+      e.target.value = '';
+      applySearchFilter();
+      e.target.blur();
+    }
+  });
 
   $('pageJump').addEventListener('change', (e) => {
     const target = document.getElementById(e.target.value);
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
+  // 键盘导航：j / k 翻页，/ 聚焦搜索框，Esc 清空搜索
+  document.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '/' && docState?.paragraphs?.length) {
+      e.preventDefault();
+      $('searchInput')?.focus();
+      return;
+    }
+    if (e.key === 'Escape' && $('searchInput')?.value) {
+      $('searchInput').value = '';
+      applySearchFilter();
+      return;
+    }
+    if ((e.key === 'j' || e.key === 'k') && docState?.pageCards?.length) {
+      const visibleCards = docState.pageCards.map((x) => x.card).filter((c) => !c.hidden);
+      if (!visibleCards.length) return;
+      const curIdx = visibleCards.findIndex((c) => c.getBoundingClientRect().top >= -40);
+      const base = curIdx === -1 ? visibleCards.length - 1 : curIdx;
+      const nextIdx = e.key === 'j'
+        ? Math.min(visibleCards.length - 1, base + 1)
+        : Math.max(0, base - 1);
+      visibleCards[nextIdx]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if ($('pageJump') && visibleCards[nextIdx]?.id) $('pageJump').value = visibleCards[nextIdx].id;
+    }
+  });
+
   $('openOptions').addEventListener('click', () => {
     chrome.runtime.openOptionsPage();
   });
 
-  // 全窗口拖拽打开本地 PDF
   let dragDepth = 0;
   window.addEventListener('dragenter', (e) => {
     e.preventDefault();
@@ -704,7 +836,6 @@ async function init() {
     if (file) loadPdfFromFile(file);
   });
 
-  // 同步外部设置变动
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes.settings) return;
     settings = migrateSettings(changes.settings.newValue || {});
@@ -714,7 +845,6 @@ async function init() {
     }
   });
 
-  // 检查 ?url=... 参数：从 Popup / 右键菜单 / 快捷键打开 PDF 标签页时自动加载并开始翻译
   const params = new URLSearchParams(location.search);
   const initialUrl = params.get('url');
   const autoStart = params.get('auto') !== '0';

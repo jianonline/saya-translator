@@ -2,6 +2,28 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.15 · 2026-12-06
+
+### 中文（Chinese）
+
+- **新增 YouTube 视频双语字幕翻译**（`src/content/content-subtitles.js`）：
+  - 自动监听 YouTube 播放器原生字幕轨道（`.ytp-caption-segment`），在播放器底部叠加高对比度无闪烁双语译文条（适配全屏与 SPA 切视频）；内置 500 条会话级 LRU 字幕缓存与渐进式自动字幕防抖，回看重播零延迟、不重复扣费。
+  - 在 YouTube 播放器右侧控制栏注入一键开关按钮（「译」），同步在设置页「翻译行为」与 JSON / Chrome Sync / WebDAV 同步中新增 `subtitleTranslate` 开关（默认开启）。
+- **PDF 跨页重复页眉/页脚与页码自动去噪**（`src/shared/pdf-extract.js`、`src/pdf/pdf.js`）：
+  - 自动识别多页 PDF 中重复出现的页眉、页脚（数字归一化匹配）及孤立页码，提供「跳过页眉/页脚」一键开关（默认开启）：折叠弱化噪声行并在全文翻译、按页翻译与 Markdown 导出时自动跳过，显著减少无效 Token 消耗。
+- **PDF 阅读器单段复制、搜索关键词高亮与键盘导航**：
+  - 每段悬停操作区新增一键复制本段译文按钮（`📋`）；实时搜索框升级为安全 DOM `<mark>` 关键词高亮并支持 `Enter` 快速定位首个命中段落；新增 `j`/`k` 上下翻页、`/` 聚焦搜索框、`Esc` 清空搜索快捷键。
+
+### English
+
+- **YouTube Bilingual Subtitles** (`src/content/content-subtitles.js`):
+  - Observes YouTube's native caption track (`.ytp-caption-segment`) and renders a clean, flicker-free bilingual translation overlay above player controls (fullscreen & SPA navigation ready), backed by a 500-entry session LRU cache and progressive-caption debouncing.
+  - Adds a one-click toggle button ("译") right inside YouTube's player control bar, plus a `subtitleTranslate` setting (enabled by default) synced across JSON, Chrome Sync, and WebDAV.
+- **PDF Repeated Header/Footer & Page-Number Noise Filtering** (`src/shared/pdf-extract.js`, `src/pdf/pdf.js`):
+  - Automatically detects repeated top/bottom headers, footers (digit-normalized), and standalone page numbers across multi-page PDFs, adding a "Skip headers/footers" toggle (enabled by default) that dims noise rows and skips them during full-doc/per-page translation and Markdown export.
+- **PDF Reader Single-Paragraph Copy, Search Highlighting & Keyboard Navigation**:
+  - Added a one-click copy-translation button (`📋`) on every paragraph; upgraded live search with safe DOM `<mark>` highlighting and `Enter` jump-to-first-match; added `j`/`k` page navigation, `/` to focus search, and `Esc` to clear.
+
 ## v1.0.14 · 2026-12-06
 
 ### 中文（Chinese）

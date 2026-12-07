@@ -65,6 +65,7 @@
       autoBubble: true,
       dynamicTranslate: true,
       hoverOriginal: true,
+      subtitleTranslate: true,
       inputTranslate: true,
       inputTargetLang: 'English',
       displayMode: 'bilingual',
@@ -87,6 +88,7 @@
     state.settings.autoBubble = settings.autoBubble !== false;
     state.settings.dynamicTranslate = settings.dynamicTranslate !== false;
     state.settings.hoverOriginal = settings.hoverOriginal !== false;
+    state.settings.subtitleTranslate = settings.subtitleTranslate !== false;
     state.settings.inputTranslate = settings.inputTranslate !== false;
     state.settings.inputTargetLang = typeof settings.inputTargetLang === 'string' ? settings.inputTargetLang : 'English';
     state.settings.displayMode = settings.displayMode === 'replace' ? 'replace' : 'bilingual';
@@ -98,6 +100,7 @@
     state.settings.imageOverlayOpacity = Number.isFinite(opacity) ? Math.min(1, Math.max(0.3, opacity)) : 0.92;
     S.updateImageOverlayOpacity?.();
     if (!state.settings.hoverOriginal) S.hideOrigTip?.();
+    S.syncSubtitles?.();
     if (!state.settings.dynamicTranslate) {
       S.stopDynamicObserver?.();
     } else if (state.pageActive && !state.blocked) {

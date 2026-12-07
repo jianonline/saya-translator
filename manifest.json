@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "__MSG_extDesc__",
   "minimum_chrome_version": "116",
   "icons": {
@@ -38,7 +38,8 @@
         "src/content/content-core.js",
         "src/content/content-ui.js",
         "src/content/content-images.js",
-        "src/content/content-page.js"
+        "src/content/content-page.js",
+        "src/content/content-subtitles.js"
       ],
       "css": [
         "src/content/content.css"

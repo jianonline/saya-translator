@@ -1236,5 +1236,24 @@
   },
   "pdfExportPage": {
     "message": "Export page"
+  },
+  "pdfSkipNoise": {
+    "message": "Skip headers/footers"
+  },
+  "pdfSkipNoiseCount": {
+    "message": "Skip headers/footers ($N$)",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "pdfCopyPara": {
+    "message": "Copy translation"
+  },
+  "oSubtitleTranslate": {
+    "message": "YouTube bilingual subtitles (toggleable in player)"
+  },
+  "ytSubOnTitle": {
+    "message": "Saya bilingual subtitles: ON (click to disable)"
+  },
+  "ytSubOffTitle": {
+    "message": "Saya bilingual subtitles: OFF (click to enable)"
   }
 }

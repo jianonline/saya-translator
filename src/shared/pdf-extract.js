@@ -1369,6 +1369,77 @@ function groupRunsIntoParagraphs(runs) {
   return buildParagraphsFromLines(cleanedLines);
 }
 
+/** 将页眉/页脚候选归一化（数字替为 #），便于跨页识别如 "Journal · 1" / "Journal · 2" 等重复模式 */
+function normalizeEdgePattern(text) {
+  return String(text || '')
+    .trim()
+    .replace(/\d+/g, '#')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+const STANDALONE_PAGE_NUM_RE = /^(?:[-–—]\s*)?(?:page\s*)?\d+(?:\s*[/／]\s*\d+)?(?:\s*[-–—])?$|^第\s*\d+\s*页$/i;
+
+/**
+ * 识别多页 PDF 中重复出现的页眉、页脚与孤立页码：
+ *  - 首尾短段（<= 140 字）在 >= max(3, ceil(40% 页数)) 页重复出现
+ *  - 或孤立页码在多页 PDF 的首尾出现
+ * 为每页附加 noiseIndices: number[]，同时保留 paragraphs: string[] 兼容既有调用方。
+ */
+function markRepeatedEdgeNoise(pages) {
+  const totalPages = pages.length;
+  if (totalPages < 2) {
+    return pages.map((p) => ({ ...p, noiseIndices: [] }));
+  }
+
+  const topCounts = new Map();
+  const bottomCounts = new Map();
+
+  for (const p of pages) {
+    const list = p.paragraphs;
+    if (!list.length) continue;
+    const first = list[0];
+    if (first.length <= 140) {
+      const k = normalizeEdgePattern(first);
+      if (k) topCounts.set(k, (topCounts.get(k) || 0) + 1);
+    }
+    if (list.length > 1) {
+      const last = list[list.length - 1];
+      if (last.length <= 140) {
+        const k = normalizeEdgePattern(last);
+        if (k) bottomCounts.set(k, (bottomCounts.get(k) || 0) + 1);
+      }
+    }
+  }
+
+  const repeatThreshold = Math.max(3, Math.ceil(totalPages * 0.4));
+
+  return pages.map((p) => {
+    const list = p.paragraphs;
+    const noiseSet = new Set();
+    if (list.length) {
+      const first = list[0];
+      if (
+        STANDALONE_PAGE_NUM_RE.test(first)
+        || (first.length <= 140 && (topCounts.get(normalizeEdgePattern(first)) || 0) >= repeatThreshold)
+      ) {
+        noiseSet.add(0);
+      }
+    }
+    if (list.length > 1) {
+      const lastIdx = list.length - 1;
+      const last = list[lastIdx];
+      if (
+        STANDALONE_PAGE_NUM_RE.test(last)
+        || (last.length <= 140 && (bottomCounts.get(normalizeEdgePattern(last)) || 0) >= repeatThreshold)
+      ) {
+        noiseSet.add(lastIdx);
+      }
+    }
+    return { ...p, noiseIndices: [...noiseSet].sort((a, b) => a - b) };
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* 主入口                                                              */
 /* ------------------------------------------------------------------ */
@@ -1432,10 +1503,14 @@ export async function extractPdfText(input) {
     pages.push({ page: i + 1, paragraphs });
   }
 
+  const markedPages = markRepeatedEdgeNoise(pages);
+  const noiseCount = markedPages.reduce((sum, p) => sum + p.noiseIndices.length, 0);
+
   return {
     pageCount: pageEntries.length,
-    pages,
+    pages: markedPages,
     hasText,
+    noiseCount,
     encrypted: false,
   };
 }
