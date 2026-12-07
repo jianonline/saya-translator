@@ -230,9 +230,33 @@
   function updateToggleButton() {
     if (!toggleBtn) return;
     const on = Boolean(state.settings.subtitleTranslate) && !state.blocked;
+    const modeLabel = state.settings.subtitleMode === 'replace' ? t('pdfOnlyTranslation') : t('pBilingual');
     toggleBtn.classList.toggle('saya-yt-active', on);
     toggleBtn.setAttribute('aria-pressed', String(on));
-    toggleBtn.title = on ? t('ytSubOnTitle') : t('ytSubOffTitle');
+    toggleBtn.title = on ? t('ytSubOnTitle', [modeLabel]) : t('ytSubOffTitle');
+  }
+
+  async function toggleSubtitleMode() {
+    const nextMode = state.settings.subtitleMode === 'replace' ? 'bilingual' : 'replace';
+    state.settings.subtitleMode = nextMode;
+    const shouldEnable = !state.settings.subtitleTranslate;
+    if (shouldEnable) state.settings.subtitleTranslate = true;
+    applyNativeVisibility();
+    positionOverlayAboveNative();
+    updateToggleButton();
+    if (shouldEnable) {
+      lastCaption = '';
+      onCaptionMutation();
+    }
+    const modeLabel = nextMode === 'replace' ? t('pdfOnlyTranslation') : t('pBilingual');
+    S.toast?.(`${t('oSubtitleMode')}：${modeLabel}`);
+    try {
+      const stored = await chrome.storage.local.get('settings');
+      const cur = stored?.settings || {};
+      await chrome.storage.local.set({ settings: { ...cur, subtitleTranslate: true, subtitleMode: nextMode } });
+    } catch {
+      /* ignore */
+    }
   }
 
   function attachCaptionObserver(player) {
@@ -281,9 +305,16 @@
       toggleBtn.type = 'button';
       toggleBtn.className = 'ytp-button saya-yt-btn';
       toggleBtn.textContent = t('cBubbleLabel');
-      toggleBtn.addEventListener('click', async () => {
+      toggleBtn.addEventListener('click', async (e) => {
+        if (e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          await toggleSubtitleMode();
+          return;
+        }
         const nextVal = !state.settings.subtitleTranslate;
         state.settings.subtitleTranslate = nextVal;
+        applyNativeVisibility();
         updateToggleButton();
         if (!nextVal) {
           clearTimeout(debounceTimer);
@@ -300,6 +331,11 @@
         } catch {
           /* ignore */
         }
+      });
+      toggleBtn.addEventListener('contextmenu', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        await toggleSubtitleMode();
       });
       controls.insertBefore(toggleBtn, controls.firstChild);
     } else {

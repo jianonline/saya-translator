@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.25 · 2026-12-07
+
+### 中文（Chinese）
+
+- **PDF「跳过页眉/页脚」全链路联动**（`src/pdf/pdf.js`）：
+  - 切换「跳过页眉/页脚」时实时联动刷新筛选结果、主翻译按钮计数与顶部状态栏统计；`applySearchFilter` 统一按有效正文段落过滤并统计 `matched/eligible`，按 `Enter` 定位首条命中时自动跳过被折叠的噪音行。
+- **PDF 初始加载与配置恢复状态栏口径对齐**（`src/pdf/pdf.js`）：
+  - 新增 `refreshIdleStatus()`，文档首次加载与跨页补全模型/Key 解除警告态时统一按有效段落数统计并保留已译进度，消除前后段数跳变。
+- **YouTube 播放器内一键切换「双语 / 仅译文」**（`src/content/content-subtitles.js`、`_locales`）：
+  - 播放器「译」按钮支持右键（`contextmenu`）或 `Alt+点击` 在「双语对照」与「仅看译文」之间即时切换并给出 Toast 反馈，按钮悬停提示同步标注当前模式，全屏观影无需退出即可切换；修复左键关闭字幕后未同步恢复原生字幕显示的问题。
+
+### English
+
+- **Full-pipeline sync for PDF "Skip headers/footers"** (`src/pdf/pdf.js`):
+  - Toggling "Skip headers/footers" now immediately refreshes search/status filters, primary button counts, and the top status bar; `applySearchFilter` filters and counts strictly against eligible body paragraphs, and pressing `Enter` skips collapsed noise rows.
+- **Consistent eligible-paragraph counts on PDF load & config recovery** (`src/pdf/pdf.js`):
+  - Added `refreshIdleStatus()` so initial load and `storage.onChanged` warning recovery both report eligible paragraph totals and preserve translated progress.
+- **In-player YouTube "Bilingual / Translation only" toggle** (`src/content/content-subtitles.js`, `_locales`):
+  - Right-click (`contextmenu`) or `Alt+click` the YouTube player "译" button to toggle between Bilingual and Translation-only modes with toast feedback and updated tooltip—no need to exit fullscreen; also fixed left-clicking subtitles off not immediately restoring native caption visibility.
+
 ## v1.0.24 · 2026-12-07
 
 ### 中文（Chinese）

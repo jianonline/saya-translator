@@ -571,9 +571,22 @@ function renderDocument(title, parsed) {
     paragraphs: allParagraphs,
   };
   document.title = `${title} · ${t('pdfPageTitle')}`;
-  setStatus(t('pdfStatusLoaded', [title, String(parsed.pageCount), String(allParagraphs.length)]));
+  refreshIdleStatus();
   updateButtons();
   restoreCachedTranslations(docState);
+}
+
+/** 空闲状态下按当前有效段落口径刷新顶部状态栏 */
+function refreshIdleStatus() {
+  if (!docState || isTranslating) return;
+  const eligible = filterEligibleItems(docState.paragraphs);
+  const total = eligible.length || docState.paragraphs.length;
+  const done = eligible.filter((x) => x.translation).length;
+  if (done > 0) {
+    setStatus(t('pdfStatusDone', [String(done), String(total), settings.targetLang]));
+  } else {
+    setStatus(t('pdfStatusLoaded', [docState.title, String(docState.pageCount), String(total)]));
+  }
 }
 
 /** 打开 PDF 或切换目标语言/模型时，静默回填 16 分片缓存中已有译文（零 API 消耗） */
@@ -770,10 +783,15 @@ function applySearchFilter() {
     updateButtons();
     return;
   }
+  const eligibleSet = new Set(filterEligibleItems(docState.paragraphs));
   let matched = 0;
   for (const { card, items } of docState.pageCards || []) {
     let pageHits = 0;
     for (const item of items) {
+      if (!eligibleSet.has(item)) {
+        item.elRow.hidden = true;
+        continue;
+      }
       const statusOk = filter === 'all'
         || (filter === 'translated' && Boolean(item.translation))
         || (filter === 'untranslated' && !item.translation);
@@ -794,7 +812,7 @@ function applySearchFilter() {
     }
     card.hidden = pageHits === 0;
   }
-  if (countEl) countEl.textContent = `${matched}/${docState.paragraphs.length}`;
+  if (countEl) countEl.textContent = `${matched}/${eligibleSet.size || docState.paragraphs.length}`;
   if ($('emptyFilter')) $('emptyFilter').hidden = matched > 0;
   updateButtons();
 }
@@ -892,6 +910,8 @@ async function init() {
 
   $('skipNoise')?.addEventListener('change', (e) => {
     $('doc').classList.toggle('skip-noise', e.target.checked);
+    applySearchFilter();
+    refreshIdleStatus();
   });
 
   $('statusFilter')?.addEventListener('change', applySearchFilter);
@@ -903,7 +923,8 @@ async function init() {
   });
   $('searchInput')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
-      const firstHit = $('doc').querySelector('.para-row:not([hidden])');
+      const skip = $('doc').classList.contains('skip-noise');
+      const firstHit = $('doc').querySelector(skip ? '.para-row:not([hidden]):not(.is-noise)' : '.para-row:not([hidden])');
       firstHit?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } else if (e.key === 'Escape') {
       e.target.value = '';
@@ -980,7 +1001,7 @@ async function init() {
     const cfg = resolveApiConfig(settings);
     if (statusEl?.classList.contains('warn') && cfg && isConfigReady(cfg)) {
       if (docState) {
-        setStatus(t('pdfStatusLoaded', [docState.title, String(docState.pageCount), String(docState.paragraphs.length)]));
+        refreshIdleStatus();
       } else {
         setStatus(t('pdfStatusIdle'));
       }

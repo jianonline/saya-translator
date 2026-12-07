@@ -1251,7 +1251,8 @@
     "message": "YouTube bilingual subtitles (toggleable in player)"
   },
   "ytSubOnTitle": {
-    "message": "Saya bilingual subtitles: ON (click to disable)"
+    "message": "Saya bilingual subtitles: ON · $MODE$ (click to disable, right-click / Alt+click to switch mode)",
+    "placeholders": { "mode": { "content": "$1" } }
   },
   "ytSubOffTitle": {
     "message": "Saya bilingual subtitles: OFF (click to enable)"

@@ -1251,7 +1251,8 @@
     "message": "YouTube 视频双语字幕翻译（播放器内可一键切换）"
   },
   "ytSubOnTitle": {
-    "message": "Saya 双语字幕：已开启（点击关闭）"
+    "message": "Saya 双语字幕：已开启 · $MODE$（点击关闭，右键 / Alt+点击切换模式）",
+    "placeholders": { "mode": { "content": "$1" } }
   },
   "ytSubOffTitle": {
     "message": "Saya 双语字幕：已关闭（点击开启）"
