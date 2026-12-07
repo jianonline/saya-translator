@@ -136,6 +136,7 @@ export function isReasoningModel(model) {
 }
 
 async function readSseStream(response, onDelta, onProgress, onActivity) {
+  if (!response.body) return '';
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -147,9 +148,15 @@ async function readSseStream(response, onDelta, onProgress, onActivity) {
   // 流式 <think>...</think> 过滤状态机：兼容 Ollama / llama.cpp / vLLM 等将思考内容写入 delta.content 的模型
   let thinkState = 'start'; // 'start' | 'in_think' | 'body'
   let thinkBuf = '';
+  let trimBodyLead = false;
 
   const emitDelta = (text) => {
     if (!text) return;
+    if (trimBodyLead) {
+      text = text.replace(/^\s+/, '');
+      if (!text) return;
+      trimBodyLead = false;
+    }
     full += text;
     try {
       onDelta?.(text);
@@ -194,6 +201,7 @@ async function readSseStream(response, onDelta, onProgress, onActivity) {
       const closeMatch = thinkBuf.match(/<\/think>\s*/i);
       if (closeMatch) {
         thinkState = 'body';
+        trimBodyLead = true;
         const after = thinkBuf.slice(closeMatch.index + closeMatch[0].length);
         thinkBuf = '';
         if (after) emitDelta(after);

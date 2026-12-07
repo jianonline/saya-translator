@@ -1059,7 +1059,9 @@ function bind() {
     if (editingModelId && !settings.models.some((m) => m.id === editingModelId)) closeModelForm();
     renderProviders();
     renderModels();
-    renderRouting();
+    if (!ROUTING_CONTROLS.some((id) => $(id) === document.activeElement)) {
+      renderRouting();
+    }
     renderVisionModelSelect();
     renderActive();
   });

@@ -227,6 +227,16 @@
         } else {
           // 双语模式下，若整个块只是包裹单个链接，则把译文挂到该 <a> 内部，让译文行同样可点击
           const targetEl = hasLinks ? (findSoleLink(el) || el) : el;
+          // SPA 复用 DOM 节点时正文可能已切换，若已译块内容改变则移除陈旧译文并重新入队
+          if (targetEl.__sayaApplied && targetEl.__sayaSourceText && !targetEl.__sayaPending) {
+            const currentText = extractBlockText(targetEl);
+            if (currentText && currentText !== targetEl.__sayaSourceText) {
+              if (targetEl.__sayaSpan?.isConnected) targetEl.__sayaSpan.remove();
+              delete targetEl.__sayaApplied;
+              delete targetEl.__sayaSourceText;
+              delete targetEl.__sayaSpan;
+            }
+          }
           if (!targetEl.__sayaApplied && !targetEl.__sayaPending && !targetEl.__sayaObserved) {
             const text = extractBlockText(targetEl);
             if (isMeaningfulText(text) && !isAlreadyTargetLang(text, state.settings.targetLang)) {
@@ -333,8 +343,20 @@
             if (model) span.dataset.sayaModel = model;
             span.textContent = text;
             styleIfInShadow(span, el, true);
+            // 横向 flex 容器（如单子项 flex 卡片或 flex 导航链接）需允许换行并占满整行，避免译文横向挤压原文
+            let prevFlexWrap;
+            const cs = getComputedStyle(el);
+            if ((cs.display === 'flex' || cs.display === 'inline-flex') && !cs.flexDirection.startsWith('column')) {
+              span.style.flexBasis = '100%';
+              if (cs.flexWrap === 'nowrap') {
+                prevFlexWrap = el.style.flexWrap;
+                el.style.flexWrap = 'wrap';
+              }
+            }
             el.appendChild(span);
-            state.applied.push({ kind: 'block', mode: 'bilingual', el, span });
+            el.__sayaSourceText = unit.text;
+            el.__sayaSpan = span;
+            state.applied.push({ kind: 'block', mode: 'bilingual', el, span, prevFlexWrap });
           }
         } else {
           const node = unit.node;
@@ -690,7 +712,12 @@
           } else if (item.span?.isConnected && item.span.parentNode) {
             item.span.parentNode.removeChild(item.span);
           }
-          if (item.el) delete item.el.__sayaApplied;
+          if (item.el) {
+            if (item.prevFlexWrap !== undefined) item.el.style.flexWrap = item.prevFlexWrap;
+            delete item.el.__sayaApplied;
+            delete item.el.__sayaSourceText;
+            delete item.el.__sayaSpan;
+          }
         } else {
           if (item.mode === 'replace') {
             if (item.node?.isConnected) item.node.nodeValue = item.original;

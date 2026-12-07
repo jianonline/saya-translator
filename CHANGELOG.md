@@ -2,6 +2,22 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.8 · 2026-12-06
+
+### 中文（Chinese）
+
+- **划词面板重译、临时切换语言与复制修复**：重译按钮新增 `bypassCache` 真正绕过旧缓存重新请求模型，且保持已拖拽后的面板位置；标题栏目标语言徽章升级为下拉框，支持临时切换目标语言即时重译；加载中自动禁用复制/重译按钮；HTTP 页面复制兜底 `<textarea>` 改为离屏定位，修复点击复制导致页面滚到底部的问题。
+- **批量与单段代码围栏清理 & 部分成功保底缓存**：`parseBatchOutput` 与 `cleanupOutput` 自动剥离单一外层 Markdown 代码围栏，避免末段译文残留 ```` ``` ````；`translateBatchSafe` 将 `newlyTranslated` 缓存写入移至 `finally`，即使中途取消或后续逐段补齐失败也不丢失已付费译文。
+- **横向 Flex 容器排版保护 & SPA 复用节点自动刷新**：双语模式下对 `display: flex`（横向）容器自动换行并让译文占满整行，还原时无损恢复 `flexWrap`；记录已译块原文，动态续翻检测到 SPA 复用节点正文变化时自动清理陈旧译文并重新翻译。
+- **流式与视觉解析加固 & 设置页路由防跳动**：`readSseStream` 增加 `response.body` 空保护并消除 `</think>` 跨分片后的首行空行闪烁；`parseVisionResult` 兼容无开头标签的裸闭合 `</think>`；设置页编辑长度路由阈值时 `storage.onChanged` 不再覆写聚焦中的输入框。
+
+### English
+
+- **Selection panel Retry, quick language switcher & copy fix**: Retry now passes `bypassCache` for a fresh translation while preserving dragged panel position; upgraded the header language pill to a dropdown for one-off target language switching; disabled Copy/Retry while loading; fixed the HTTP fallback copy `<textarea>` scrolling the page to the bottom.
+- **Outer code-fence stripping & partial batch cache preservation**: `parseBatchOutput` and `cleanupOutput` now unwrap single outer Markdown code fences to prevent trailing ```` ``` ````; `translateBatchSafe` writes `newlyTranslated` entries in `finally` so already-paid translations are cached even on partial failure or cancellation.
+- **Row-flex layout protection & SPA reused-node refresh**: bilingual mode wraps row-flex containers with `flex-basis: 100%` (cleanly restored on restore); dynamic translation detects when SPAs reuse translated DOM nodes with new text and automatically replaces stale translations.
+- **Stream/vision hardening & options input stability**: guarded null `response.body` and trimmed post-`</think>` leading newlines in `readSseStream`; stripped bare closing `</think>` in `parseVisionResult`; prevented `storage.onChanged` from overwriting focused routing threshold inputs.
+
 ## v1.0.7 · 2026-12-06
 
 ### 中文（Chinese）

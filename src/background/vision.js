@@ -445,8 +445,12 @@ export function parseVisionResult(text, { imageWidth, imageHeight } = {}) {
   const raw = typeof text === 'string' ? text : '';
   if (!raw.trim()) return { items: [], repaired: false };
 
-  // 先剥离推理模型的 <think>...</think> 思考块，避免块内的示例坐标数组干扰 JSON 提取
-  const cleanedRaw = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  // 先剥离推理模型的 <think>...</think>（及无开头标签的裸闭合 ...</think>），避免块内示例坐标干扰 JSON 提取
+  let cleanedRaw = raw.replace(/<think>[\s\S]*?<\/think>/gi, '');
+  if (!/<think>/i.test(cleanedRaw) && /<\/think>/i.test(cleanedRaw)) {
+    cleanedRaw = cleanedRaw.replace(/^[\s\S]*?<\/think>\s*/i, '');
+  }
+  cleanedRaw = cleanedRaw.trim();
   if (!cleanedRaw) return { items: [], repaired: false };
 
   let emptyFallback = null;

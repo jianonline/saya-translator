@@ -183,6 +183,7 @@ chrome.runtime.onConnect.addListener((port) => {
           overrides.targetLang = msg.targetLang.trim();
         }
         if (msg.stream === false) overrides.stream = false;
+        if (msg.bypassCache === true) overrides.bypassCache = true;
         const text = await translateOne(msg.text, settings, {
           signal: controller.signal,
           overrides: Object.keys(overrides).length ? overrides : undefined,

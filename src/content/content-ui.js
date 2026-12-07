@@ -84,12 +84,16 @@
           color: #5b47d6;
         }
         .panel-lang {
-          font-size: 11px;
-          color: #8a8fa8;
-          padding: 1px 7px;
+          font: 500 11px/1.2 inherit;
+          color: #5b47d6;
+          padding: 2px 6px;
+          border: 0;
           border-radius: 999px;
           background: #f1eefe;
+          cursor: pointer;
+          outline: none;
         }
+        .panel-lang:hover { background: #e6e0fd; }
         .spacer { flex: 1; }
         .icon-btn {
           width: 24px;
@@ -131,7 +135,8 @@
           padding: 4px 6px;
           border-radius: 6px;
         }
-        .link-btn:hover { background: #f0eefc; }
+        .link-btn:hover:not(:disabled) { background: #f0eefc; }
+        .link-btn:disabled { opacity: 0.45; cursor: default; }
 
         .toast {
           position: fixed;
@@ -153,8 +158,9 @@
           .panel-head { background: linear-gradient(180deg, #242636, #1d1f2b); border-bottom-color: rgba(255,255,255,.07); }
           .panel-foot { background: #20222f; border-top-color: rgba(255,255,255,.07); }
           .panel-lang { background: #2f2a52; color: #b9b2ff; }
+          .panel-lang:hover { background: #3b3466; }
           .panel-title { color: #a99cff; }
-          .icon-btn:hover, .link-btn:hover { background: #2a2c3d; }
+          .icon-btn:hover, .link-btn:hover:not(:disabled) { background: #2a2c3d; }
         }
       </style>
 
@@ -163,7 +169,7 @@
       <div class="panel" hidden>
         <div class="panel-head">
           <span class="panel-title">${t('cPanelTitle')}</span>
-          <span class="panel-lang"></span>
+          <select class="panel-lang"></select>
           <span class="spacer"></span>
           <button class="icon-btn js-close" title="${t('cPanelClose')}">×</button>
         </div>
@@ -179,6 +185,7 @@
       <div class="toast" hidden></div>
     `;
 
+    const PANEL_LANGS = ['简体中文', '繁體中文', 'English', '日本語', '한국어', 'Français', 'Deutsch', 'Español', 'Русский'];
     const ui = {
       host,
       shadow,
@@ -187,9 +194,18 @@
       panelHead: shadow.querySelector('.panel-head'),
       panelBody: shadow.querySelector('.panel-body'),
       panelLang: shadow.querySelector('.panel-lang'),
+      copyBtn: shadow.querySelector('.js-copy'),
+      retryBtn: shadow.querySelector('.js-retry'),
       hint: shadow.querySelector('.js-hint'),
       toast: shadow.querySelector('.toast'),
     };
+
+    for (const lang of PANEL_LANGS) {
+      const opt = document.createElement('option');
+      opt.value = lang;
+      opt.textContent = lang;
+      ui.panelLang.append(opt);
+    }
 
     ui.bubble.addEventListener('mousedown', (e) => {
       e.preventDefault();
@@ -201,7 +217,7 @@
 
     // 标题栏拖拽移动划词面板，避免遮挡原文
     ui.panelHead.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || e.target.closest('button')) return;
+      if (e.button !== 0 || e.target.closest('button, select')) return;
       e.preventDefault();
       const rect = ui.panel.getBoundingClientRect();
       const offsetX = e.clientX - rect.left;
@@ -222,17 +238,27 @@
       window.addEventListener('mouseup', onUp, true);
     });
 
+    ui.panelLang.addEventListener('change', () => {
+      panelTargetLang = ui.panelLang.value;
+      if (lastSelectionText) {
+        translateSelection(lastSelectionText, { preservePosition: true, targetLang: panelTargetLang });
+      }
+    });
+
     ui.shadow.querySelector('.js-close').addEventListener('click', () => {
       ui.panel.hidden = true;
       // 关面板就停掉还在跑的请求，别让 token 继续烧
       abortRequest(state.selectionRequestId);
     });
 
-    ui.shadow.querySelector('.js-retry').addEventListener('click', () => {
-      if (lastSelectionText) translateSelection(lastSelectionText);
+    ui.retryBtn.addEventListener('click', () => {
+      if (lastSelectionText) {
+        translateSelection(lastSelectionText, { bypassCache: true, preservePosition: true, targetLang: panelTargetLang });
+      }
     });
 
-    ui.shadow.querySelector('.js-copy').addEventListener('click', async () => {
+    ui.copyBtn.addEventListener('click', async () => {
+      if (ui.panelBody.classList.contains('loading') || ui.panelBody.classList.contains('error')) return;
       const text = ui.panelBody.textContent || '';
       if (!text) return;
       try {
@@ -241,6 +267,7 @@
       } catch {
         const ta = document.createElement('textarea');
         ta.value = text;
+        ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
         document.body.appendChild(ta);
         ta.select();
         document.execCommand('copy');
@@ -283,13 +310,33 @@
     ui.panel.style.top = `${top}px`;
   }
 
-  function openPanel({ loading = false, text = '', error = '' } = {}) {
+  function syncPanelLangSelect(lang) {
     const ui = ensureUI();
+    const value = lang || state.settings.targetLang;
+    if (value && ![...ui.panelLang.options].some((o) => o.value === value)) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = value;
+      ui.panelLang.append(opt);
+    }
+    ui.panelLang.value = value;
+  }
+
+  function setPanelActionsDisabled(disabled) {
+    if (!state.ui) return;
+    state.ui.copyBtn.disabled = disabled;
+    state.ui.retryBtn.disabled = disabled;
+  }
+
+  function openPanel({ loading = false, text = '', error = '', preservePosition = false, targetLang = '' } = {}) {
+    const ui = ensureUI();
+    const wasVisible = !ui.panel.hidden;
     ui.panel.hidden = false;
-    ui.panelLang.textContent = state.settings.targetLang;
+    syncPanelLangSelect(targetLang || state.settings.targetLang);
     ui.panelBody.className = 'panel-body' + (loading ? ' loading' : error ? ' error' : '');
     ui.panelBody.textContent = error || text || (loading ? t('cLoading') : '');
-    positionPanel(state.lastRect);
+    setPanelActionsDisabled(loading);
+    if (!preservePosition || !wasVisible) positionPanel(state.lastRect);
   }
 
   let toastTimer = null;
@@ -309,8 +356,9 @@
   /* ================================================================== */
 
   let lastSelectionText = '';
+  let panelTargetLang = '';
 
-  async function translateSelection(rawText) {
+  async function translateSelection(rawText, { bypassCache = false, preservePosition = false, targetLang = null } = {}) {
     await S.ensureReady();
     if (state.blocked) {
       if (IS_TOP) toast(t('cToastBlocked'), true);
@@ -326,16 +374,19 @@
       return;
     }
     lastSelectionText = text;
+    panelTargetLang = targetLang || state.settings.targetLang;
 
     // 快捷键（Alt+T）或右键菜单触发时可能未经过 mouseup，实时读取当前选区位置避免面板弹在旧坐标
-    try {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0 && sel.toString().trim()) {
-        const rect = sel.getRangeAt(0).getBoundingClientRect();
-        if (rect && (rect.width || rect.height)) state.lastRect = rect;
+    if (!preservePosition) {
+      try {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0 && sel.toString().trim()) {
+          const rect = sel.getRangeAt(0).getBoundingClientRect();
+          if (rect && (rect.width || rect.height)) state.lastRect = rect;
+        }
+      } catch {
+        /* 选区不可读时沿用已有 lastRect */
       }
-    } catch {
-      /* 选区不可读时沿用已有 lastRect */
     }
 
     // 取消上一条还在跑的划词请求，避免两个流交替覆盖面板
@@ -343,12 +394,18 @@
       abortRequest(state.selectionRequestId);
     }
 
-    openPanel({ loading: true });
+    openPanel({ loading: true, preservePosition, targetLang: panelTargetLang });
     let acc = '';
     let myRequestId = null;
 
+    const payload = { text };
+    if (bypassCache) payload.bypassCache = true;
+    if (panelTargetLang && panelTargetLang !== state.settings.targetLang) {
+      payload.targetLang = panelTargetLang;
+    }
+
     try {
-      const result = await request('translate-text', { text }, {
+      const result = await request('translate-text', payload, {
         onStart: (requestId) => {
           myRequestId = requestId;
           state.selectionRequestId = requestId;
@@ -374,6 +431,8 @@
       const ui = ensureUI();
       ui.panelBody.className = 'panel-body';
       ui.panelBody.textContent = finalText || t('cEmptyReply');
+      ui.copyBtn.disabled = !finalText;
+      ui.retryBtn.disabled = false;
     } catch (err) {
       if (state.selectionRequestId !== myRequestId) return;
       const ui = ensureUI();
@@ -381,10 +440,14 @@
         // 用户自己关掉面板：保留已经流出来的部分，不弹错误
         ui.panelBody.className = 'panel-body';
         ui.panelBody.textContent = acc;
+        ui.copyBtn.disabled = !acc;
+        ui.retryBtn.disabled = false;
         return;
       }
       ui.panelBody.className = 'panel-body error';
       ui.panelBody.textContent = err?.message || t('cErrorGeneric');
+      ui.copyBtn.disabled = true;
+      ui.retryBtn.disabled = false;
     } finally {
       // 连着划两次时，旧的 finally 不能把新请求的 id 抹掉
       if (state.selectionRequestId === myRequestId) state.selectionRequestId = null;

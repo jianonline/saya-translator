@@ -60,9 +60,20 @@ function stripThink(text) {
   return out;
 }
 
-/** 去掉模型偶尔加上的 <think> 块、「译文：」前缀与多余包裹引号（若原文自带引号则保留） */
+/** 仅当整段输出被单一外层 Markdown 代码围栏包裹且原文不含围栏时剥离，避免末段残留 ``` */
+function stripOuterCodeFence(text, sourceText = '') {
+  const trimmed = String(text ?? '').trim();
+  if (!trimmed.startsWith('```') || String(sourceText ?? '').includes('```')) return trimmed;
+  const match = trimmed.match(/^```[^\r\n]*\r?\n([\s\S]*?)\r?\n```$/);
+  if (!match) return trimmed;
+  // 若内部还包含闭合围栏，说明存在多个代码块，不强行剥离外层
+  if (match[1].includes('\n```')) return trimmed;
+  return match[1].trim();
+}
+
+/** 去掉模型偶尔加上的 <think> 块、外层代码围栏、「译文：」前缀与多余包裹引号（若原文自带引号则保留） */
 export function cleanupOutput(text, sourceText = '') {
-  let out = stripThink(text).trim();
+  let out = stripOuterCodeFence(stripThink(text), sourceText).trim();
   out = out.replace(/^(译文|翻译|translation)\s*[:：]\s*/i, '');
   const source = String(sourceText ?? '').trim();
   if (out.length > 1 && !isQuoteWrapped(source) && isQuoteWrapped(out)) {
@@ -119,7 +130,8 @@ function awaitSharedInflight(key, entry, signal) {
 
 async function runTranslateOneRequest(source, effectiveSettings, { onDelta, onProgress, signal, flushCache = true } = {}) {
   const key = cache.cacheKey(source, effectiveSettings);
-  if (effectiveSettings.cacheEnabled !== false) {
+  const bypassCache = effectiveSettings.bypassCache === true;
+  if (effectiveSettings.cacheEnabled !== false && !bypassCache) {
     const hit = await cache.get(key);
     if (hit != null) {
       onDelta?.(hit);
@@ -127,7 +139,7 @@ async function runTranslateOneRequest(source, effectiveSettings, { onDelta, onPr
     }
   }
 
-  const canDedupe = !onDelta && effectiveSettings.cacheEnabled !== false;
+  const canDedupe = !onDelta && effectiveSettings.cacheEnabled !== false && !bypassCache;
   if (canDedupe && inflightSingles.has(key)) {
     return awaitSharedInflight(key, inflightSingles.get(key), signal);
   }
@@ -291,8 +303,8 @@ export function planRoutedBatches(texts, settings, { skipRouting = false } = {})
 /** 解析模型返回的 <<<n>>>（兼容带空格或加粗）或 [n] 分段结果 */
 export function parseBatchOutput(raw, expected, sources = []) {
   const map = new Map();
-  // 剥离成对 <think>...</think> 及无开头标签的裸闭合 ...</think>，防止思考内容污染段落匹配
-  const source = stripThink(raw);
+  // 剥离思考块及外层 Markdown 代码围栏，避免最后一段译文末尾残留 ```
+  const source = stripOuterCodeFence(stripThink(raw));
 
   // 优先解析抗冲突的 <<<n>>> 格式（兼容 <<< 1 >>> / **<<<1>>>**）；若模型未遵守，再兼容 [n] 格式
   const useAngle = /(?:\*\*)?<<<\s*\d+\s*>>>(?:\*\*)?/.test(source);
@@ -442,39 +454,41 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
   };
 
   try {
-    await runBatch();
-  } catch (err) {
-    if (err?.name === 'AbortError' || isFatalError(err)) throw err;
-    const todo = remainingMissing();
-    if (todo.length) {
-      if (isRetryableError(err)) {
-        // 429 / 5xx 退避重试一次，仅重试尚未译出的段落，避免重复扣费
-        await sleep(err.status === 429 ? 1500 : 800, signal);
-        await runBatch();
-      } else {
-        // 整批失败（例如模型不认格式）→ 仅对剩余段落逐段重来
-        await fillIndividually(todo, texts, settings, out, signal);
+    try {
+      await runBatch();
+    } catch (err) {
+      if (err?.name === 'AbortError' || isFatalError(err)) throw err;
+      const todo = remainingMissing();
+      if (todo.length) {
+        if (isRetryableError(err)) {
+          // 429 / 5xx 退避重试一次，仅重试尚未译出的段落，避免重复扣费
+          await sleep(err.status === 429 ? 1500 : 800, signal);
+          await runBatch();
+        } else {
+          // 整批失败（例如模型不认格式）→ 仅对剩余段落逐段重来
+          await fillIndividually(todo, texts, settings, out, signal);
+        }
       }
     }
-  }
 
-  // 只有在逐段补齐后仍存在缺失段落时才上报低覆盖告警，避免补齐成功却误报
-  const unresolvedCount = remainingMissing().length;
-  if (unresolvedCount > 0) {
-    const msg = `[saya] 部分段落逐段补齐后仍未完成：缺失 ${unresolvedCount}/${missing.length} 段`;
-    console.warn(msg);
-    onWarning?.('low-coverage', msg);
-  }
-
-  // 只把本批新译出的结果回写缓存，并 await 完成后再返回，确保上层 flush() 不会漏掉最后一批
-  if (settings.cacheEnabled !== false && newlyTranslated.size) {
-    await Promise.all(
-      [...newlyTranslated.entries()].map(([index, text]) => {
-        const source = normalizeSource(texts[index]);
-        if (!source || !text) return Promise.resolve();
-        return cache.put(cache.cacheKey(source, settings), text, settings.maxCacheEntries).catch(() => {});
-      })
-    );
+    // 只有在逐段补齐后仍存在缺失段落时才上报低覆盖告警，避免补齐成功却误报
+    const unresolvedCount = remainingMissing().length;
+    if (unresolvedCount > 0) {
+      const msg = `[saya] 部分段落逐段补齐后仍未完成：缺失 ${unresolvedCount}/${missing.length} 段`;
+      console.warn(msg);
+      onWarning?.('low-coverage', msg);
+    }
+  } finally {
+    // 即使中途取消或后续逐段补齐失败，也把本批已付费译出的结果保底写入缓存
+    if (settings.cacheEnabled !== false && newlyTranslated.size) {
+      await Promise.all(
+        [...newlyTranslated.entries()].map(([index, text]) => {
+          const source = normalizeSource(texts[index]);
+          if (!source || !text) return Promise.resolve();
+          return cache.put(cache.cacheKey(source, settings), text, settings.maxCacheEntries).catch(() => {});
+        })
+      );
+    }
   }
 
   return toResults(out);
