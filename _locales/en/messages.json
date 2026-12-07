@@ -1264,5 +1264,20 @@
   },
   "pdfFilterTranslated": {
     "message": "Translated"
+  },
+  "pdfSideBySide": {
+    "message": "Side-by-side"
+  },
+  "pdfFontSize": {
+    "message": "Font size"
+  },
+  "pdfFontSm": {
+    "message": "Small text"
+  },
+  "pdfFontMd": {
+    "message": "Medium text"
+  },
+  "pdfFontLg": {
+    "message": "Large text"
   }
 }

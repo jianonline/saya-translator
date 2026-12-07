@@ -481,8 +481,53 @@ input[type="url"]:focus {
   margin-top: 0;
   border-left: 0;
   background: transparent;
-  padding: 0 32px 0 0;
+  padding: 0 64px 0 0;
 }
+
+/* 左右对照模式：大屏双栏原文左/译文右，小屏自动回退上下堆叠 */
+body.layout-side .stage {
+  max-width: 1240px;
+}
+
+.doc.mode-side .para-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.doc.mode-side .para-src {
+  padding-right: 0;
+}
+
+.doc.mode-side .para-dst {
+  margin-top: 0;
+  padding-right: 60px;
+}
+
+.doc.mode-side .para-dst:empty {
+  display: block;
+  min-height: 24px;
+  border-left-color: var(--line);
+  background: transparent;
+}
+
+@media (max-width: 760px) {
+  .doc.mode-side .para-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .doc.mode-side .para-src {
+    padding-right: 64px;
+  }
+  .doc.mode-side .para-dst {
+    padding-right: 12px;
+  }
+}
+
+.doc.font-sm { font-size: 13px; }
+.doc.font-md { font-size: 14.5px; }
+.doc.font-lg { font-size: 16.5px; }
 
 .drag-overlay {
   position: fixed;

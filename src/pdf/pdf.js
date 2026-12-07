@@ -733,8 +733,31 @@ async function init() {
   }
   langSelect.value = settings.targetLang;
 
-  $('viewMode').value = settings.displayMode === 'replace' ? 'translation' : 'bilingual';
-  $('doc').classList.toggle('mode-translation', $('viewMode').value === 'translation');
+  const applyViewMode = (mode) => {
+    const valid = mode === 'translation' || mode === 'side' ? mode : 'bilingual';
+    $('viewMode').value = valid;
+    $('doc').classList.toggle('mode-translation', valid === 'translation');
+    $('doc').classList.toggle('mode-side', valid === 'side');
+    document.body.classList.toggle('layout-side', valid === 'side');
+    try { localStorage.setItem('sayaPdfViewMode', valid); } catch { /* ignore */ }
+  };
+
+  const applyFontSize = (size) => {
+    const valid = size === 'sm' || size === 'lg' ? size : 'md';
+    if ($('fontSize')) $('fontSize').value = valid;
+    $('doc').classList.remove('font-sm', 'font-md', 'font-lg');
+    $('doc').classList.add(`font-${valid}`);
+    try { localStorage.setItem('sayaPdfFontSize', valid); } catch { /* ignore */ }
+  };
+
+  let savedView = '';
+  let savedFont = '';
+  try {
+    savedView = localStorage.getItem('sayaPdfViewMode') || '';
+    savedFont = localStorage.getItem('sayaPdfFontSize') || '';
+  } catch { /* ignore */ }
+  applyViewMode(savedView || (settings.displayMode === 'replace' ? 'translation' : 'bilingual'));
+  applyFontSize(savedFont || 'md');
 
   const triggerFilePick = () => $('fileInput').click();
   $('openFile').addEventListener('click', triggerFilePick);
@@ -761,9 +784,8 @@ async function init() {
     await patchSettings({ targetLang: e.target.value });
   });
 
-  $('viewMode').addEventListener('change', (e) => {
-    $('doc').classList.toggle('mode-translation', e.target.value === 'translation');
-  });
+  $('viewMode').addEventListener('change', (e) => applyViewMode(e.target.value));
+  $('fontSize')?.addEventListener('change', (e) => applyFontSize(e.target.value));
 
   $('translateAll').addEventListener('click', () => {
     if (isTranslating) {

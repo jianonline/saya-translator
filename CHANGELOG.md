@@ -2,6 +2,28 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.17 · 2026-12-07
+
+### 中文（Chinese）
+
+- **YouTube 双语字幕防重叠、Shorts 隔离、SPA 重绑与断连自动恢复**（`src/content/content-subtitles.js`）：
+  - 动态测量原生字幕框（`.ytp-caption-window-bottom` / `.caption-window`）高度并将译文条精准定位在其上方，避免多行字幕展开时互相遮挡。
+  - 进入 `/shorts/` 路由时自动跳过挂载并清理浮层，不干扰竖屏短视频。
+  - 修复 SPA 切换视频后若 `.ytp-caption-window-container` 被重建导致旧 `MutationObserver` 失效的问题（按 `observedTarget` 自动重绑）。
+  - MV3 Service Worker 休眠导致首次字幕断连时自动静默重连重试 1 次，减少首句字幕漏翻。
+- **PDF 阅读器左右并排对照与字号调节**（`src/pdf/pdf.html`、`pdf.css`、`pdf.js`）：
+  - 显示模式新增「左右对照」（大屏 1240px 双栏原文左/译文右，窄屏自动回退上下堆叠）；工具栏新增小/标准/大字号选择器，并将布局与字号偏好持久化至 `localStorage`。
+
+### English
+
+- **YouTube bilingual subtitles overlap avoidance, Shorts guard, SPA observer rebind & reconnect retry** (`src/content/content-subtitles.js`):
+  - Measures native caption window height (`.ytp-caption-window-bottom` / `.caption-window`) to position translated subtitles cleanly above multi-line native captions without overlap.
+  - Skips `/shorts/` routes cleanly so vertical Shorts players remain untouched.
+  - Re-attaches `MutationObserver` automatically when YouTube SPA navigation replaces `.ytp-caption-window-container`.
+  - Adds a 1-time silent reconnect retry when MV3 Service Worker sleep drops the first caption request.
+- **PDF Reader side-by-side layout & font size controls** (`src/pdf/pdf.html`, `pdf.css`, `pdf.js`):
+  - Added a "Side-by-side" view mode (wide 1240px two-column layout collapsing cleanly on narrow viewports) and Small/Medium/Large font size selector, persisted in `localStorage`.
+
 ## v1.0.16 · 2026-12-07
 
 ### 中文（Chinese）

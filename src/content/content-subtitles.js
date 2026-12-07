@@ -21,11 +21,16 @@
   let overlayEl = null;
   let toggleBtn = null;
   let captionObserver = null;
+  let observedTarget = null;
   let mountObserver = null;
   let debounceTimer = null;
   let hideTimer = null;
   let lastCaption = '';
   let activeReqId = null;
+
+  function isShortsRoute() {
+    return /^\/shorts(\/|$)/i.test(location.pathname || '');
+  }
 
   function isLikelyTargetLang(text, targetLang) {
     if (!text || !targetLang) return false;
@@ -66,10 +71,32 @@
     }
   }
 
+  /** 动态避让 YouTube 原生多行字幕框，防止译文条与原生字幕重叠 */
+  function positionOverlayAboveNative() {
+    if (!overlayEl || !playerEl) return;
+    const nativeWin = playerEl.querySelector('.ytp-caption-window-bottom, .caption-window');
+    if (!nativeWin) {
+      overlayEl.style.removeProperty('bottom');
+      return;
+    }
+    const pRect = playerEl.getBoundingClientRect();
+    const cRect = nativeWin.getBoundingClientRect();
+    if (pRect.height > 120 && cRect.height > 0 && cRect.top > pRect.top && cRect.bottom <= pRect.bottom + 8) {
+      const desired = Math.round(pRect.bottom - cRect.top + 8);
+      const maxBottom = Math.round(pRect.height * 0.48);
+      if (desired >= 24 && desired <= maxBottom) {
+        overlayEl.style.setProperty('bottom', `${desired}px`, 'important');
+        return;
+      }
+    }
+    overlayEl.style.removeProperty('bottom');
+  }
+
   function showOverlay(text) {
     if (!overlayEl || !text) return;
     clearTimeout(hideTimer);
     overlayEl.textContent = text;
+    positionOverlayAboveNative();
     overlayEl.classList.add('visible');
   }
 
@@ -92,8 +119,8 @@
     }
   }
 
-  async function translateCue(caption) {
-    if (!caption || state.blocked || !state.settings.subtitleTranslate) {
+  async function translateCue(caption, retried = false) {
+    if (!caption || state.blocked || !state.settings.subtitleTranslate || isShortsRoute()) {
       hideOverlay();
       return;
     }
@@ -127,13 +154,18 @@
           showOverlay(out);
         }
       }
-    } catch {
+    } catch (err) {
       activeReqId = null;
+      // MV3 Service Worker 休眠导致首次字幕断连时静默重连重试 1 次
+      const isDisconnect = err?.name !== 'AbortError' && /断开|disconnect|connection|port/i.test(String(err?.message || ''));
+      if (!retried && isDisconnect && readCaptionText() === caption) {
+        translateCue(caption, true);
+      }
     }
   }
 
   function onCaptionMutation() {
-    if (state.blocked || !state.settings.subtitleTranslate || playerEl?.classList?.contains('ad-showing')) {
+    if (state.blocked || !state.settings.subtitleTranslate || isShortsRoute() || playerEl?.classList?.contains('ad-showing')) {
       hideOverlay();
       return;
     }
@@ -180,10 +212,24 @@
     toggleBtn.title = on ? t('ytSubOnTitle') : t('ytSubOffTitle');
   }
 
+  function attachCaptionObserver(player) {
+    const target = player.querySelector('.ytp-caption-window-container') || player;
+    if (captionObserver && observedTarget === target && target.isConnected) return;
+    if (captionObserver) captionObserver.disconnect();
+    observedTarget = target;
+    captionObserver = new MutationObserver(onCaptionMutation);
+    captionObserver.observe(target, { childList: true, subtree: true, characterData: true });
+  }
+
   function ensurePlayerUi() {
+    if (isShortsRoute()) {
+      hideOverlay();
+      return false;
+    }
     const player = document.getElementById('movie_player');
     if (!player) return false;
     if (playerEl === player && overlayEl?.isConnected && toggleBtn?.isConnected) {
+      attachCaptionObserver(player);
       updateToggleButton();
       return true;
     }
@@ -227,18 +273,14 @@
     }
 
     updateToggleButton();
-
-    if (captionObserver) captionObserver.disconnect();
-    const target = player.querySelector('.ytp-caption-window-container') || player;
-    captionObserver = new MutationObserver(onCaptionMutation);
-    captionObserver.observe(target, { childList: true, subtree: true, characterData: true });
+    attachCaptionObserver(player);
     onCaptionMutation();
     return true;
   }
 
   function syncSubtitles() {
     updateToggleButton();
-    if (state.blocked || !state.settings.subtitleTranslate) {
+    if (state.blocked || !state.settings.subtitleTranslate || isShortsRoute()) {
       clearTimeout(debounceTimer);
       cancelPendingCue();
       hideOverlay();

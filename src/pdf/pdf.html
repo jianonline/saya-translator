@@ -33,7 +33,14 @@
 
       <select id="viewMode" title="显示方式" data-i18n-title="pDisplayMode">
         <option value="bilingual" data-i18n="pBilingual">双语对照</option>
+        <option value="side" data-i18n="pdfSideBySide">左右对照</option>
         <option value="translation" data-i18n="pdfOnlyTranslation">仅看译文</option>
+      </select>
+
+      <select id="fontSize" title="字号" data-i18n-title="pdfFontSize">
+        <option value="sm" data-i18n="pdfFontSm">小字号</option>
+        <option value="md" selected data-i18n="pdfFontMd">标准字号</option>
+        <option value="lg" data-i18n="pdfFontLg">大字号</option>
       </select>
 
       <button class="btn primary" id="translateAll" type="button" disabled data-i18n="pdfTranslateAll">翻译全文</button>

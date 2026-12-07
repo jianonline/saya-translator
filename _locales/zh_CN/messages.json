@@ -1264,5 +1264,20 @@
   },
   "pdfFilterTranslated": {
     "message": "仅看已译"
+  },
+  "pdfSideBySide": {
+    "message": "左右对照"
+  },
+  "pdfFontSize": {
+    "message": "字号大小"
+  },
+  "pdfFontSm": {
+    "message": "小字号"
+  },
+  "pdfFontMd": {
+    "message": "标准字号"
+  },
+  "pdfFontLg": {
+    "message": "大字号"
   }
 }
