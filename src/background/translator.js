@@ -50,10 +50,19 @@ function isQuoteWrapped(text) {
   return false;
 }
 
+/** 剥离推理模型输出的思考块：兼容成对 <think>...</think> 及模板前置导致的裸闭合 ...</think> */
+function stripThink(text) {
+  let out = String(text ?? '');
+  out = out.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i, '');
+  if (!/<think>/i.test(out) && /<\/think>/i.test(out)) {
+    out = out.replace(/^[\s\S]*?<\/think>\s*/i, '');
+  }
+  return out;
+}
+
 /** 去掉模型偶尔加上的 <think> 块、「译文：」前缀与多余包裹引号（若原文自带引号则保留） */
 export function cleanupOutput(text, sourceText = '') {
-  let out = String(text ?? '').trim();
-  out = out.replace(/^<think>[\s\S]*?<\/think>\s*/i, '');
+  let out = stripThink(text).trim();
   out = out.replace(/^(译文|翻译|translation)\s*[:：]\s*/i, '');
   const source = String(sourceText ?? '').trim();
   if (out.length > 1 && !isQuoteWrapped(source) && isQuoteWrapped(out)) {
@@ -66,18 +75,44 @@ function normalizeSource(text) {
   return String(text ?? '').trim();
 }
 
-/** 非流式单段请求并发去重表：按 cacheKey 合并相同进行中请求，避免并发重复计费 */
-const inflightSingles = new Map();
+/** 非流式单段请求并发去重表：按 cacheKey 共享进行中请求，并用引用计数保证全部调用方取消时立即中止底层 fetch */
+const inflightSingles = new Map(); // key -> { promise, controller, refs }
 
-function raceAbort(promise, signal) {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(new DOMException('已取消', 'AbortError'));
+function awaitSharedInflight(key, entry, signal) {
+  if (signal?.aborted) return Promise.reject(new DOMException('已取消', 'AbortError'));
+  entry.refs += 1;
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(new DOMException('已取消', 'AbortError'));
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      (v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
-      (e) => { signal.removeEventListener('abort', onAbort); reject(e); },
+    let settled = false;
+    const release = () => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', onAbort);
+      entry.refs -= 1;
+      if (entry.refs <= 0) {
+        if (inflightSingles.get(key) === entry) inflightSingles.delete(key);
+        entry.controller.abort(new DOMException('已取消', 'AbortError'));
+      }
+    };
+    const onAbort = () => {
+      release();
+      reject(new DOMException('已取消', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    entry.promise.then(
+      (v) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        entry.refs -= 1;
+        resolve(v);
+      },
+      (e) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        entry.refs -= 1;
+        reject(e);
+      },
     );
   });
 }
@@ -94,20 +129,31 @@ async function runTranslateOneRequest(source, effectiveSettings, { onDelta, onPr
 
   const canDedupe = !onDelta && effectiveSettings.cacheEnabled !== false;
   if (canDedupe && inflightSingles.has(key)) {
-    return raceAbort(inflightSingles.get(key), signal);
+    return awaitSharedInflight(key, inflightSingles.get(key), signal);
   }
 
   const messages = [
     { role: 'system', content: buildSystemPrompt(effectiveSettings) },
     { role: 'user', content: source },
   ];
-  const exec = (async () => {
+
+  if (!canDedupe) {
+    const raw = await chatCompletion({ settings: effectiveSettings, messages, onDelta, onProgress, signal });
+    const out = cleanupOutput(raw, source);
+    if (effectiveSettings.cacheEnabled !== false && out) {
+      await cache.put(key, out, effectiveSettings.maxCacheEntries).catch(() => {});
+      if (flushCache) await cache.flush().catch(() => {});
+    }
+    return out;
+  }
+
+  const sharedController = new AbortController();
+  const promise = (async () => {
     const raw = await chatCompletion({
       settings: effectiveSettings,
       messages,
-      onDelta,
       onProgress,
-      signal: canDedupe ? undefined : signal,
+      signal: sharedController.signal,
     });
     const out = cleanupOutput(raw, source);
 
@@ -118,13 +164,12 @@ async function runTranslateOneRequest(source, effectiveSettings, { onDelta, onPr
     return out;
   })();
 
-  if (!canDedupe) return exec;
-
-  inflightSingles.set(key, exec);
-  exec.finally(() => {
-    if (inflightSingles.get(key) === exec) inflightSingles.delete(key);
+  const entry = { promise, controller: sharedController, refs: 0 };
+  inflightSingles.set(key, entry);
+  promise.finally(() => {
+    if (inflightSingles.get(key) === entry) inflightSingles.delete(key);
   }).catch(() => {});
-  return raceAbort(exec, signal);
+  return awaitSharedInflight(key, entry, signal);
 }
 
 /** 单段翻译；命中缓存时直接回调全文并返回。开启按长度路由失败且尚未流式输出时自动回退默认模型 */
@@ -246,8 +291,8 @@ export function planRoutedBatches(texts, settings, { skipRouting = false } = {})
 /** 解析模型返回的 <<<n>>>（兼容带空格或加粗）或 [n] 分段结果 */
 export function parseBatchOutput(raw, expected, sources = []) {
   const map = new Map();
-  // 允许 <think> 前有换行/空白，防止推理模型思考块未被剥离并污染段落匹配
-  const source = String(raw ?? '').replace(/^\s*<think>[\s\S]*?<\/think>\s*/i, '');
+  // 剥离成对 <think>...</think> 及无开头标签的裸闭合 ...</think>，防止思考内容污染段落匹配
+  const source = stripThink(raw);
 
   // 优先解析抗冲突的 <<<n>>> 格式（兼容 <<< 1 >>> / **<<<1>>>**）；若模型未遵守，再兼容 [n] 格式
   const useAngle = /(?:\*\*)?<<<\s*\d+\s*>>>(?:\*\*)?/.test(source);

@@ -19,6 +19,7 @@ export const SYNC_KEYS = [
   'sayaSyncProfiles',
   'sayaSyncPrefs',
   'sayaSyncRules',
+  'sayaSyncGlossary',
 ];
 
 /** 给 Chrome Sync 的 8192 字节单键上限留足安全余量 */
@@ -150,7 +151,7 @@ export function parseImportedSettings(rawInput, currentSaved = {}) {
   };
 }
 
-/** 将设置分片打包为适合 chrome.storage.sync 的 4 个小对象，超单键配额时抛 SYNC_QUOTA_EXCEEDED */
+/** 将设置分片打包为适合 chrome.storage.sync 的 5 个小对象（术语表独立分片），超单键配额时抛 SYNC_QUOTA_EXCEEDED */
 export function packForChromeSync(saved, { includeKeys = false, updatedAt } = {}) {
   const pkg = sanitizeSettingsForExport(saved, { includeKeys, exportedAt: updatedAt });
   const s = pkg.settings;
@@ -191,6 +192,8 @@ export function packForChromeSync(saved, { includeKeys = false, updatedAt } = {}
     },
     sayaSyncRules: {
       rules: s.rules,
+    },
+    sayaSyncGlossary: {
       glossary: s.glossary,
       extraPrompt: s.extraPrompt,
     },
@@ -210,7 +213,7 @@ export function packForChromeSync(saved, { includeKeys = false, updatedAt } = {}
   return shards;
 }
 
-/** 从 chrome.storage.sync 读出的分片还原完整设置；云端无数据时返回 null */
+/** 从 chrome.storage.sync 读出的分片还原完整设置（向后兼容旧 4 分片格式）；云端无数据时返回 null */
 export function unpackFromChromeSync(stored, currentSaved = {}) {
   const meta = stored?.sayaSyncMeta;
   if (!meta || meta.format !== EXPORT_FORMAT) return null;
@@ -219,6 +222,7 @@ export function unpackFromChromeSync(stored, currentSaved = {}) {
     ...(stored.sayaSyncProfiles || {}),
     ...(stored.sayaSyncPrefs || {}),
     ...(stored.sayaSyncRules || {}),
+    ...(stored.sayaSyncGlossary || {}),
   };
 
   const result = parseImportedSettings(

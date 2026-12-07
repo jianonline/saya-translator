@@ -237,7 +237,7 @@ const shards = sync.packForChromeSync({
   models: [{ id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false }],
   activeModelId: 'm1',
 });
-check(Object.keys(shards).length === 4, '分片恰好 4 个', Object.keys(shards));
+check(Object.keys(shards).length === 5, '分片恰好 5 个（含独立术语表分片）', Object.keys(shards));
 check(shards.sayaSyncMeta.includeKeys === false, '默认分片剔除 Key', shards.sayaSyncMeta.includeKeys);
 
 const unpacked = sync.unpackFromChromeSync(shards);

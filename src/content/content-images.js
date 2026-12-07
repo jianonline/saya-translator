@@ -226,7 +226,11 @@
     node.style.top = `${by + window.scrollY}px`;
     node.style.width = `${bw}px`;
     node.style.height = `${bh}px`;
-    fitBoxFontSize(node, bw, bh);
+    const fitKey = `${Math.round(bw)}x${Math.round(bh)}`;
+    if (node.__sayaFitKey !== fitKey) {
+      node.__sayaFitKey = fitKey;
+      fitBoxFontSize(node, bw, bh);
+    }
   }
 
   function repositionImageOverlays() {

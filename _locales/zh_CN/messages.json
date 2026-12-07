@@ -1054,5 +1054,17 @@
     "placeholders": {
       "status": { "content": "$1" }
     }
+  },
+  "oStreamToggle": {
+    "message": "划词翻译启用流式输出（边生成边显示）"
+  },
+  "oImageOverlayOpacity": {
+    "message": "译文底板不透明度（0.3–1.0）"
+  },
+  "oErrBaseUrlProtocol": {
+    "message": "接口地址需以 http:// 或 https:// 开头"
+  },
+  "cPanelRetry": {
+    "message": "重译"
   }
 }

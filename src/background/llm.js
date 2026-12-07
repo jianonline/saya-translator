@@ -28,16 +28,41 @@ export class LlmError extends Error {
 
 /**
  * 把用户填的 base URL 归一化成 /chat/completions 端点。
- * 支持三种写法：
- *   https://api.deepseek.com            -> https://api.deepseek.com/chat/completions
- *   https://api.openai.com/v1           -> https://api.openai.com/v1/chat/completions
- *   https://xxx/v1/chat/completions     -> 原样使用
+ * 支持四种写法：
+ *   https://api.deepseek.com                         -> https://api.deepseek.com/chat/completions
+ *   https://api.openai.com/v1                        -> https://api.openai.com/v1/chat/completions
+ *   https://xxx/v1/chat/completions                  -> 原样使用
+ *   https://xxx/chat/completions?api-version=2024-06 -> 保留查询参数
  */
 export function normalizeEndpoint(baseUrl) {
-  const base = String(baseUrl || '').trim().replace(/\/+$/, '');
-  if (!base) throw new LlmError(msg('还没有填写 API 地址，先去设置页配置', 'API base URL is not set. Configure it in Settings first.'));
-  if (/\/chat\/completions$/i.test(base)) return base;
-  return base + '/chat/completions';
+  const raw = String(baseUrl || '').trim();
+  if (!raw) throw new LlmError(msg('还没有填写 API 地址，先去设置页配置', 'API base URL is not set. Configure it in Settings first.'));
+  try {
+    const parsed = new URL(raw);
+    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    if (/\/chat\/completions$/i.test(cleanPath)) {
+      parsed.pathname = cleanPath;
+      return parsed.toString();
+    }
+    parsed.pathname = `${cleanPath}/chat/completions`;
+    return parsed.toString();
+  } catch {
+    const base = raw.replace(/\/+$/, '');
+    if (/\/chat\/completions$/i.test(base)) return base;
+    return base + '/chat/completions';
+  }
+}
+
+/** 兼容部分代理返回的数组形式 message.content（[{ type: 'text', text }]） */
+function extractContentText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part === 'string' ? part : (part?.type === 'text' || typeof part?.text === 'string' ? part.text : '')))
+      .filter(Boolean)
+      .join('');
+  }
+  return '';
 }
 
 function httpErrorMessage(status, bodyText) {
@@ -102,12 +127,12 @@ function withTimeout(signal, timeoutMs) {
   };
 }
 
-/** 推理类模型通常不支持自定义 temperature，传了会返回 400（兼容带厂商前缀的聚合平台模型名） */
+/** 推理类模型通常不支持自定义 temperature，传了会返回 400（兼容带厂商前缀与 Ollama 冒号标签） */
 export function isReasoningModel(model) {
   const name = String(model || '').trim();
   const base = name.includes('/') ? name.slice(name.lastIndexOf('/') + 1) : name;
-  return /^(o[134](?:-|$)|gpt-5(?:-|$))/i.test(base)
-    || /(?:reasoner|deepseek-r1(?:-|$)|qwq(?:-|$))/i.test(base);
+  return /^(o[134](?=[-:]|$)|gpt-5(?=[-:]|$))/i.test(base)
+    || /(?:reasoner|deepseek-r1(?=[-:]|$)|qwq(?=[-:]|$))/i.test(base);
 }
 
 async function readSseStream(response, onDelta, onProgress, onActivity) {
@@ -211,7 +236,7 @@ async function readSseStream(response, onDelta, onProgress, onActivity) {
       throw new LlmError(msg(`服务端返回错误：${errText}`, `Provider error: ${errText}`));
     }
     const choice = json?.choices?.[0];
-    const delta = choice?.delta?.content ?? choice?.message?.content ?? '';
+    const delta = extractContentText(choice?.delta?.content ?? choice?.message?.content ?? '');
     if (delta) {
       handleContentDelta(delta);
     } else if (choice?.delta?.reasoning_content || choice?.delta?.reasoning) {
@@ -275,7 +300,7 @@ async function readSseStream(response, onDelta, onProgress, onActivity) {
           : directJson.error.message || JSON.stringify(directJson.error);
         throw new LlmError(msg(`服务端返回错误：${errText}`, `Provider error: ${errText}`));
       }
-      const direct = directJson?.choices?.[0]?.message?.content ?? '';
+      const direct = extractContentText(directJson?.choices?.[0]?.message?.content ?? '');
       if (direct) {
         handleContentDelta(direct);
         flushThinkBuffer();
@@ -362,7 +387,7 @@ export async function chatCompletion({ settings, messages, onDelta, onProgress, 
           : data.error.message || JSON.stringify(data.error);
         throw new LlmError(msg(`服务端返回错误：${errText}`, `Provider error: ${errText}`));
       }
-      return data?.choices?.[0]?.message?.content ?? '';
+      return extractContentText(data?.choices?.[0]?.message?.content ?? '');
     }
     timeout.touch();
     return await readSseStream(response, onDelta, onProgress, () => timeout.touch());

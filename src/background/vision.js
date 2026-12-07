@@ -99,6 +99,8 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
       }
     };
 
+    const isImageLikeType = (ct) => ct.startsWith('image/') || ct.includes('octet-stream');
+
     // 默认不带 cookie，避免把登录态发给无关图床；
     // 但若遇到 401/403 或重定向到登录页 HTML，自动带凭据重试一次，兼容需要登录态的图片。
     let response = await fetchOnce('omit');
@@ -106,7 +108,7 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
     const isHttp = /^https?:/i.test(src);
     if (
       isHttp &&
-      (response.status === 401 || response.status === 403 || (response.ok && !firstType.startsWith('image/')))
+      (response.status === 401 || response.status === 403 || (response.ok && !isImageLikeType(firstType)))
     ) {
       response.body?.cancel?.().catch(() => {});
       response = await fetchOnce('include');
@@ -117,7 +119,7 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
     }
 
     const type = (response.headers.get('content-type') || '').toLowerCase();
-    if (!type.startsWith('image/')) {
+    if (!isImageLikeType(type)) {
       throw new ImageLoadError(msg(`不是图片：${type || '未知 content-type'}`, `Not an image: ${type || 'unknown content-type'}`));
     }
     if (type.startsWith('image/svg')) {
@@ -340,23 +342,42 @@ function clamp01(value) {
 }
 
 /**
- * 归一化一个 box。支持 [x,y,w,h] 与 {x,y,w,h}/{x,y,width,height}；
- * 给了图片宽高且数值明显大于 1 时按像素处理。坐标一律 clamp 到 [0,1]，
- * 宽高必须 > 0，否则返回 null（调用方丢弃该条）。
+ * 归一化一个 box。支持 [x,y,w,h]、{x,y,w,h}/{x,y,width,height}、{x1,y1,x2,y2}
+ * 以及显式两点式 bbox_2d: [x1,y1,x2,y2]。
+ * 给了图片宽高且数值明显大于 1 时按像素处理；未给宽高且数值在 (1.5, 1000] 时按 0~1000 归一化坐标处理。
+ * 坐标一律 clamp 到 [0,1]，宽高必须 > 0，否则返回 null（调用方丢弃该条）。
  */
-function normalizeBox(box, imageWidth, imageHeight) {
+function normalizeBox(box, imageWidth, imageHeight, { isTwoPoint = false } = {}) {
   let x;
   let y;
   let w;
   let h;
+  let adjusted = false;
 
   if (Array.isArray(box) && box.length >= 4) {
-    [x, y, w, h] = [toNumber(box[0]), toNumber(box[1]), toNumber(box[2]), toNumber(box[3])];
+    const [a, b, c, d] = [toNumber(box[0]), toNumber(box[1]), toNumber(box[2]), toNumber(box[3])];
+    if (isTwoPoint) {
+      x = a;
+      y = b;
+      w = c - a;
+      h = d - b;
+      adjusted = true;
+    } else {
+      [x, y, w, h] = [a, b, c, d];
+    }
   } else if (box && typeof box === 'object') {
-    x = toNumber(box.x);
-    y = toNumber(box.y);
-    w = toNumber(box.w ?? box.width);
-    h = toNumber(box.h ?? box.height);
+    if (box.x1 !== undefined && box.y1 !== undefined && box.x2 !== undefined && box.y2 !== undefined) {
+      x = toNumber(box.x1);
+      y = toNumber(box.y1);
+      w = toNumber(box.x2) - x;
+      h = toNumber(box.y2) - y;
+      adjusted = true;
+    } else {
+      x = toNumber(box.x);
+      y = toNumber(box.y);
+      w = toNumber(box.w ?? box.width);
+      h = toNumber(box.h ?? box.height);
+    }
   } else {
     return null;
   }
@@ -367,15 +388,23 @@ function normalizeBox(box, imageWidth, imageHeight) {
   const ih = Number(imageHeight);
   const hasSize = Number.isFinite(iw) && iw > 0 && Number.isFinite(ih) && ih > 0;
 
-  let adjusted = false;
   const magnitude = Math.max(Math.abs(x), Math.abs(y), Math.abs(w), Math.abs(h));
-  // 1.5 而不是 1：既接住像素坐标，又不把「0~1 但略微越界」的框误判成像素。
-  if (hasSize && magnitude > 1.5) {
-    x /= iw;
-    y /= ih;
-    w /= iw;
-    h /= ih;
-    adjusted = true;
+  // 1.5 而不是 1：既接住像素/千分比坐标，又不把「0~1 但略微越界」的框误判。
+  if (magnitude > 1.5) {
+    if (hasSize) {
+      x /= iw;
+      y /= ih;
+      w /= iw;
+      h /= ih;
+      adjusted = true;
+    } else if (magnitude > 10 && magnitude <= 1000) {
+      // 未提供图片尺寸时，兼容 Qwen-VL / Gemini 常用的 0~1000 归一化坐标系（>10 避免把越界的 0~1 坐标如 2 误判为千分比）
+      x /= 1000;
+      y /= 1000;
+      w /= 1000;
+      h /= 1000;
+      adjusted = true;
+    }
   }
 
   const before = [x, y, w, h];
@@ -443,11 +472,9 @@ export function parseVisionResult(text, { imageWidth, imageHeight } = {}) {
       if (!translation) continue; // 缺译文或空串：丢弃
 
       const sourceText = entry.text == null ? '' : String(entry.text).trim();
-      const normalized = normalizeBox(
-        entry.box ?? entry.bbox ?? entry.rect ?? entry.region,
-        imageWidth,
-        imageHeight
-      );
+      const rawBox = entry.box ?? entry.bbox ?? entry.rect ?? entry.region ?? entry.bbox_2d;
+      const isTwoPoint = rawBox === entry.bbox_2d && entry.box == null && entry.bbox == null && entry.rect == null && entry.region == null;
+      const normalized = normalizeBox(rawBox, imageWidth, imageHeight, { isTwoPoint });
       if (!normalized) continue; // 没有可用 box，或宽高 <= 0：丢弃
 
       if (normalized.adjusted) boxRepaired = true;

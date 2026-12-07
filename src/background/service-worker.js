@@ -306,9 +306,17 @@ chrome.runtime.onConnect.addListener((port) => {
 /* ------------------------------------------------------------------ */
 
 function modelsEndpoint(baseUrl) {
-  const base = String(baseUrl || '').trim().replace(/\/+$/, '');
-  if (!base) throw new Error(t('bgErrNoBaseUrl'));
-  return base.replace(/\/chat\/completions$/i, '') + '/models';
+  const raw = String(baseUrl || '').trim();
+  if (!raw) throw new Error(t('bgErrNoBaseUrl'));
+  try {
+    const parsed = new URL(raw);
+    const cleanPath = parsed.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
+    parsed.pathname = `${cleanPath}/models`;
+    return parsed.toString();
+  } catch {
+    const base = raw.replace(/\/+$/, '');
+    return base.replace(/\/chat\/completions$/i, '') + '/models';
+  }
 }
 
 async function handleModelsList(msg) {

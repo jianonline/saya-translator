@@ -61,9 +61,7 @@
     if (targetLang === '한국어') {
       return hangul / total >= 0.7;
     }
-    if (targetLang === 'English') {
-      return han === 0 && kana === 0 && hangul === 0 && latin / total >= 0.92;
-    }
+    // 不对 English 使用纯拉丁字母占比跳过：法/德/西/意/葡/印尼语均以 ASCII 拉丁为主，按占比会误跳过
     return false;
   }
 

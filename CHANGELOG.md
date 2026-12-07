@@ -2,6 +2,24 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.7 · 2026-12-06
+
+### 中文（Chinese）
+
+- **修复英文目标语言误跳过拉丁字母外语**：移除 `isAlreadyTargetLang` 的纯拉丁占比分支，修复目标语言设为 `English` 时法/德/西/意/葡/印尼语页面被误判跳过的问题。
+- **修复非流式并发去重取消不中止请求**：`inflightSingles` 改为引用计数 + 共享 `AbortController`，当全部调用方取消或页面还原时立即中断底层 `fetch`，避免后台继续消耗 Token。
+- **修复图片滚动回流抖动与 OSS 图片误拒**：`applyBoxPosition` 缓存底板尺寸跳过无变化时的 `fitBoxFontSize` 强制同步回流；`loadImageForVision` 放行 `application/octet-stream` 图片交由解码校验，并增强 `normalizeBox` 兼容 `bbox_2d` 两点式、`{x1,y1,x2,y2}` 与 `0~1000` 坐标系。
+- **推理模型、代理与端点兼容加固**：`isReasoningModel` 兼容 Ollama 冒号标签（如 `deepseek-r1:7b`、`qwq:32b`）；`normalizeEndpoint` 与 `modelsEndpoint` 改用 `URL` 解析保留 `?api-version=` 等查询参数；兼容数组形式 `message.content` 及无开头 `<think>` 的裸闭合 `</think>` 思考块。
+- **Chrome Sync 分片扩容、设置项补齐与划词面板交互升级**：Chrome Sync 拆出独立 `sayaSyncGlossary` 分片（5 分片，向后兼容旧 4 分片）扩容术语表；设置页开放「划词流式输出」与「图片底板不透明度」控件，并补充供应商地址协议校验；划词面板支持标题栏拖拽与一键重译。
+
+### English
+
+- **Fix Latin-script pages skipped when target is English**: removed the ASCII-Latin ratio branch in `isAlreadyTargetLang` so French/German/Spanish/Indonesian pages are no longer skipped when translating to English.
+- **Properly abort deduplicated in-flight requests**: added ref-counted `AbortController` to `inflightSingles` so cancelling all callers immediately aborts the underlying `fetch`.
+- **Eliminate image scroll layout thrashing & broaden vision compatibility**: cached fitted box dimensions in `applyBoxPosition`; allowed `application/octet-stream` images in `loadImageForVision`; extended `normalizeBox` to support `bbox_2d` two-point coordinates, `{x1,y1,x2,y2}`, and `0~1000` normalized boxes.
+- **Reasoning models, proxy responses & query-string endpoints**: `isReasoningModel` now recognizes Ollama colon tags (`deepseek-r1:7b`, `qwq:32b`); `normalizeEndpoint` and `modelsEndpoint` preserve URL query strings (e.g. Azure `api-version`); added array `message.content` extraction and bare closing `</think>` stripping.
+- **Chrome Sync glossary shard, settings controls & draggable panel**: split `sayaSyncGlossary` into a dedicated 5th Chrome Sync shard (backward-compatible with 4-shard backups); exposed `stream` and `imageOverlayOpacity` in Settings with URL protocol validation; made the selection panel draggable with a one-click Retry button.
+
 ## v1.0.6 · 2026-12-06
 
 ### 中文（Chinese）

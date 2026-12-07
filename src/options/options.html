@@ -143,6 +143,11 @@
           <input id="timeoutMs" type="number" min="5000" max="300000" step="1000" />
         </label>
       </div>
+
+      <label class="field checkbox">
+        <span data-i18n="oStreamToggle">划词翻译启用流式输出（边生成边显示）</span>
+        <input id="stream" type="checkbox" />
+      </label>
     </section>
 
     <section class="card" id="section-routing">
@@ -214,6 +219,11 @@
           <input id="imageMinSide" type="number" min="0" max="2000" step="10" />
         </label>
       </div>
+
+      <label class="field">
+        <span data-i18n="oImageOverlayOpacity">译文底板不透明度（0.3–1.0）</span>
+        <input id="imageOverlayOpacity" type="number" min="0.3" max="1" step="0.05" />
+      </label>
 
       <p class="hint" data-i18n="oImageHint">需要当前模型支持视觉（在模型里勾选）。图片会多花一些额度，小图标会被直接跳过。</p>
     </section>

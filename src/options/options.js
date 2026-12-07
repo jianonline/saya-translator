@@ -43,9 +43,9 @@ const PROVIDER_PRESETS = {
 };
 
 const SIMPLE_TEXT_IDS = ['glossary', 'extraPrompt'];
-const SIMPLE_NUMBER_IDS = ['temperature', 'timeoutMs', 'chunkSize', 'concurrency', 'imageMaxPerPage', 'imageMinSide'];
+const SIMPLE_NUMBER_IDS = ['temperature', 'timeoutMs', 'chunkSize', 'concurrency', 'imageMaxPerPage', 'imageMinSide', 'imageOverlayOpacity'];
 const SIMPLE_SELECT_IDS = ['sourceLang', 'targetLang', 'displayMode', 'inputTargetLang'];
-const SIMPLE_CHECK_IDS = ['autoBubble', 'dynamicTranslate', 'inputTranslate', 'cacheEnabled', 'imageTranslate'];
+const SIMPLE_CHECK_IDS = ['stream', 'autoBubble', 'dynamicTranslate', 'inputTranslate', 'cacheEnabled', 'imageTranslate'];
 
 /** 整个设置对象（已迁移）；页面里所有渲染都从它读 */
 let settings = null;
@@ -293,6 +293,7 @@ async function saveProvider() {
 
   if (!label) return setFormMsg('providerFormMsg', t('oErrProviderName'));
   if (!apiBaseUrl) return setFormMsg('providerFormMsg', t('oErrBaseUrl'));
+  if (!/^https?:\/\/.+/i.test(apiBaseUrl)) return setFormMsg('providerFormMsg', t('oErrBaseUrlProtocol'));
 
   const providers = upsertProvider(settings.providers, {
     id: editingProviderId || newId('p'),
@@ -722,6 +723,7 @@ function fillSimpleFields() {
   }
   for (const id of SIMPLE_SELECT_IDS) {
     const node = $(id);
+    if (!node) continue;
     if (![...node.options].some((o) => o.value === settings[id])) {
       const opt = el('option', '', String(settings[id] ?? ''));
       opt.value = String(settings[id] ?? '');

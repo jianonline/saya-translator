@@ -74,6 +74,8 @@
           padding: 10px 12px;
           border-bottom: 1px solid rgba(0, 0, 0, .06);
           background: linear-gradient(180deg, #faf9ff, #ffffff);
+          cursor: move;
+          user-select: none;
         }
         .panel-title {
           font-weight: 700;
@@ -168,6 +170,7 @@
         <div class="panel-body"></div>
         <div class="panel-foot">
           <button class="link-btn js-copy">${t('cPanelCopy')}</button>
+          <button class="link-btn js-retry">${t('cPanelRetry')}</button>
           <span class="spacer"></span>
           <span class="js-hint"></span>
         </div>
@@ -181,6 +184,7 @@
       shadow,
       bubble: shadow.querySelector('.bubble'),
       panel: shadow.querySelector('.panel'),
+      panelHead: shadow.querySelector('.panel-head'),
       panelBody: shadow.querySelector('.panel-body'),
       panelLang: shadow.querySelector('.panel-lang'),
       hint: shadow.querySelector('.js-hint'),
@@ -195,10 +199,37 @@
       if (text) translateSelection(text);
     });
 
+    // 标题栏拖拽移动划词面板，避免遮挡原文
+    ui.panelHead.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      e.preventDefault();
+      const rect = ui.panel.getBoundingClientRect();
+      const offsetX = e.clientX - rect.left;
+      const offsetY = e.clientY - rect.top;
+      const onMove = (ev) => {
+        const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+        const maxTop = Math.max(8, window.innerHeight - 48);
+        const left = Math.min(Math.max(8, ev.clientX - offsetX), maxLeft);
+        const top = Math.min(Math.max(8, ev.clientY - offsetY), maxTop);
+        ui.panel.style.left = `${left}px`;
+        ui.panel.style.top = `${top}px`;
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove, true);
+        window.removeEventListener('mouseup', onUp, true);
+      };
+      window.addEventListener('mousemove', onMove, true);
+      window.addEventListener('mouseup', onUp, true);
+    });
+
     ui.shadow.querySelector('.js-close').addEventListener('click', () => {
       ui.panel.hidden = true;
       // 关面板就停掉还在跑的请求，别让 token 继续烧
       abortRequest(state.selectionRequestId);
+    });
+
+    ui.shadow.querySelector('.js-retry').addEventListener('click', () => {
+      if (lastSelectionText) translateSelection(lastSelectionText);
     });
 
     ui.shadow.querySelector('.js-copy').addEventListener('click', async () => {
@@ -277,6 +308,8 @@
   /* 划词翻译                                                            */
   /* ================================================================== */
 
+  let lastSelectionText = '';
+
   async function translateSelection(rawText) {
     await S.ensureReady();
     if (state.blocked) {
@@ -292,6 +325,7 @@
       toast(t('cToastTooLong', [String(text.length)]), true);
       return;
     }
+    lastSelectionText = text;
 
     // 快捷键（Alt+T）或右键菜单触发时可能未经过 mouseup，实时读取当前选区位置避免面板弹在旧坐标
     try {
