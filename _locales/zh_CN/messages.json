@@ -1298,5 +1298,21 @@
   },
   "pdfClearFilter": {
     "message": "清空筛选"
+  },
+  "pdfErrNotPdf": {
+    "message": "该链接返回的不是 PDF（$TYPE$，可能是网页或需要登录）",
+    "placeholders": { "type": { "content": "$1" } }
+  },
+  "oGlossaryValid": {
+    "message": "有效 $N$ 条",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "oGlossaryDupes": {
+    "message": "$N$ 条重复词条",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "oGlossaryInvalid": {
+    "message": "$N$ 行格式无效（需用 = 分隔）",
+    "placeholders": { "n": { "content": "$1" } }
   }
 }

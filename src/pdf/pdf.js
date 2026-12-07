@@ -620,6 +620,14 @@ async function loadPdfFromUrl(url, { autoTranslate = false } = {}) {
     return;
   }
 
+  const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (ct && /^(text\/html|application\/json|text\/plain|image\/)/i.test(ct)) {
+    const msg = t('pdfErrNotPdf', [ct]);
+    setStatus(msg, 'warn');
+    showToast(msg);
+    return;
+  }
+
   const buf = await res.arrayBuffer();
   await loadPdfBuffer(buf, extractFilenameFromUrl(cleanUrl), { autoTranslate });
 }

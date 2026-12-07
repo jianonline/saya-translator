@@ -712,11 +712,49 @@ function renderVisionModelSelect() {
 /* 普通设置项                                                          */
 /* ------------------------------------------------------------------ */
 
+function updateGlossaryStats() {
+  const out = $('glossaryStats');
+  const input = $('glossary');
+  if (!out || !input) return;
+  const lines = String(input.value || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) {
+    out.textContent = '';
+    return;
+  }
+  let valid = 0;
+  let invalid = 0;
+  let dupes = 0;
+  const seen = new Set();
+  for (const line of lines) {
+    const eq = line.indexOf('=');
+    const sep = eq > 0 ? eq : line.search(/[:：]|->/);
+    if (sep <= 0) {
+      invalid++;
+      continue;
+    }
+    const left = line.slice(0, sep).trim();
+    const right = line.slice(sep + (line.slice(sep, sep + 2) === '->' ? 2 : 1)).trim();
+    if (!left || !right) {
+      invalid++;
+      continue;
+    }
+    const key = left.toLowerCase();
+    if (seen.has(key)) dupes++;
+    else seen.add(key);
+    valid++;
+  }
+  const parts = [t('oGlossaryValid', [String(valid)])];
+  if (dupes > 0) parts.push(t('oGlossaryDupes', [String(dupes)]));
+  if (invalid > 0) parts.push(t('oGlossaryInvalid', [String(invalid)]));
+  out.textContent = parts.join(' · ');
+}
+
 function fillSimpleFields() {
   for (const id of SIMPLE_TEXT_IDS) {
     const node = $(id);
     if (node) node.value = settings[id] ?? '';
   }
+  updateGlossaryStats();
   for (const id of SIMPLE_NUMBER_IDS) {
     const node = $(id);
     if (node) node.value = settings[id] ?? '';
@@ -875,6 +913,7 @@ function bind() {
     const node = $(id);
     if (node) node.addEventListener('input', queueSave);
   }
+  $('glossary')?.addEventListener('input', updateGlossaryStats);
   for (const id of [...SIMPLE_SELECT_IDS, ...SIMPLE_CHECK_IDS]) {
     const node = $(id);
     if (node) node.addEventListener('change', queueSave);

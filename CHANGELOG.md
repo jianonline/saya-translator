@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.20 · 2026-12-07
+
+### 中文（Chinese）
+
+- **支持全网嵌入式 YouTube iframe 播放器双语字幕**（`src/content/content-subtitles.js`）：
+  - 移除顶层窗口限制（`IS_TOP`），只要宿主为 `youtube.com` 或 `youtube-nocookie.com`，博客、文档、Notion 等第三方网页内嵌的 YouTube 视频同样自动支持双语字幕与播放器开关。
+- **PDF 在线链接 `Content-Type` 预检**（`src/pdf/pdf.js`）：
+  - 在解析前校验响应头 `Content-Type`，当链接实际返回 `text/html`、`application/json` 等非 PDF 内容（例如登录跳转页或接口报错页）时直接给出明确提示，不再报晦涩的二进制解析错。
+- **设置页术语表实时校验与条数统计**（`src/options/options.html`、`options.js`）：
+  - 在术语表文本框下方实时展示有效词条数、重复词条数及缺少分隔符的无效行数，避免大段粘贴术语表时规则静默失效。
+
+### English
+
+- **Embedded YouTube iframe bilingual subtitles** (`src/content/content-subtitles.js`):
+  - Removed the top-frame-only restriction so embedded `youtube.com` / `youtube-nocookie.com` iframes inside blogs, docs, and third-party sites automatically get bilingual subtitles and the player toggle.
+- **PDF URL `Content-Type` pre-check** (`src/pdf/pdf.js`):
+  - Inspects `Content-Type` before parsing and surfaces a clear message when an online URL returns HTML/JSON/text (such as a login redirect page) instead of a PDF.
+- **Live glossary validation & stats in Settings** (`src/options/options.html`, `options.js`):
+  - Displays live counts of valid entries, duplicate source terms, and malformed lines directly beneath the glossary textarea.
+
 ## v1.0.19 · 2026-12-07
 
 ### 中文（Chinese）

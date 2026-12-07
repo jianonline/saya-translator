@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const S = window.__saya;
-  if (!S || !S.IS_TOP) return;
+  if (!S) return;
   if (!/(^|\.)youtube(?:-nocookie)?\.com$/i.test(location.hostname)) return;
   if (window.__sayaSubtitlesLoaded) return;
   window.__sayaSubtitlesLoaded = true;

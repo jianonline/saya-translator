@@ -1298,5 +1298,21 @@
   },
   "pdfClearFilter": {
     "message": "Clear filter"
+  },
+  "pdfErrNotPdf": {
+    "message": "This URL did not return a PDF ($TYPE$ — it may be a webpage or require login)",
+    "placeholders": { "type": { "content": "$1" } }
+  },
+  "oGlossaryValid": {
+    "message": "$N$ valid",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "oGlossaryDupes": {
+    "message": "$N$ duplicate",
+    "placeholders": { "n": { "content": "$1" } }
+  },
+  "oGlossaryInvalid": {
+    "message": "$N$ invalid (missing =)",
+    "placeholders": { "n": { "content": "$1" } }
   }
 }
