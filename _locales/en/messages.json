@@ -1317,5 +1317,19 @@
   },
   "oGlossaryClean": {
     "message": "Format & deduplicate"
+  },
+  "pdfCacheRestored": {
+    "message": "$TITLE$ · Restored $DONE$/$TOTAL$ from cache",
+    "placeholders": {
+      "title": { "content": "$1" },
+      "done": { "content": "$2" },
+      "total": { "content": "$3" }
+    }
+  },
+  "aShortcutPdfNav": {
+    "message": "Next / previous page in PDF Reader"
+  },
+  "aShortcutPdfSearch": {
+    "message": "Focus search box in PDF Reader"
   }
 }

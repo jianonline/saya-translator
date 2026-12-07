@@ -9,7 +9,7 @@
 import { getSettings, DEFAULT_SETTINGS, resolveApiConfig } from './settings.js';
 import { translateOne, translateNodes } from './translator.js';
 import { translateImage } from './vision.js';
-import { migrateSettings, resolveVisionApiConfig, isConfigReady } from '../shared/model-config.js';
+import { migrateSettings, resolveRoutedApiConfig, resolveVisionApiConfig, isConfigReady } from '../shared/model-config.js';
 import { sanitizeSettingsForExport, buildWebdavFileUrl, buildBasicAuthHeader } from '../shared/sync.js';
 import { decidePage } from '../shared/rules.js';
 import { isPdfUrl } from '../shared/pdf-extract.js';
@@ -502,6 +502,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     cache.size()
       .then((size) => sendResponse({ ok: true, size }))
       .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return true;
+  }
+
+  if (msg.type === 'cache:lookup-batch') {
+    (async () => {
+      const settings = await getSettings();
+      if (settings.cacheEnabled === false) return { ok: true, hits: [] };
+      const texts = Array.isArray(msg.texts) ? msg.texts : [];
+      const targetLang = (typeof msg.targetLang === 'string' && msg.targetLang.trim()) ? msg.targetLang.trim() : settings.targetLang;
+      const hits = [];
+      for (let i = 0; i < texts.length; i++) {
+        const source = String(texts[i] ?? '').trim();
+        if (!source) continue;
+        const cfg = resolveRoutedApiConfig(source, settings) || resolveApiConfig(settings);
+        if (!cfg) continue;
+        const key = cache.cacheKey(source, { ...settings, ...cfg, targetLang });
+        const val = await cache.get(key);
+        if (val != null) hits.push({ index: i, text: val });
+      }
+      return { ok: true, hits };
+    })()
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, hits: [] }));
     return true;
   }
 

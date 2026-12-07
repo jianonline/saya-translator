@@ -571,6 +571,37 @@ function renderDocument(title, parsed) {
   document.title = `${title} · ${t('pdfPageTitle')}`;
   setStatus(t('pdfStatusLoaded', [title, String(parsed.pageCount), String(allParagraphs.length)]));
   updateButtons();
+  restoreCachedTranslations(docState);
+}
+
+/** 打开本地或在线 PDF 时，静默回填 16 分片缓存中已有译文（零 API 消耗） */
+async function restoreCachedTranslations(snapshot) {
+  if (!snapshot?.paragraphs?.length) return;
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: 'cache:lookup-batch',
+      texts: snapshot.paragraphs.map((p) => p.text),
+      targetLang: settings?.targetLang,
+    });
+    if (!res?.ok || !Array.isArray(res.hits) || !res.hits.length) return;
+    if (docState !== snapshot) return;
+    let restored = 0;
+    for (const { index, text } of res.hits) {
+      const item = snapshot.paragraphs[index];
+      if (!item || item.translation) continue;
+      item.translation = text;
+      item.elDst.className = 'para-dst';
+      item.elDst.textContent = text;
+      item.elRow.classList.add('has-translation');
+      restored++;
+    }
+    if (restored > 0 && !isTranslating) {
+      setStatus(t('pdfCacheRestored', [snapshot.title, String(restored), String(snapshot.paragraphs.length)]));
+      updateButtons();
+    }
+  } catch {
+    /* 忽略缓存预热失败 */
+  }
 }
 
 async function loadPdfBuffer(buffer, title, { autoTranslate = false } = {}) {

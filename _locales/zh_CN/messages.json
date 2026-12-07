@@ -1317,5 +1317,19 @@
   },
   "oGlossaryClean": {
     "message": "整理去重"
+  },
+  "pdfCacheRestored": {
+    "message": "$TITLE$ · 已从缓存恢复 $DONE$/$TOTAL$ 段",
+    "placeholders": {
+      "title": { "content": "$1" },
+      "done": { "content": "$2" },
+      "total": { "content": "$3" }
+    }
+  },
+  "aShortcutPdfNav": {
+    "message": "PDF 阅读器内切换上 / 下一页"
+  },
+  "aShortcutPdfSearch": {
+    "message": "PDF 阅读器内聚焦搜索框"
   }
 }

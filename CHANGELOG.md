@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.22 · 2026-12-07
+
+### 中文（Chinese）
+
+- **PDF 阅读器打开即秒恢复本地缓存译文**（`src/background/service-worker.js`、`src/pdf/pdf.js`）：
+  - 后台新增零 API 消耗的 `cache:lookup-batch` 批量查缓存接口（完整兼容按段落长度路由）；重新打开或刷新本地/在线 PDF 时自动静默回填 16 分片缓存中已有译文并提示已恢复段数，无需重新点击翻译。
+- **YouTube 嵌入式播放器按钮防丢失加固**（`src/content/content-subtitles.js`）：
+  - 在嵌入式 iframe 从封面切换至播放态重建 `.ytp-right-controls` 后，字幕变更时自动检测并补挂「译」切换按钮。
+- **关于页快捷键表补全**（`src/options/about.html`）：
+  - 补充 PDF 阅读器内 `j / k` 上下翻页与 `/` 聚焦搜索快捷键说明。
+
+### English
+
+- **Instant local cache restore when opening PDFs** (`src/background/service-worker.js`, `src/pdf/pdf.js`):
+  - Added a zero-API `cache:lookup-batch` endpoint (routing-aware) in the Service Worker; reopening or refreshing a local or online PDF automatically restores previously translated paragraphs from the 16-bucket local cache in milliseconds.
+- **Resilient toggle button in embedded YouTube players** (`src/content/content-subtitles.js`):
+  - Automatically re-attaches the player subtitle toggle button if YouTube recreates `.ytp-right-controls` when an embedded iframe transitions from poster to playback.
+- **Updated About page shortcuts** (`src/options/about.html`):
+  - Documented PDF Reader shortcuts (`j / k` page navigation and `/` search focus).
+
 ## v1.0.21 · 2026-12-07
 
 ### 中文（Chinese）

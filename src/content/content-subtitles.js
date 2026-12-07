@@ -174,6 +174,9 @@
       hideOverlay();
       return;
     }
+    if (playerEl && (!toggleBtn || !toggleBtn.isConnected)) {
+      ensurePlayerUi();
+    }
     const caption = readCaptionText();
     if (!caption) {
       lastCaption = '';
