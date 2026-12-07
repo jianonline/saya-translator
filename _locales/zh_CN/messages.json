@@ -1072,5 +1072,33 @@
   },
   "oHoverOriginal": {
     "message": "直接替换模式下鼠标悬停显示原文对照"
+  },
+  "pSiteAuto": {
+    "message": "自动翻译本站"
+  },
+  "pSiteAutoOn": {
+    "message": "已自动翻译本站"
+  },
+  "pSiteBlock": {
+    "message": "禁用本站"
+  },
+  "pSiteBlockOn": {
+    "message": "已禁用本站"
+  },
+  "pSiteAutoAdded": {
+    "message": "已将 $HOST$ 加入自动翻译",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "pSiteAutoRemoved": {
+    "message": "已取消 $HOST$ 自动翻译",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "pSiteBlockAdded": {
+    "message": "已禁用 $HOST$",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "pSiteBlockRemoved": {
+    "message": "已恢复 $HOST$ 使用",
+    "placeholders": { "host": { "content": "$1" } }
   }
 }

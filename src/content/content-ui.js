@@ -728,7 +728,7 @@
     if (state.ui?.origTip) state.ui.origTip.hidden = true;
   }
 
-  /** 从命中元素向上查找带 __sayaOriginalText 的替换块，或聚合其直接替换文本节点的原文 */
+  /** 从命中元素向上查找带 __sayaOriginalText 的替换块（支持穿透开放 Shadow DOM），或聚合直接替换文本节点的原文 */
   function findOriginalForTarget(raw) {
     let el = raw?.nodeType === Node.ELEMENT_NODE ? raw : raw?.parentElement;
     let steps = 0;
@@ -742,7 +742,7 @@
         }
       }
       if (parts?.length) return { el, text: parts.join(' ') };
-      el = el.parentElement;
+      el = el.parentElement || el.getRootNode?.()?.host || null;
       steps++;
     }
     return null;
@@ -751,7 +751,7 @@
   function showOrigTip(el, text) {
     if (!el?.isConnected || !text) return;
     const ui = ensureUI();
-    ui.origText.textContent = text;
+    ui.origText.textContent = text.length > 600 ? `${text.slice(0, 600)}…` : text;
     ui.origTip.hidden = false;
 
     const rect = el.getBoundingClientRect();
@@ -771,10 +771,11 @@
 
   function onHoverMouseOver(event) {
     if (!state.settings.hoverOriginal || !state.applied.length || state.blocked) return;
-    if (state.ui && event.target === state.ui.host) return;
+    const rawTarget = event.composedPath?.()[0] || event.target;
+    if (state.ui && (rawTarget === state.ui.host || event.target === state.ui.host)) return;
     if (state.ui && !state.ui.panel.hidden) return; // 划词面板打开时不叠原文浮层
 
-    const found = findOriginalForTarget(event.target);
+    const found = findOriginalForTarget(rawTarget);
     if (!found) {
       if (hoverTarget) hideOrigTip();
       return;

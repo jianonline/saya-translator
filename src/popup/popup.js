@@ -12,12 +12,14 @@ import {
   describeActiveModel,
 } from '../shared/model-config.js';
 import { isRoutingActive } from '../shared/routing.js';
+import { matchAnySite, normalizeRules, normalizePattern } from '../shared/rules.js';
 import { t, localizeDom } from '../shared/i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
 let settings = null;
 let activeTab = null;
+let activeHost = '';
 let pageStatus = null;
 let toastTimer = null;
 
@@ -163,6 +165,63 @@ function flash(button, text) {
 /* 启动                                                                */
 /* ------------------------------------------------------------------ */
 
+function renderSiteRules() {
+  const bar = $('siteRules');
+  if (!bar) return;
+  if (!activeHost || !/^https?:/i.test(activeTab?.url || '')) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const rules = settings.rules || {};
+  const isBlocked = matchAnySite(rules.blockSites, activeTab.url);
+  const isAuto = matchAnySite(rules.autoSites, activeTab.url);
+
+  const autoBtn = $('toggleAutoSite');
+  const blockBtn = $('toggleBlockSite');
+  if (autoBtn) {
+    autoBtn.classList.toggle('active', isAuto);
+    autoBtn.textContent = isAuto ? t('pSiteAutoOn') : t('pSiteAuto');
+  }
+  if (blockBtn) {
+    blockBtn.classList.toggle('active', isBlocked);
+    blockBtn.textContent = isBlocked ? t('pSiteBlockOn') : t('pSiteBlock');
+  }
+}
+
+async function toggleSiteRule(kind) {
+  if (!activeHost || !activeTab?.url) return;
+  const current = await loadSettings();
+  const rules = normalizeRules(current.rules);
+  const hostLower = activeHost.toLowerCase();
+  const removeMatch = (list) => list.filter((p) => {
+    const norm = normalizePattern(p);
+    return norm !== hostLower && !matchAnySite([p], activeTab.url);
+  });
+
+  if (kind === 'block') {
+    const wasBlocked = matchAnySite(rules.blockSites, activeTab.url);
+    rules.blockSites = wasBlocked ? removeMatch(rules.blockSites) : [...rules.blockSites, hostLower];
+    if (!wasBlocked) rules.autoSites = removeMatch(rules.autoSites);
+    await patchSettings({ rules });
+    pageStatus = { ...(pageStatus || {}), blocked: !wasBlocked };
+    if (!wasBlocked) pageStatus.translated = 0;
+    showToast(wasBlocked ? t('pSiteBlockRemoved', [hostLower]) : t('pSiteBlockAdded', [hostLower]));
+  } else {
+    const wasAuto = matchAnySite(rules.autoSites, activeTab.url);
+    rules.autoSites = wasAuto ? removeMatch(rules.autoSites) : [...rules.autoSites, hostLower];
+    if (!wasAuto) {
+      rules.blockSites = removeMatch(rules.blockSites);
+      if (pageStatus?.blocked) pageStatus.blocked = false;
+    }
+    await patchSettings({ rules });
+    showToast(wasAuto ? t('pSiteAutoRemoved', [hostLower]) : t('pSiteAutoAdded', [hostLower]));
+  }
+
+  renderSiteRules();
+  renderStatus();
+}
+
 async function init() {
   settings = await loadSettings();
 
@@ -187,7 +246,8 @@ async function init() {
   activeTab = tab;
   if (tab?.url) {
     try {
-      $('host').textContent = new URL(tab.url).hostname;
+      activeHost = new URL(tab.url).hostname;
+      $('host').textContent = activeHost;
     } catch {
       $('host').textContent = tab.url.slice(0, 40);
     }
@@ -200,6 +260,7 @@ async function init() {
       /* 页面未注入或不支持，保持默认就绪状态 */
     }
   }
+  renderSiteRules();
 
   // —— 模型快速切换 ——
   $('modelSelect').addEventListener('change', async (event) => {
@@ -231,6 +292,14 @@ async function init() {
     } catch {
       flash($('restorePage'), t('pUnsupported'));
     }
+  });
+
+  $('toggleAutoSite')?.addEventListener('click', () => {
+    toggleSiteRule('auto').catch((err) => console.warn('[popup] 更新站点规则失败', err));
+  });
+
+  $('toggleBlockSite')?.addEventListener('click', () => {
+    toggleSiteRule('block').catch((err) => console.warn('[popup] 更新站点规则失败', err));
   });
 
   $('autoBubble').addEventListener('change', (event) => {
@@ -275,6 +344,7 @@ async function init() {
   // 静态文案本地化后，把动态区域再渲染一次，避免被 data-i18n 的占位文案盖住
   localizeDom();
   renderModelSelect();
+  renderSiteRules();
   renderStatus();
   renderImageHint();
 }

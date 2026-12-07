@@ -1072,5 +1072,33 @@
   },
   "oHoverOriginal": {
     "message": "Show original text on hover in Replace mode"
+  },
+  "pSiteAuto": {
+    "message": "Auto-translate site"
+  },
+  "pSiteAutoOn": {
+    "message": "Auto-translating site"
+  },
+  "pSiteBlock": {
+    "message": "Disable on site"
+  },
+  "pSiteBlockOn": {
+    "message": "Disabled on site"
+  },
+  "pSiteAutoAdded": {
+    "message": "Auto-translate enabled for $HOST$",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "pSiteAutoRemoved": {
+    "message": "Auto-translate removed for $HOST$",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "pSiteBlockAdded": {
+    "message": "Disabled on $HOST$",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "pSiteBlockRemoved": {
+    "message": "Re-enabled on $HOST$",
+    "placeholders": { "host": { "content": "$1" } }
   }
 }

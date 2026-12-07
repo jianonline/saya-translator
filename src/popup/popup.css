@@ -313,6 +313,38 @@ input[type="checkbox"]:checked::after {
   transform: translate(-50%, 0);
 }
 
+.site-rules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 2px 14px 6px;
+}
+.site-rules[hidden] { display: none; }
+.pill {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #faf9ff;
+  color: #555a73;
+  font: 500 11.5px/1.2 inherit;
+  padding: 6px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.pill:hover { background: #f0eefc; color: #4a3fc0; }
+.pill.active {
+  background: #ede9fe;
+  border-color: rgba(124, 92, 255, 0.45);
+  color: #5b47d6;
+}
+.pill.danger.active {
+  background: #fdecec;
+  border-color: rgba(209, 67, 67, 0.4);
+  color: #c53030;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --text: #e8eaf2;
@@ -320,6 +352,11 @@ input[type="checkbox"]:checked::after {
     --line: rgba(255, 255, 255, 0.08);
     --bg: #181a24;
   }
+
+  .pill { background: #222534; color: #b7bcd4; }
+  .pill:hover { background: #2a2e42; color: #d6d2ff; }
+  .pill.active { background: #2f2a52; border-color: rgba(169, 156, 255, 0.45); color: #c4bcff; }
+  .pill.danger.active { background: #3b2024; border-color: rgba(240, 110, 110, 0.45); color: #ff9c9c; }
 
   .head {
     background: linear-gradient(180deg, #212334, #181a24);

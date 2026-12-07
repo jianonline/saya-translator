@@ -2,6 +2,20 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.11 · 2026-12-06
+
+### 中文（Chinese）
+
+- **Popup 新增当前站点一键规则开关**：在弹窗操作区下方新增「自动翻译本站」与「禁用本站」快捷切换按钮，点击即自动更新 `autoSites` / `blockSites`（互斥处理）并在当前标签页即时生效，无需跳转设置页手动填写域名。
+- **修复悬浮原文对照在 Shadow DOM 中不触发的问题**：`onHoverMouseOver` 改用 `event.composedPath()[0]` 并支持跨 Shadow DOM 宿主向上查找原文；对超过 600 字的超长原文优雅截断省略，避免视觉硬切。
+- **修复图片底板不透明度未实时生效与越界问题**：设置页调整 `imageOverlayOpacity` 时实时更新当前页已渲染的译文底板，并对导入配置中的不透明度值做 `[0.3, 1]` 范围约束。
+
+### English
+
+- **One-click site rules in Popup**: added "Auto-translate site" and "Disable on site" toggle pills directly in the Popup (mutually exclusive), updating `autoSites` / `blockSites` and taking effect immediately on the active tab.
+- **Fix hover-to-peek original text inside Shadow DOM**: `onHoverMouseOver` now inspects `event.composedPath()[0]` and traverses across Shadow DOM host boundaries; long original paragraphs (>600 chars) truncate cleanly with an ellipsis.
+- **Live image overlay opacity updates & clamping**: changing `imageOverlayOpacity` now updates existing image overlays live, and imported values are clamped to `[0.3, 1]`.
+
 ## v1.0.10 · 2026-12-06
 
 ### 中文（Chinese）

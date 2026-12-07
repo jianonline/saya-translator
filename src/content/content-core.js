@@ -95,7 +95,8 @@
     state.settings.imageMaxPerPage = Math.max(1, Number(settings.imageMaxPerPage) || 12);
     state.settings.imageMinSide = Math.max(16, Number(settings.imageMinSide) || 80);
     const opacity = Number(settings.imageOverlayOpacity);
-    state.settings.imageOverlayOpacity = Number.isFinite(opacity) ? opacity : 0.92;
+    state.settings.imageOverlayOpacity = Number.isFinite(opacity) ? Math.min(1, Math.max(0.3, opacity)) : 0.92;
+    S.updateImageOverlayOpacity?.();
     if (!state.settings.hoverOriginal) S.hideOrigTip?.();
     if (!state.settings.dynamicTranslate) {
       S.stopDynamicObserver?.();

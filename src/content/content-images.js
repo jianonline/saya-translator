@@ -396,7 +396,17 @@
     }
   }
 
+  function updateImageOverlayOpacity() {
+    const val = String(state.settings.imageOverlayOpacity);
+    for (const entry of state.imageOverlays) {
+      for (const { node } of entry.items) {
+        if (node?.isConnected) node.style.opacity = val;
+      }
+    }
+  }
+
   // 暴露给其他模块
   S.translateImages = translateImages;
   S.clearImageOverlays = clearImageOverlays;
+  S.updateImageOverlayOpacity = updateImageOverlayOpacity;
 })();
