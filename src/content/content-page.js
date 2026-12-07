@@ -322,6 +322,7 @@
               const lead = /^\s/.test(original) ? ' ' : '';
               const trail = /\s$/.test(original) ? ' ' : '';
               textNode.nodeValue = lead + text + trail;
+              el.__sayaOriginalText = unit.text;
               state.applied.push({ kind: 'block-text', mode: 'replace', el, node: textNode, original });
             } else {
               // 含多个行内子元素时用 DocumentFragment 暂存原始子节点，还原时可无损保留事件监听
@@ -332,6 +333,7 @@
               span.setAttribute('translate', 'no');
               if (model) span.dataset.sayaModel = model;
               span.textContent = text;
+              span.__sayaOriginalText = unit.text;
               el.appendChild(span);
               state.applied.push({ kind: 'block', mode: 'replace', el, span, originalFragment });
             }
@@ -367,6 +369,7 @@
             const original = node.nodeValue || '';
             const lead = /^\s/.test(original) ? ' ' : '';
             const trail = /\s$/.test(original) ? ' ' : '';
+            node.__sayaOriginalText = unit.text;
             state.applied.push({ kind: 'text', mode: 'replace', node, original });
             node.nodeValue = lead + text + trail;
           } else {
@@ -688,6 +691,7 @@
     if (state.pageRequestId != null) abortRequest(state.pageRequestId);
     if (state.imageRequestId != null) abortRequest(state.imageRequestId);
     clearImageOverlays();
+    S.hideOrigTip?.();
     state.busy = false;
 
     for (const unit of state.nodes) {
@@ -699,7 +703,10 @@
       try {
         if (item.kind === 'block-text') {
           if (item.node?.isConnected) item.node.nodeValue = item.original;
-          if (item.el) delete item.el.__sayaApplied;
+          if (item.el) {
+            delete item.el.__sayaApplied;
+            delete item.el.__sayaOriginalText;
+          }
         } else if (item.kind === 'block') {
           if (item.mode === 'replace') {
             if (item.el?.isConnected) {
@@ -719,6 +726,7 @@
             delete item.el.__sayaApplied;
             delete item.el.__sayaSourceText;
             delete item.el.__sayaSpan;
+            delete item.el.__sayaOriginalText;
           }
         } else {
           if (item.mode === 'replace') {
@@ -726,7 +734,10 @@
           } else if (item.span?.isConnected && item.span.parentNode) {
             item.span.parentNode.removeChild(item.span);
           }
-          if (item.node) delete item.node.__sayaApplied;
+          if (item.node) {
+            delete item.node.__sayaApplied;
+            delete item.node.__sayaOriginalText;
+          }
         }
       } catch {
         /* 节点已被页面框架移除 */
@@ -948,11 +959,17 @@
     if (listenersBound) return;
     listenersBound = true;
     document.addEventListener('mouseup', onMouseUp, true);
-    document.addEventListener('mousedown', onMouseDown, true);
+    document.addEventListener('mousedown', (e) => {
+      S.hideOrigTip?.();
+      onMouseDown(e);
+    }, true);
+    document.addEventListener('mouseover', (e) => S.onHoverMouseOver?.(e), true);
+    document.addEventListener('mouseout', (e) => S.onHoverMouseOut?.(e), true);
     document.addEventListener('keydown', (e) => {
       if (state.blocked) return;
       if (e.key === 'Escape') {
         hideBubble();
+        S.hideOrigTip?.();
         if (state.ui && !state.ui.panel.hidden) {
           state.ui.panel.hidden = true;
           abortRequest(state.selectionRequestId);
@@ -976,7 +993,10 @@
         }
       }
     }, true);
-    window.addEventListener('scroll', hideBubble, true);
+    window.addEventListener('scroll', () => {
+      hideBubble();
+      S.hideOrigTip?.();
+    }, true);
   }
 
   /** 设置页修改站点规则后，已打开标签页即时响应禁用/解除禁用状态 */

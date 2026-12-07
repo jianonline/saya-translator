@@ -304,7 +304,7 @@ git push origin v1.0.0
 - [x] i18n：中英文界面
 - [x] MutationObserver + IntersectionObserver 自动翻译动态加载内容
 - [x] 输入框 / 评论框内 `Alt+Enter` 翻译
-- [ ] 悬浮原文对照（鼠标悬停显示原文）
+- [x] 悬浮原文对照（直接替换模式下鼠标悬停显示原文）
 - [x] 按段落长度自动路由模型（短段落用轻量快模型、长段落用高质量模型）
 - [ ] PDF / 字幕（YouTube）翻译
 

@@ -295,7 +295,7 @@ The workflow verifies that the tag matches `manifest.json`, runs both verificati
 - [x] i18n: English & Simplified Chinese UI
 - [x] MutationObserver + IntersectionObserver for dynamically loaded content
 - [x] `Alt+Enter` translation inside input/comment boxes
-- [ ] Hover to peek original text
+- [x] Hover to peek original text (Replace mode)
 - [x] Automatic model routing by paragraph length
 - [ ] PDF & video subtitle (YouTube) translation
 

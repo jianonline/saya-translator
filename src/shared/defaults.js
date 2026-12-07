@@ -54,6 +54,7 @@ export const DEFAULT_SETTINGS = {
   targetLang: '简体中文',
   sourceLang: '自动识别',
   displayMode: 'bilingual', // bilingual=双语对照 | replace=直接替换
+  hoverOriginal: true,      // 直接替换模式下鼠标悬停显示原文对照
   autoBubble: true,         // 划词后自动出现「译」气泡
   inputTranslate: true,     // 输入框 / 评论框内按 Alt+Enter 翻译
   inputTargetLang: 'English', // 输入框翻译目标语言（空字符串表示跟随目标语言）

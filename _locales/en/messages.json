@@ -1066,5 +1066,11 @@
   },
   "cPanelRetry": {
     "message": "Retry"
+  },
+  "cOrigLabel": {
+    "message": "Original"
+  },
+  "oHoverOriginal": {
+    "message": "Show original text on hover in Replace mode"
   }
 }

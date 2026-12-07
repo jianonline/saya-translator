@@ -1066,5 +1066,11 @@
   },
   "cPanelRetry": {
     "message": "重译"
+  },
+  "cOrigLabel": {
+    "message": "原文"
+  },
+  "oHoverOriginal": {
+    "message": "直接替换模式下鼠标悬停显示原文对照"
   }
 }

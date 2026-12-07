@@ -154,6 +154,34 @@
         }
         .toast.error { background: rgba(180, 40, 40, .95); }
 
+        .orig-tip {
+          position: fixed;
+          max-width: min(420px, calc(100vw - 24px));
+          max-height: 220px;
+          overflow: hidden;
+          padding: 8px 11px;
+          border-radius: 10px;
+          background: rgba(255, 255, 255, .97);
+          color: #1f2336;
+          border: 1px solid rgba(91, 71, 214, .22);
+          box-shadow: 0 12px 30px rgba(20, 20, 60, .18);
+          font: 400 12.5px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+          pointer-events: none;
+          white-space: pre-wrap;
+          word-break: break-word;
+        }
+        .orig-tip-label {
+          display: inline-block;
+          margin-right: 6px;
+          padding: 0 5px;
+          border-radius: 4px;
+          background: #f1eefe;
+          color: #5b47d6;
+          font-size: 10.5px;
+          font-weight: 600;
+          vertical-align: 1px;
+        }
+
         @media (prefers-color-scheme: dark) {
           .panel { background: #1d1f2b; color: #e8eaf2; border-color: rgba(255,255,255,.08); }
           .panel-head { background: linear-gradient(180deg, #242636, #1d1f2b); border-bottom-color: rgba(255,255,255,.07); }
@@ -163,6 +191,8 @@
           .panel-lang option { background: #242636; color: #e8eaf2; }
           .panel-title { color: #a99cff; }
           .icon-btn:hover, .link-btn:hover:not(:disabled) { background: #2a2c3d; }
+          .orig-tip { background: rgba(29, 31, 43, .97); color: #e8eaf2; border-color: rgba(169, 156, 255, .28); }
+          .orig-tip-label { background: #2f2a52; color: #b9b2ff; }
         }
       </style>
 
@@ -184,6 +214,8 @@
         </div>
       </div>
 
+      <div class="orig-tip" hidden><span class="orig-tip-label">${t('cOrigLabel')}</span><span class="js-orig-text"></span></div>
+
       <div class="toast" hidden></div>
     `;
 
@@ -199,6 +231,8 @@
       copyBtn: shadow.querySelector('.js-copy'),
       retryBtn: shadow.querySelector('.js-retry'),
       hint: shadow.querySelector('.js-hint'),
+      origTip: shadow.querySelector('.orig-tip'),
+      origText: shadow.querySelector('.js-orig-text'),
       toast: shadow.querySelector('.toast'),
     };
 
@@ -680,9 +714,97 @@
     }
   }
 
+  /* ================================================================== */
+  /* 直接替换模式：鼠标悬停显示原文对照                                   */
+  /* ================================================================== */
+
+  let hoverTimer = null;
+  let hoverTarget = null;
+
+  function hideOrigTip() {
+    clearTimeout(hoverTimer);
+    hoverTimer = null;
+    hoverTarget = null;
+    if (state.ui?.origTip) state.ui.origTip.hidden = true;
+  }
+
+  /** 从命中元素向上查找带 __sayaOriginalText 的替换块，或聚合其直接替换文本节点的原文 */
+  function findOriginalForTarget(raw) {
+    let el = raw?.nodeType === Node.ELEMENT_NODE ? raw : raw?.parentElement;
+    let steps = 0;
+    while (el && el !== document.body && el !== document.documentElement && steps < 6) {
+      if (el.__sayaOriginalText) return { el, text: el.__sayaOriginalText };
+      let parts = null;
+      for (const child of el.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE && child.__sayaOriginalText) {
+          if (!parts) parts = [];
+          parts.push(child.__sayaOriginalText);
+        }
+      }
+      if (parts?.length) return { el, text: parts.join(' ') };
+      el = el.parentElement;
+      steps++;
+    }
+    return null;
+  }
+
+  function showOrigTip(el, text) {
+    if (!el?.isConnected || !text) return;
+    const ui = ensureUI();
+    ui.origText.textContent = text;
+    ui.origTip.hidden = false;
+
+    const rect = el.getBoundingClientRect();
+    const tipRect = ui.origTip.getBoundingClientRect();
+    const width = tipRect.width || Math.min(420, window.innerWidth - 24);
+    const height = tipRect.height || 64;
+
+    const left = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - width - 12));
+    const above = rect.top - height - 8;
+    const top = above >= 10
+      ? above
+      : Math.min(rect.bottom + 8, Math.max(10, window.innerHeight - height - 10));
+
+    ui.origTip.style.left = `${left}px`;
+    ui.origTip.style.top = `${top}px`;
+  }
+
+  function onHoverMouseOver(event) {
+    if (!state.settings.hoverOriginal || !state.applied.length || state.blocked) return;
+    if (state.ui && event.target === state.ui.host) return;
+    if (state.ui && !state.ui.panel.hidden) return; // 划词面板打开时不叠原文浮层
+
+    const found = findOriginalForTarget(event.target);
+    if (!found) {
+      if (hoverTarget) hideOrigTip();
+      return;
+    }
+    if (found.el === hoverTarget) return;
+
+    clearTimeout(hoverTimer);
+    hoverTarget = found.el;
+    const { el, text } = found;
+    hoverTimer = setTimeout(() => {
+      hoverTimer = null;
+      if (hoverTarget === el && state.settings.hoverOriginal && !state.blocked) {
+        showOrigTip(el, text);
+      }
+    }, 280);
+  }
+
+  function onHoverMouseOut(event) {
+    if (!hoverTarget) return;
+    const related = event.relatedTarget;
+    if (related && hoverTarget.contains?.(related)) return;
+    hideOrigTip();
+  }
+
   // 暴露给其他模块
   S.ensureUI = ensureUI;
   S.hideBubble = hideBubble;
+  S.hideOrigTip = hideOrigTip;
+  S.onHoverMouseOver = onHoverMouseOver;
+  S.onHoverMouseOut = onHoverMouseOut;
   S.toast = toast;
   S.translateSelection = translateSelection;
   S.onMouseUp = onMouseUp;

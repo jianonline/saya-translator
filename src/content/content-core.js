@@ -64,6 +64,7 @@
     settings: {
       autoBubble: true,
       dynamicTranslate: true,
+      hoverOriginal: true,
       inputTranslate: true,
       inputTargetLang: 'English',
       displayMode: 'bilingual',
@@ -85,6 +86,7 @@
   function applySharedSettings(settings) {
     state.settings.autoBubble = settings.autoBubble !== false;
     state.settings.dynamicTranslate = settings.dynamicTranslate !== false;
+    state.settings.hoverOriginal = settings.hoverOriginal !== false;
     state.settings.inputTranslate = settings.inputTranslate !== false;
     state.settings.inputTargetLang = typeof settings.inputTargetLang === 'string' ? settings.inputTargetLang : 'English';
     state.settings.displayMode = settings.displayMode === 'replace' ? 'replace' : 'bilingual';
@@ -94,6 +96,7 @@
     state.settings.imageMinSide = Math.max(16, Number(settings.imageMinSide) || 80);
     const opacity = Number(settings.imageOverlayOpacity);
     state.settings.imageOverlayOpacity = Number.isFinite(opacity) ? opacity : 0.92;
+    if (!state.settings.hoverOriginal) S.hideOrigTip?.();
     if (!state.settings.dynamicTranslate) {
       S.stopDynamicObserver?.();
     } else if (state.pageActive && !state.blocked) {

@@ -45,7 +45,7 @@ const PROVIDER_PRESETS = {
 const SIMPLE_TEXT_IDS = ['glossary', 'extraPrompt'];
 const SIMPLE_NUMBER_IDS = ['temperature', 'timeoutMs', 'chunkSize', 'concurrency', 'imageMaxPerPage', 'imageMinSide', 'imageOverlayOpacity'];
 const SIMPLE_SELECT_IDS = ['sourceLang', 'targetLang', 'displayMode', 'inputTargetLang'];
-const SIMPLE_CHECK_IDS = ['stream', 'autoBubble', 'dynamicTranslate', 'inputTranslate', 'cacheEnabled', 'imageTranslate'];
+const SIMPLE_CHECK_IDS = ['stream', 'autoBubble', 'hoverOriginal', 'dynamicTranslate', 'inputTranslate', 'cacheEnabled', 'imageTranslate'];
 
 /** 整个设置对象（已迁移）；页面里所有渲染都从它读 */
 let settings = null;

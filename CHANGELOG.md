@@ -2,6 +2,20 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.10 · 2026-12-06
+
+### 中文（Chinese）
+
+- **新增悬浮原文对照（直接替换模式）**：在直接替换（`replace`）模式下，鼠标悬停在已翻译段落或词句上约 280ms 即可弹出轻量 Shadow DOM 浮层查看原文（自动适配深色模式与视口边界），移动离开、滚动、点击或按 `Esc` 自动收起；还原整页时同步清理所有原文标记。
+- **新增设置项与云端同步支持**：设置页「翻译行为」新增「直接替换模式下鼠标悬停显示原文对照」开关（默认开启），并同步纳入 JSON 导入/导出与 Chrome Sync / WebDAV 同步字段。
+- **同步中英文 README**：更新特性列表、设置项参考表与 Roadmap（标记悬浮原文对照已完成）。
+
+### English
+
+- **Hover to peek original text (Replace mode)**: in `replace` mode, hovering over any translated block or text node for ~280ms displays a lightweight Shadow DOM tooltip with the original text (dark-mode and viewport-clamped); hides cleanly on mouseout, scroll, click, `Esc`, or page restore.
+- **Settings & sync integration**: added the "Show original text on hover in Replace mode" toggle (enabled by default) in Settings and included `hoverOriginal` in JSON export/import and Chrome Sync / WebDAV.
+- **Updated READMEs**: documented hover-to-peek original text in features, settings reference, and Roadmap.
+
 ## v1.0.9 · 2026-12-06
 
 ### 中文（Chinese）
