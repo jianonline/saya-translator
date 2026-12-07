@@ -1383,5 +1383,8 @@
   "pdfExportFiltered": {
     "message": "导出筛选结果（$N$）",
     "placeholders": { "n": { "content": "$1" } }
+  },
+  "cPanelCopyTitle": {
+    "message": "复制译文（Alt+点击复制原文+译文）"
   }
 }

@@ -1383,5 +1383,8 @@
   "pdfExportFiltered": {
     "message": "Export filtered ($N$)",
     "placeholders": { "n": { "content": "$1" } }
+  },
+  "cPanelCopyTitle": {
+    "message": "Copy translation (Alt+click to copy original + translation)"
   }
 }

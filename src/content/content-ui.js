@@ -207,7 +207,7 @@
         </div>
         <div class="panel-body"></div>
         <div class="panel-foot">
-          <button class="link-btn js-copy">${t('cPanelCopy')}</button>
+          <button class="link-btn js-copy" title="${t('cPanelCopyTitle')}">${t('cPanelCopy')}</button>
           <button class="link-btn js-retry">${t('cPanelRetry')}</button>
           <span class="spacer"></span>
           <span class="js-hint"></span>
@@ -293,10 +293,11 @@
       }
     });
 
-    ui.copyBtn.addEventListener('click', async () => {
+    ui.copyBtn.addEventListener('click', async (e) => {
       if (ui.panelBody.classList.contains('loading') || ui.panelBody.classList.contains('error')) return;
-      const text = ui.panelBody.textContent || '';
-      if (!text) return;
+      const dst = ui.panelBody.textContent || '';
+      if (!dst) return;
+      const text = e.altKey && lastSelectionText ? `${lastSelectionText}\n\n${dst}` : dst;
       try {
         await navigator.clipboard.writeText(text);
         setHint(t('cCopied'));
@@ -766,6 +767,7 @@
   function showOrigTip(el, text) {
     if (!el?.isConnected || !text) return;
     const ui = ensureUI();
+    syncHostMount(ui);
     ui.origText.textContent = text.length > 600 ? `${text.slice(0, 600)}…` : text;
     ui.origTip.hidden = false;
 

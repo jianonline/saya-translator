@@ -143,7 +143,7 @@ function updateButtons() {
     exportBtn.disabled = !hasParas;
     exportBtn.textContent = t('pdfExportMd');
   }
-  if (printBtn) printBtn.disabled = !hasParas;
+  if (printBtn) printBtn.disabled = filtering ? visible.length === 0 : !hasParas;
 }
 
 /* ------------------------------------------------------------------ */

@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.31 · 2026-12-07
+
+### 中文（Chinese）
+
+- **PDF 打印自动跳过被折叠的页眉/页脚并联动按钮状态**（`src/pdf/pdf.css`、`src/pdf/pdf.js`）：
+  - 在 `@media print` 下增加 `.doc.skip-noise .para-row.is-noise` 隐藏规则，勾选「跳过页眉/页脚」后打印或另存为 PDF 同样自动剔除重复页眉页脚；筛选命中 0 条时同步禁用打印按钮。
+- **划词面板支持 `Alt+点击` 复制双语对照**（`src/content/content-ui.js`、`_locales`）：
+  - 左键点击「复制」保持仅复制译文，按住 `Alt+点击` 可一键复制「原文 + 译文」双语内容。
+- **全屏模式下悬浮原文对照挂载同步**（`src/content/content-ui.js`）：
+  - `showOrigTip()` 同步调用 `syncHostMount(ui)`，确保全屏态直接替换模式下鼠标悬停原文提示同样不被全屏层遮挡。
+
+### English
+
+- **Omit skipped headers/footers in PDF print & sync print button state** (`src/pdf/pdf.css`, `src/pdf/pdf.js`):
+  - Added `.doc.skip-noise .para-row.is-noise { display: none !important; }` inside `@media print` so printing or saving as PDF omits skipped headers/footers cleanly, and disables the print button when filters match zero rows.
+- **`Alt+click` Copy in selection panel for bilingual text** (`src/content/content-ui.js`, `_locales`):
+  - Normal click copies the translation as before; `Alt+click` copies both original text and translation (`original\n\ntranslation`).
+- **Fullscreen mount sync for hover-to-peek original tooltip** (`src/content/content-ui.js`):
+  - `showOrigTip()` now calls `syncHostMount(ui)` so hover-original tooltips remain visible above `document.fullscreenElement` in Replace mode.
+
 ## v1.0.30 · 2026-12-07
 
 ### 中文（Chinese）

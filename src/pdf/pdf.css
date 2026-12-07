@@ -699,6 +699,10 @@ body.layout-side .stage {
     border: 0 !important;
   }
 
+  .doc.skip-noise .para-row.is-noise {
+    display: none !important;
+  }
+
   .para-src {
     padding-right: 0 !important;
     color: #111111 !important;
