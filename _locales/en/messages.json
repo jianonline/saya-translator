@@ -1379,5 +1379,9 @@
   },
   "oResetDefaultsDone": {
     "message": "Defaults restored"
+  },
+  "pdfExportFiltered": {
+    "message": "Export filtered ($N$)",
+    "placeholders": { "n": { "content": "$1" } }
   }
 }

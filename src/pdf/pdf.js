@@ -118,13 +118,14 @@ function updateButtons() {
   const translateBtn = $('translateAll');
   const exportBtn = $('exportMd');
   const printBtn = $('printPdf');
+  const filtering = hasParas && isFilterActive();
+  const visible = filtering ? getVisibleEligibleItems() : null;
 
   if (isTranslating) {
     translateBtn.disabled = false;
     translateBtn.classList.add('danger');
     translateBtn.textContent = t('pdfStop');
-  } else if (hasParas && isFilterActive()) {
-    const visible = getVisibleEligibleItems();
+  } else if (filtering) {
     translateBtn.disabled = visible.length === 0;
     translateBtn.classList.remove('danger');
     translateBtn.textContent = t('pdfTranslateFiltered', [String(visible.length)]);
@@ -135,7 +136,13 @@ function updateButtons() {
     const translated = eligible.filter((p) => p.translation).length;
     translateBtn.textContent = translated > 0 ? t('pdfRetranslateAll') : t('pdfTranslateAll');
   }
-  exportBtn.disabled = !hasParas;
+  if (filtering) {
+    exportBtn.disabled = visible.length === 0;
+    exportBtn.textContent = t('pdfExportFiltered', [String(visible.length)]);
+  } else {
+    exportBtn.disabled = !hasParas;
+    exportBtn.textContent = t('pdfExportMd');
+  }
   if (printBtn) printBtn.disabled = !hasParas;
 }
 
@@ -740,7 +747,8 @@ function downloadMarkdown(items, heading, filename) {
 function exportMarkdown() {
   if (!docState?.paragraphs?.length) return;
   const baseName = docState.title.replace(/\.pdf$/i, '') || 'document';
-  downloadMarkdown(filterEligibleItems(docState.paragraphs), docState.title, `${baseName}.saya.md`);
+  const items = isFilterActive() ? getVisibleEligibleItems() : filterEligibleItems(docState.paragraphs);
+  downloadMarkdown(items, docState.title, `${baseName}.saya.md`);
 }
 
 /** 安全高亮关键词（纯 DOM 文本节点拼接，避免 innerHTML 风险） */

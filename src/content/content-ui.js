@@ -326,8 +326,16 @@
     if (state.ui) state.ui.hint.textContent = text;
   }
 
+  function syncHostMount(ui) {
+    const mountTarget = document.fullscreenElement || document.documentElement;
+    if (mountTarget && ui.host.parentNode !== mountTarget) {
+      mountTarget.appendChild(ui.host);
+    }
+  }
+
   function showBubble(rect) {
     const ui = ensureUI();
+    syncHostMount(ui);
     ui.bubble.hidden = false;
     const top = rect.top > 52 ? rect.top - 44 : rect.bottom + 8;
     const left = Math.min(Math.max(8, rect.left + rect.width / 2 - 19), window.innerWidth - 48);
@@ -370,11 +378,13 @@
 
   function openPanel({ loading = false, text = '', error = '', preservePosition = false, targetLang = '' } = {}) {
     const ui = ensureUI();
+    syncHostMount(ui);
     const wasVisible = !ui.panel.hidden;
     ui.panel.hidden = false;
     syncPanelLangSelect(targetLang || state.settings.targetLang);
     ui.panelBody.className = 'panel-body' + (loading ? ' loading' : error ? ' error' : '');
     ui.panelBody.textContent = error || text || (loading ? t('cLoading') : '');
+    if (loading) ui.panelBody.scrollTop = 0;
     setPanelActionsDisabled(loading);
     if (!preservePosition || !wasVisible) positionPanel(state.lastRect);
   }
@@ -382,10 +392,7 @@
   let toastTimer = null;
   function toast(message, isError = false) {
     const ui = ensureUI();
-    const mountTarget = document.fullscreenElement || document.documentElement;
-    if (mountTarget && ui.host.parentNode !== mountTarget) {
-      mountTarget.appendChild(ui.host);
-    }
+    syncHostMount(ui);
     ui.toast.hidden = false;
     ui.toast.className = 'toast' + (isError ? ' error' : '');
     ui.toast.textContent = message;

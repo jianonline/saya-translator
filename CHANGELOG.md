@@ -2,6 +2,26 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.30 · 2026-12-07
+
+### 中文（Chinese）
+
+- **PDF 阅读器支持按筛选结果导出 Markdown**（`src/pdf/pdf.js`、`_locales`）：
+  - 当关键词搜索或「仅看已译 / 仅看未译」筛选激活时，「导出 Markdown」按钮自动切换为「导出筛选结果（N）」，仅导出当前筛选命中的有效段落，长论文分阶段导出不再夹杂未译段落。
+- **设置页「恢复默认设置」联动刷新缓存与状态提示**（`src/options/options.js`）：
+  - 恢复默认设置后自动清理旧连接测试与缓存操作提示，并重新查询刷新当前缓存占用统计。
+- **全屏模式下划词气泡与面板自愈与滚动复位**（`src/content/content-ui.js`）：
+  - 抽离 `syncHostMount()`，让划词气泡与译文面板在全屏态下同样自动挂载到 `document.fullscreenElement` 之上；重新发起划词或重译时自动将面板正文滚动条归零。
+
+### English
+
+- **Export filtered results in PDF Reader** (`src/pdf/pdf.js`, `_locales`):
+  - When keyword search or status filters ("Translated" / "Untranslated") are active, "Export Markdown" switches to "Export filtered (N)" and exports only matching eligible paragraphs.
+- **Refresh cache stats & clear stale results on "Reset defaults"** (`src/options/options.js`):
+  - Clears stale connection-test and cache status messages and refreshes live cache usage stats after resetting defaults.
+- **Fullscreen mount sync & scroll reset for selection bubble/panel** (`src/content/content-ui.js`):
+  - Extracted `syncHostMount()` so selection bubbles and panels mount cleanly above `document.fullscreenElement`, and resets panel body scroll position on new loading requests.
+
 ## v1.0.29 · 2026-12-07
 
 ### 中文（Chinese）

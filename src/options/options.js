@@ -1137,6 +1137,15 @@ function bind() {
       imageModelId: models.some((m) => m.id === imageModelId && m.vision) ? imageModelId : '',
     });
     rerenderAll();
+    if ($('testResult')) {
+      $('testResult').textContent = '';
+      $('testResult').className = 'result';
+    }
+    if ($('cacheResult')) {
+      $('cacheResult').textContent = '';
+      $('cacheResult').className = 'result';
+    }
+    refreshCacheInfo();
     const tip = $('savedTip');
     if (tip) {
       tip.textContent = t('oResetDefaultsDone');

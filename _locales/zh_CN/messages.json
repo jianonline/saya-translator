@@ -1379,5 +1379,9 @@
   },
   "oResetDefaultsDone": {
     "message": "已恢复默认设置"
+  },
+  "pdfExportFiltered": {
+    "message": "导出筛选结果（$N$）",
+    "placeholders": { "n": { "content": "$1" } }
   }
 }
