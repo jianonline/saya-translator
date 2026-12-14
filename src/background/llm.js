@@ -179,37 +179,41 @@ async function readSseStream(response, onDelta, onProgress, onActivity) {
       return;
     }
     thinkBuf += delta;
-    if (thinkState === 'start') {
-      const trimmed = thinkBuf.trimStart();
-      if (!trimmed) return;
-      if (/^<think>/i.test(trimmed)) {
-        thinkState = 'in_think';
-        thinkBuf = trimmed.slice(7);
-        emitThinking();
-      } else if ('<think>'.startsWith(trimmed.toLowerCase())) {
-        // 可能是被拆分的 "<thi" 前缀，暂存等下一个分片
-        return;
-      } else {
+    while (thinkBuf) {
+      if (thinkState === 'start') {
+        const trimmed = thinkBuf.trimStart();
+        if (!trimmed) return;
+        if (/^<think>/i.test(trimmed)) {
+          thinkState = 'in_think';
+          thinkBuf = trimmed.slice(7);
+          emitThinking();
+          continue;
+        }
+        if ('<think>'.startsWith(trimmed.toLowerCase())) {
+          // 可能是被拆分的 "<thi" 前缀，暂存等下一个分片
+          return;
+        }
         thinkState = 'body';
         const out = thinkBuf;
         thinkBuf = '';
         emitDelta(out);
         return;
       }
-    }
-    if (thinkState === 'in_think') {
-      const closeMatch = thinkBuf.match(/<\/think>\s*/i);
-      if (closeMatch) {
-        thinkState = 'body';
-        trimBodyLead = true;
-        const after = thinkBuf.slice(closeMatch.index + closeMatch[0].length);
-        thinkBuf = '';
-        if (after) emitDelta(after);
-      } else {
+      if (thinkState === 'in_think') {
+        const closeMatch = thinkBuf.match(/<\/think>\s*/i);
+        if (closeMatch) {
+          // 回到 start 状态以兼容连续多个前导 <think>...</think> 块
+          thinkState = 'start';
+          trimBodyLead = true;
+          thinkBuf = thinkBuf.slice(closeMatch.index + closeMatch[0].length);
+          continue;
+        }
         // 仅保留末尾可能跨越分片边界的 "</think>" 片段，避免思考文本无限占用内存
         if (thinkBuf.length > 16) thinkBuf = thinkBuf.slice(-16);
         emitThinking();
+        return;
       }
+      return;
     }
   };
 

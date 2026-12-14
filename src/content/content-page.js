@@ -311,7 +311,6 @@
         if (unit.kind === 'block') {
           const el = unit.el;
           if (!el || !el.isConnected || el.__sayaApplied) continue;
-          el.__sayaApplied = true;
           delete el.__sayaPending;
 
           if (state.settings.displayMode === 'replace') {
@@ -322,6 +321,7 @@
               const lead = /^\s/.test(original) ? ' ' : '';
               const trail = /\s$/.test(original) ? ' ' : '';
               textNode.nodeValue = lead + text + trail;
+              el.__sayaApplied = true;
               el.__sayaOriginalText = unit.text;
               state.applied.push({ kind: 'block-text', mode: 'replace', el, node: textNode, original });
             } else {
@@ -335,6 +335,7 @@
               span.textContent = text;
               span.__sayaOriginalText = unit.text;
               el.appendChild(span);
+              el.__sayaApplied = true;
               state.applied.push({ kind: 'block', mode: 'replace', el, span, originalFragment });
             }
           } else {
@@ -355,6 +356,7 @@
               }
             }
             el.appendChild(span);
+            el.__sayaApplied = true;
             el.__sayaSourceText = unit.text;
             el.__sayaSpan = span;
             state.applied.push({ kind: 'block', mode: 'bilingual', el, span });
@@ -362,24 +364,26 @@
         } else {
           const node = unit.node;
           if (!node || !node.isConnected || node.__sayaApplied) continue;
-          node.__sayaApplied = true;
           delete node.__sayaPending;
 
           if (state.settings.displayMode === 'replace') {
             const original = node.nodeValue || '';
             const lead = /^\s/.test(original) ? ' ' : '';
             const trail = /\s$/.test(original) ? ' ' : '';
+            node.nodeValue = lead + text + trail;
+            node.__sayaApplied = true;
             node.__sayaOriginalText = unit.text;
             state.applied.push({ kind: 'text', mode: 'replace', node, original });
-            node.nodeValue = lead + text + trail;
           } else {
+            if (!node.parentNode) continue;
             const span = document.createElement('span');
             span.className = 'saya-translation';
             span.setAttribute('translate', 'no');
             if (model) span.dataset.sayaModel = model;
             span.textContent = ' ' + text;
             styleIfInShadow(span, node.parentNode, false);
-            node.parentNode?.insertBefore(span, node.nextSibling);
+            node.parentNode.insertBefore(span, node.nextSibling);
+            node.__sayaApplied = true;
             state.applied.push({ kind: 'text', mode: 'bilingual', node, span });
           }
         }
@@ -1069,7 +1073,7 @@
     // 命中「自动翻译」规则：等页面稍微稳一点再动手，别和站点自己的渲染抢
     if (state.autoTranslate && IS_TOP) {
       setTimeout(() => {
-        if (!state.applied.length && !state.busy) translatePage().catch(() => {});
+        if (!state.blocked && state.autoTranslate && !state.applied.length && !state.busy) translatePage().catch(() => {});
       }, 800);
     }
   }

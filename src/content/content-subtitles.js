@@ -167,8 +167,8 @@
           activeReqId = id;
         },
       });
-      if (myReqId !== null && activeReqId !== null && activeReqId !== myReqId) return;
-      if (activeReqId === myReqId) activeReqId = null;
+      if (activeReqId !== myReqId) return;
+      activeReqId = null;
       const out = String(translated || '').trim();
       if (out) {
         cacheSet(key, out);
@@ -389,20 +389,21 @@
     onCaptionMutation();
   }
 
+  function startMountObserver() {
+    if (mountObserver || isShortsRoute() || !document.body) return;
+    mountObserver = new MutationObserver(() => {
+      if (ensurePlayerUi()) {
+        mountObserver?.disconnect();
+        mountObserver = null;
+      }
+    });
+    mountObserver.observe(document.body, { childList: true, subtree: true });
+  }
+
   async function boot() {
     // 等待设置与站点规则就绪后再挂载，避免禁用站点或关闭字幕开关时首帧误触发请求
     await S.ensureReady?.();
-    if (!ensurePlayerUi()) {
-      mountObserver = new MutationObserver(() => {
-        if (ensurePlayerUi()) {
-          mountObserver?.disconnect();
-          mountObserver = null;
-        }
-      });
-      if (document.body) {
-        mountObserver.observe(document.body, { childList: true, subtree: true });
-      }
-    }
+    if (!ensurePlayerUi()) startMountObserver();
     document.addEventListener('fullscreenchange', () => {
       setTimeout(() => {
         ensurePlayerUi();
@@ -420,7 +421,9 @@
       cancelPendingCue();
       lastCaption = '';
       hideOverlay();
-      setTimeout(() => ensurePlayerUi(), 300);
+      setTimeout(() => {
+        if (!ensurePlayerUi()) startMountObserver();
+      }, 300);
     });
   }
 

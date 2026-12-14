@@ -2,6 +2,42 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.36 · 2026-12-13
+
+### 中文（Chinese）
+
+- **后台流式多段思考块与图片错误边界修复**（`src/background/llm.js`、`src/background/service-worker.js`）：
+  - `readSseStream` 在闭合 `</think>` 后回退至 `start` 状态循环处理，兼容推理模型流式输出多段连续前置 `<think>...</think>` 思考块。
+  - `translate-images` 仅在捕获 `LlmError`（401/403/404）时中止本页其余图片请求，避免非 LLM 异常误伤剩余图片。
+- **内容脚本气泡收起、DOM 异常标记与自动翻译延迟竞态修复**（`src/content/content-core.js`、`src/content/content-page.js`）：
+  - `applySharedSettings` 在关闭 `autoBubble` 时立即调用 `S.hideBubble?.()`，避免已显示的划词气泡滞留页面。
+  - `applyResults` 将 `__sayaApplied = true` 移至 DOM 写入成功之后，防止 SPA 节点变更抛错后节点被永久标记已译却无译文。
+  - `boot()` 的 800ms 自动翻译延迟回调增加 `!state.blocked && state.autoTranslate` 复检，避免延迟窗口内禁用站点后误弹禁用提示。
+- **YouTube 字幕按钮隐藏、取消竞态与 SPA 重挂载修复**（`src/content/content.css`、`src/content/content-subtitles.js`）：
+  - 新增 `.saya-yt-btn[hidden] { display: none !important; }`，修复禁用 YouTube 站点时播放器「译」按钮无法隐藏的问题。
+  - `translateCue` 改为严格校验 `activeReqId !== myReqId`，防止已取消的旧字幕请求并发返回后闪烁渲染；`yt-navigate-finish` 挂载失败时自动重启 `mountObserver`（跳过 Shorts 路由）。
+- **PDF 提取器间接引用解析补全**（`src/shared/pdf-extract.js`）：
+  - 支持解析间接引用形式的 `/Filter`、`/DecodeParms`、`/Encoding /Differences` 与 Form XObject `/Matrix` 数组对象。
+- **PDF 阅读器隐藏状态与左右对照筛选样式修复**（`src/pdf/pdf.css`）：
+  - 将 `.doc[hidden]`、`.para-row[hidden]`、`.page-card[hidden]` 统一提升为 `display: none !important;`，修复空态 `.doc { display: flex }` 与左右对照模式 `.doc.mode-side .para-row { display: grid }` 覆盖 `[hidden]` 导致筛选/搜索无法隐藏不匹配段落的问题。
+
+### English
+
+- **Streaming multi-`<think>` stripping & image fatal-error guard** (`src/background/llm.js`, `src/background/service-worker.js`):
+  - Updated `readSseStream` to loop back to `'start'` after closing `</think>`, stripping multiple consecutive leading `<think>...</think>` blocks in streaming mode.
+  - Restricted the `401/403/404` fatal abort in `translate-images` to `LlmError` instances so non-LLM errors do not abort remaining images.
+- **Auto-bubble hide, DOM mutation guard & boot auto-translate race fixes** (`src/content/content-core.js`, `src/content/content-page.js`):
+  - Called `S.hideBubble?.()` in `applySharedSettings` when `autoBubble` is disabled.
+  - Moved `__sayaApplied = true` after successful DOM mutations in `applyResults` so SPA mutation errors never leave nodes permanently marked as translated without content.
+  - Re-checked `!state.blocked && state.autoTranslate` inside the 800ms `boot()` auto-translate timer.
+- **YouTube subtitle button hide, cancel race & SPA remount fixes** (`src/content/content.css`, `src/content/content-subtitles.js`):
+  - Added `.saya-yt-btn[hidden] { display: none !important; }` so the player toggle button hides properly when YouTube is blocked.
+  - Tightened `translateCue` staleness check to `activeReqId !== myReqId` and extracted `startMountObserver()` to re-attach on slow `yt-navigate-finish` player mounts (skipping Shorts).
+- **PDF extractor indirect reference resolution** (`src/shared/pdf-extract.js`):
+  - Resolved indirect object references for `/Filter`, `/DecodeParms`, `/Encoding /Differences`, and Form XObject `/Matrix` arrays.
+- **PDF Reader `[hidden]` override fix in side-by-side mode** (`src/pdf/pdf.css`):
+  - Added `.doc[hidden]` and upgraded `.doc[hidden], .para-row[hidden], .page-card[hidden]` to `display: none !important;` so `display: flex` and `.doc.mode-side .para-row { display: grid }` no longer override `[hidden]` during search/filtering.
+
 ## v1.0.35 · 2026-12-13
 
 ### 中文（Chinese）

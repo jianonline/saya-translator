@@ -107,6 +107,7 @@
       settings.extraPrompt || '',
     ].join('\0');
     S.updateImageOverlayOpacity?.();
+    if (!state.settings.autoBubble) S.hideBubble?.();
     if (!state.settings.hoverOriginal) S.hideOrigTip?.();
     S.syncSubtitles?.();
     if (!state.settings.dynamicTranslate) {

@@ -277,19 +277,24 @@ function applyPredictor(data, parmsText) {
   return data;
 }
 
-function parseFilters(dictText) {
+function parseFilters(dictText, objects = null) {
   if (!dictText) return [];
-  const arrMatch = dictText.match(/\/Filter\s*\[([^\]]*)\]/);
-  if (arrMatch) {
-    return [...arrMatch[1].matchAll(/\/([A-Za-z0-9]+)/g)].map((m) => m[1]);
+  let raw = extractDictValue(dictText, 'Filter');
+  if (!raw) return [];
+  const ref = objects ? parseRef(raw) : null;
+  if (ref && objects.has(ref)) raw = objects.get(ref).bodyText || '';
+  if (raw.startsWith('[')) {
+    return [...raw.matchAll(/\/([A-Za-z0-9]+)/g)].map((m) => m[1]);
   }
-  const singleMatch = dictText.match(/\/Filter\s*\/([A-Za-z0-9]+)/);
+  const singleMatch = raw.match(/^\/([A-Za-z0-9]+)/);
   return singleMatch ? [singleMatch[1]] : [];
 }
 
 function resolveDecodeParms(dictText, filterIndex, objects) {
-  const raw = extractDictValue(dictText, 'DecodeParms');
+  let raw = extractDictValue(dictText, 'DecodeParms');
   if (!raw) return '';
+  const rawRef = objects ? parseRef(raw) : null;
+  if (rawRef && objects.has(rawRef)) raw = objects.get(rawRef).bodyText || '';
   let target = raw;
   if (raw.startsWith('[')) {
     // /DecodeParms 数组与 /Filter 数组按位置一一对应
@@ -314,7 +319,7 @@ function resolveDecodeParms(dictText, filterIndex, objects) {
 
 async function decodeStream(obj, objects = null) {
   if (!obj?.streamBytes) return new Uint8Array(0);
-  const filters = parseFilters(obj.dictText);
+  const filters = parseFilters(obj.dictText, objects);
   let data = obj.streamBytes;
   for (let i = 0; i < filters.length; i++) {
     const filter = filters[i];
@@ -752,13 +757,15 @@ async function buildFontDecoder(fontObj, objects, cache) {
     }
   }
 
-  // 2. 解析 /Encoding /Differences
+  // 2. 解析 /Encoding /Differences（兼容间接引用数组）
   if (encVal) {
     let encDict = encVal;
     const encRef = parseRef(encVal);
     if (encRef && objects.has(encRef)) encDict = objects.get(encRef).dictText || '';
     if (encDict.startsWith('<<')) {
-      const diffVal = extractDictValue(encDict, 'Differences');
+      let diffVal = extractDictValue(encDict, 'Differences');
+      const diffRef = parseRef(diffVal);
+      if (diffRef && objects.has(diffRef)) diffVal = objects.get(diffRef).bodyText || '';
       if (diffVal) differences = parseDifferences(diffVal);
     }
   }
@@ -1221,7 +1228,9 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
             const subBytes = await decodeStream(xObj, objects);
             const subRes = mergeResourceMaps(resources, extractDictValue(xObj.dictText, 'Resources'), objects);
             let subCtm = ctm;
-            const matVal = extractDictValue(xObj.dictText, 'Matrix');
+            let matVal = extractDictValue(xObj.dictText, 'Matrix');
+            const matRef = parseRef(matVal);
+            if (matRef && objects.has(matRef)) matVal = objects.get(matRef).bodyText || '';
             if (matVal && matVal.startsWith('[')) {
               const nums = matVal.slice(1, -1).trim().split(/\s+/).map(Number);
               if (nums.length >= 6 && nums.slice(0, 6).every(Number.isFinite)) {

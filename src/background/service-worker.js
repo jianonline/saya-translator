@@ -294,7 +294,7 @@ chrome.runtime.onConnect.addListener((port) => {
               });
             } catch (err) {
               if (imageController.signal.aborted || controller.signal.aborted) return;
-              if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+              if (err?.name === 'LlmError' && (err?.status === 401 || err?.status === 403 || err?.status === 404)) {
                 fatalError = err;
                 imageController.abort(err);
                 return;

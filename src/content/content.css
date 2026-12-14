@@ -155,6 +155,10 @@ a .saya-translation,
   transition: color 0.15s ease !important;
 }
 
+.saya-yt-btn[hidden] {
+  display: none !important;
+}
+
 .saya-yt-btn.saya-yt-active {
   color: #b49fff !important;
   text-decoration: underline !important;
