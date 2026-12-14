@@ -312,5 +312,89 @@ check(await cache.size() === 2 && await cache.get('newKey') === '新译文', '�
 await cache.clear();
 check(await cache.size() === 0 && Object.keys(memStore).length === 0, '分片缓存清空所有桶');
 
+// 回归：1 段路由批次失败时不再被 fillIndividually 静默吞掉，正确触发主模型降级
+{
+  const origFetch = globalThis.fetch;
+  const calledModels = [];
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init?.body || '{}');
+    calledModels.push(body.model);
+    if (body.model === 'm2') {
+      return new Response('server error', { status: 500 });
+    }
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '主模型兜底译文' } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const resMap = new Map();
+    await translator.translateNodes(
+      ['Hi'],
+      { ...routedSettings, targetLang: '简体中文', concurrency: 1, timeoutMs: 5000 },
+      {
+        onResults: (items) => {
+          for (const it of items) resMap.set(it.index, it.text);
+        },
+        overrides: { bypassCache: true },
+      }
+    );
+    check(
+      calledModels.includes('m2') && calledModels.includes('m1') && resMap.get(0) === '主模型兜底译文',
+      '单段路由批次失败时向上抛错并自动回落到主模型',
+      { calledModels, translated: resMap.get(0) }
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+}
+
+// 回归：pdf-extract.js 间接 /Contents 数组与缩放 Tm + Td 矩阵位移
+{
+  const pdfExtract = await import(pathToFileURL(path.join(tmp, 'src/shared/pdf-extract.mjs')));
+
+  const makeSimplePdf = (objs) => {
+    const body = objs.map((o) => `${o.id} 0 obj\n${o.body}\nendobj`).join('\n');
+    return new TextEncoder().encode(`%PDF-1.4\n${body}\ntrailer\n<< /Root 1 0 R >>\n%%EOF`);
+  };
+
+  // (a) 间接数组形式的 /Contents（指向数组对象 10 0 R -> [4 0 R 5 0 R]）
+  const s1 = 'BT /F1 12 Tf 72 720 Td (Hello from stream one.) Tj ET';
+  const s2 = 'BT /F1 12 Tf 72 680 Td (Hello from stream two.) Tj ET';
+  const indirectPdf = makeSimplePdf([
+    { id: 1, body: '<< /Type /Catalog /Pages 2 0 R >>' },
+    { id: 2, body: '<< /Type /Pages /Kids [3 0 R] /Count 1 >>' },
+    { id: 3, body: '<< /Type /Page /Parent 2 0 R /Contents 10 0 R >>' },
+    { id: 10, body: '[4 0 R 5 0 R]' },
+    { id: 4, body: `<< /Length ${s1.length} >>\nstream\n${s1}\nendstream` },
+    { id: 5, body: `<< /Length ${s2.length} >>\nstream\n${s2}\nendstream` },
+  ]);
+  const indirectRes = await pdfExtract.extractPdfText(indirectPdf);
+  const indirectParas = indirectRes.pages[0]?.paragraphs || [];
+  check(
+    indirectRes.hasText && indirectParas.length === 2
+      && indirectParas[0].includes('stream one') && indirectParas[1].includes('stream two'),
+    'PDF /Contents 指向间接数组对象时完整提取各段流',
+    indirectParas
+  );
+
+  // (b) 缩放 Tm（12 0 0 12 72 720 Tm）下 Td 位移正确按矩阵缩放，不折叠到同一基线
+  const scaledStream = 'BT /F1 1 Tf 12 0 0 12 72 720 Tm (First paragraph line) Tj 0 -3 Td (Second paragraph line) Tj ET';
+  const scaledPdf = makeSimplePdf([
+    { id: 1, body: '<< /Type /Catalog /Pages 2 0 R >>' },
+    { id: 2, body: '<< /Type /Pages /Kids [3 0 R] /Count 1 >>' },
+    { id: 3, body: '<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>' },
+    { id: 4, body: `<< /Length ${scaledStream.length} >>\nstream\n${scaledStream}\nendstream` },
+  ]);
+  const scaledRes = await pdfExtract.extractPdfText(scaledPdf);
+  const scaledParas = scaledRes.pages[0]?.paragraphs || [];
+  check(
+    scaledParas.length === 2
+      && scaledParas[0] === 'First paragraph line'
+      && scaledParas[1] === 'Second paragraph line',
+    'PDF 缩放 Tm 后 Td 位移按文本行矩阵换算，段落不折叠',
+    scaledParas
+  );
+}
+
 console.log(failed === 0 ? '\n全部通过 ✓' : `\n${failed} 项失败 ✗`);
 process.exit(failed === 0 ? 0 : 1);

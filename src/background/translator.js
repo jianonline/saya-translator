@@ -382,8 +382,11 @@ function sleep(ms, signal) {
 }
 
 /** 逐段兜底：批量失败或某段缺失时使用，严格沿用当前批次已解析的模型配置（不逐段刷盘，由外层统一 flush） */
-async function fillIndividually(indices, texts, settings, out, signal) {
+async function fillIndividually(indices, texts, settings, out, signal, { throwIfAllFailed = false } = {}) {
   let consecutiveFails = 0;
+  let attempted = 0;
+  let succeeded = 0;
+  let lastError = null;
   const singleSettings = { ...settings, stream: false };
 
   for (const index of indices) {
@@ -391,16 +394,24 @@ async function fillIndividually(indices, texts, settings, out, signal) {
     if (out.has(index)) continue;
     const source = normalizeSource(texts[index]);
     if (!source) continue;
+    attempted++;
     try {
       const value = await runTranslateOneRequest(source, singleSettings, { signal, flushCache: false });
       if (value) out.set(index, value);
+      succeeded++;
       consecutiveFails = 0;
     } catch (err) {
       if (err?.name === 'AbortError' || isFatalError(err)) throw err;
+      lastError = err;
       // 连续失败多半是服务整体不可用，继续逐段重试只会让整页卡更久
       if (++consecutiveFails >= 3) throw err;
       // 偶发单段失败不阻断整页，留空由上层显示原文
     }
+  }
+
+  // 1~2 段小批次全部请求报错时抛出最后错误，确保上层路由熔断回退与错误提示正常触发
+  if (throwIfAllFailed && attempted > 0 && succeeded === 0 && lastError) {
+    throw lastError;
   }
 }
 
@@ -426,7 +437,7 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
 
   if (!missing.length) return toResults(out, cachedSet);
   if (missing.length === 1) {
-    await fillIndividually(missing, texts, settings, out, signal);
+    await fillIndividually(missing, texts, settings, out, signal, { throwIfAllFailed: true });
     if (!out.has(missing[0])) {
       onWarning?.('low-coverage', '[saya] 单段翻译重试后仍未返回有效译文');
     }
@@ -439,7 +450,7 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
     const todo = remainingMissing();
     if (!todo.length) return;
     if (todo.length === 1) {
-      await fillIndividually(todo, texts, settings, out, signal);
+      await fillIndividually(todo, texts, settings, out, signal, { throwIfAllFailed: newlyTranslated.size === 0 });
       return;
     }
     const parsed = await requestBatch(todo, texts, settings, signal);
@@ -453,7 +464,9 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
         leftovers.push(index);
       }
     }
-    if (leftovers.length) await fillIndividually(leftovers, texts, settings, out, signal);
+    if (leftovers.length) {
+      await fillIndividually(leftovers, texts, settings, out, signal, { throwIfAllFailed: newlyTranslated.size === 0 });
+    }
   };
 
   try {
@@ -469,7 +482,7 @@ async function translateBatchSafe(indices, texts, settings, signal, onWarning) {
           await runBatch();
         } else {
           // 整批失败（例如模型不认格式）→ 仅对剩余段落逐段重来
-          await fillIndividually(todo, texts, settings, out, signal);
+          await fillIndividually(todo, texts, settings, out, signal, { throwIfAllFailed: newlyTranslated.size === 0 });
         }
       }
     }

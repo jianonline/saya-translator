@@ -389,7 +389,7 @@
       if (err?.name === 'AbortError') return; // 用户还原/取消，不用报错
       S.toast(t('cToastImgFailed', [String(err?.message || err)]), true);
     } finally {
-      if (myRequestId === null || state.imageRequestId === myRequestId) {
+      if (myRequestId === null || state.imageRequestId === myRequestId || state.imageRequestId === null) {
         state.imageBusy = false;
         state.imageRequestId = null;
       }

@@ -132,7 +132,18 @@ export async function loadImageForVision(url, { maxSide = DEFAULT_MAX_SIDE, time
       throw new ImageLoadError(msg(`图片太大：${mb}MB，上限 8MB`, `Image too large: ${mb}MB (max 8MB)`));
     }
 
-    blob = await response.blob();
+    try {
+      blob = await response.blob();
+    } catch (err) {
+      if (err?.name === 'AbortError' || guard.signal.aborted) {
+        throw new ImageLoadError(
+          signal?.aborted
+            ? msg('已取消加载图片', 'Image loading cancelled')
+            : msg('加载图片超时', 'Timed out loading image')
+        );
+      }
+      throw new ImageLoadError(msg(`读取图片失败：${err?.message || err}`, `Failed to read image: ${err?.message || err}`));
+    }
   } finally {
     guard.cleanup();
   }

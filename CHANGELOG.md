@@ -2,6 +2,38 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.32 · 2026-12-13
+
+### 中文（Chinese）
+
+- **修复图片翻译中途还原整页导致的 `imageBusy` 永久死锁**（`src/content/content-images.js`、`src/content/content-page.js`）：
+  - 在图片翻译进行中执行「还原整页」时，`abortRequest()` 会同步清空 `state.imageRequestId`，导致 `finally` 中的复位条件不满足、`state.imageBusy` 永久卡死为 `true`、后续无法再触发图片翻译。现已修正 `finally` 复位判断并在 `restorePage()` 中显式复位。
+- **修复 YouTube 字幕并发竞态与挂载观察器泄漏**（`src/content/content-subtitles.js`）：
+  - `translateCue()` 改为按局部 `myReqId` 校验请求归属，避免并发字幕回调互相覆盖或误清最新请求的 `activeReqId`；`ensurePlayerUi()` 成功挂载播放器按钮后立即断开 `mountObserver`，消除长驻全页 DOM 监听开销。
+- **修复小批次路由降级失效与错误静默吞没**（`src/background/translator.js`）：
+  - `fillIndividually()` 此前仅在连续失败达到 3 次时抛错，导致 1–2 段路由批次在全部失败时静默返回成功，无法触发 `translateNodes()` 的主模型自动回落与错误上报。现新增 `throwIfAllFailed` 语义，确保整批全失败时正确抛出最后错误。
+- **修复图片响应体读取超时抛出原始异常**（`src/background/vision.js`）：
+  - `loadImageForVision()` 为 `response.blob()` 补充 `try/catch` 包装，读取响应体阶段触发超时或中止时统一抛出结构化 `ImageLoadError`。
+- **修复 PDF 阅读器取消翻译残留加载占位与单段并发重译竞态**（`src/pdf/pdf.js`）：
+  - 停止翻译或切换文档时自动清理未译段落残留的 `…` 与 `.loading` 状态并复位进度条；单段点击重译新增 `item.activeReqId` 跟踪并在重复点击时中止旧请求。
+- **修复 PDF 文本提取器的缩放矩阵换行折叠与间接 `/Contents` 数组丢页**（`src/shared/pdf-extract.js`、`tools/verify-unit.mjs`）：
+  - 完整维护 6 元素文本行矩阵 `tlm`，使 `Td`/`TD`/`T*`/`'`/`"` 偏移正确受 `Tm` 缩放影响，解决缩放矩阵 PDF 换行折叠到同一基线的问题；支持展开 `/Contents` 指向的间接数组对象，避免整页内容被跳过，并补充单元测试回归覆盖。
+
+### English
+
+- **Fix permanent `imageBusy` deadlock when restoring a page during image translation** (`src/content/content-images.js`, `src/content/content-page.js`):
+  - Calling `restorePage()` while an image translation was in flight cleared `state.imageRequestId` synchronously, preventing `finally` from resetting `state.imageBusy` and permanently blocking subsequent image translations. Fixed the `finally` guard and explicitly reset `state.imageBusy` in `restorePage()`.
+- **Fix YouTube subtitle concurrency race & lingering `mountObserver`** (`src/content/content-subtitles.js`):
+  - Scoped `translateCue()` callbacks with a local `myReqId` so stale completions never overwrite newer cues or clear the active request ID; disconnected `mountObserver` once `ensurePlayerUi()` succeeds.
+- **Fix silent error swallowing on 1–2 segment routed batches** (`src/background/translator.js`):
+  - `fillIndividually()` previously only threw after 3 consecutive failures, silently hiding total failures on 1–2 item batches and preventing routed-model fallback to the primary model. Added `throwIfAllFailed` so completely failed batches propagate the error properly.
+- **Wrap `response.blob()` aborts/timeouts as `ImageLoadError`** (`src/background/vision.js`):
+  - Wrapped `await response.blob()` in `loadImageForVision()` so body-read timeouts and cancellations produce consistent `ImageLoadError` messages instead of raw `DOMException`.
+- **Clear stuck PDF loading placeholders on cancel & guard concurrent single-paragraph retries** (`src/pdf/pdf.js`):
+  - Cancelling active or pending PDF translations now restores `.loading` / `…` cells cleanly and resets progress; single-paragraph retries track and abort stale `item.activeReqId` requests on rapid re-clicks.
+- **Fix PDF scaled `Tm` line-matrix math & indirect `/Contents` array pages** (`src/shared/pdf-extract.js`, `tools/verify-unit.mjs`):
+  - Replaced scalar text coordinates with a full 6-element text line matrix (`tlm`) so `Td`/`TD`/`T*`/`'`/`"` honor `Tm` scaling instead of collapsing lines; expanded indirect `/Contents` array objects so multi-stream pages are no longer dropped, with unit-test coverage.
+
 ## v1.0.31 · 2026-12-07
 
 ### 中文（Chinese）

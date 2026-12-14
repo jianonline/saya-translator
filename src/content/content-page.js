@@ -694,6 +694,7 @@
     clearImageOverlays();
     S.hideOrigTip?.();
     state.busy = false;
+    state.imageBusy = false;
 
     for (const unit of state.nodes) {
       const target = unitTargetNode(unit);

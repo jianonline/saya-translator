@@ -170,6 +170,18 @@ function ensurePort() {
   return port;
 }
 
+function clearLoadingPlaceholders() {
+  if (docState?.paragraphs) {
+    for (const item of docState.paragraphs) {
+      if (item.elDst?.classList.contains('loading')) {
+        item.elDst.className = 'para-dst';
+        item.elDst.textContent = item.translation || '';
+      }
+    }
+  }
+  updateProgress(0, 0);
+}
+
 function cancelActiveTranslation() {
   if (!activeRequestId) return;
   const reqId = activeRequestId;
@@ -181,6 +193,7 @@ function cancelActiveTranslation() {
     /* ignore */
   }
   isTranslating = false;
+  clearLoadingPlaceholders();
   updateButtons();
 }
 
@@ -195,7 +208,11 @@ function cancelAllPending() {
     }
   }
   pending.clear();
+  if (docState?.paragraphs) {
+    for (const item of docState.paragraphs) item.activeReqId = null;
+  }
   isTranslating = false;
+  clearLoadingPlaceholders();
   updateButtons();
 }
 
@@ -303,7 +320,16 @@ function translateSingleParagraph(item) {
     showToast(!config ? t('pNoModel') : t('pMissingKey'));
     return;
   }
+  if (item.activeReqId) {
+    pending.delete(item.activeReqId);
+    try {
+      port?.postMessage({ type: 'abort', requestId: item.activeReqId });
+    } catch {
+      /* ignore */
+    }
+  }
   const requestId = `pdf-one-${Date.now()}-${++reqSeq}`;
+  item.activeReqId = requestId;
   item.elDst.className = 'para-dst loading';
   item.elDst.textContent = '…';
   let streamed = '';
@@ -311,6 +337,7 @@ function translateSingleParagraph(item) {
   const p = ensurePort();
   pending.set(requestId, (msg) => {
     if (msg.type === 'ping') return;
+    if (item.activeReqId !== requestId) return;
     if (msg.type === 'delta') {
       streamed += msg.delta || '';
       item.elDst.className = 'para-dst';
@@ -327,12 +354,14 @@ function translateSingleParagraph(item) {
     }
     if (msg.type === 'done') {
       pending.delete(requestId);
+      if (item.activeReqId === requestId) item.activeReqId = null;
       updateButtons();
       if ($('searchInput')?.value || $('statusFilter')?.value !== 'all') applySearchFilter();
       return;
     }
     if (msg.type === 'error') {
       pending.delete(requestId);
+      if (item.activeReqId === requestId) item.activeReqId = null;
       item.elDst.className = 'para-dst error';
       item.elDst.textContent = msg.message || t('cErrorGeneric');
     }

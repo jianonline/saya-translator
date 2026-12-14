@@ -1041,18 +1041,15 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
   let currentDecoder = DEFAULT_DECODER;
   let fontSize = 12;
   let leading = 0;
-  let tx = 0;
-  let ty = 0;
-  let lineX = 0;
-  let lineY = 0;
-  let scaleY = 1;
+  let tlm = [1, 0, 0, 1, 0, 0];
 
   const pushText = (str) => {
     if (!str) return;
-    const gx = ctm[0] * tx + ctm[2] * ty + ctm[4];
-    const gy = ctm[1] * tx + ctm[3] * ty + ctm[5];
+    const gx = ctm[0] * tlm[4] + ctm[2] * tlm[5] + ctm[4];
+    const gy = ctm[1] * tlm[4] + ctm[3] * tlm[5] + ctm[5];
+    const tlmScaleY = Math.hypot(tlm[2], tlm[3]) || 1;
     const ctmScaleY = Math.hypot(ctm[2], ctm[3]) || 1;
-    const effSize = Math.max(4, Math.min(200, Math.abs(fontSize * scaleY * ctmScaleY) || 12));
+    const effSize = Math.max(4, Math.min(200, Math.abs(fontSize * tlmScaleY * ctmScaleY) || 12));
     runs.push({
       text: str,
       x: gx,
@@ -1100,7 +1097,7 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
         ctm = multiplyMatrix(m, ctm);
       }
     } else if (op === 'BT') {
-      tx = 0; ty = 0; lineX = 0; lineY = 0; scaleY = 1;
+      tlm = [1, 0, 0, 1, 0, 0];
     } else if (op === 'Tf') {
       const sizeTok = stack[stack.length - 1];
       const nameTok = stack[stack.length - 2];
@@ -1113,26 +1110,31 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
       if (v?.type === 'num') leading = v.value;
     } else if (op === 'Tm') {
       if (stack.length >= 6) {
-        const d = Number(stack[stack.length - 3]?.value) || 1;
-        const e = Number(stack[stack.length - 2]?.value) || 0;
-        const f = Number(stack[stack.length - 1]?.value) || 0;
-        scaleY = Math.abs(d) > 0.01 ? Math.abs(d) : 1;
-        tx = e; ty = f; lineX = e; lineY = f;
+        const a = Number(stack[stack.length - 6]?.value);
+        const b = Number(stack[stack.length - 5]?.value);
+        const c = Number(stack[stack.length - 4]?.value);
+        const d = Number(stack[stack.length - 3]?.value);
+        const e = Number(stack[stack.length - 2]?.value);
+        const f = Number(stack[stack.length - 1]?.value);
+        tlm = [
+          Number.isFinite(a) ? a : 1,
+          Number.isFinite(b) ? b : 0,
+          Number.isFinite(c) ? c : 0,
+          Number.isFinite(d) ? d : 1,
+          Number.isFinite(e) ? e : 0,
+          Number.isFinite(f) ? f : 0,
+        ];
       }
     } else if (op === 'Td' || op === 'TD') {
       if (stack.length >= 2) {
         const dx = Number(stack[stack.length - 2]?.value) || 0;
         const dy = Number(stack[stack.length - 1]?.value) || 0;
         if (op === 'TD') leading = -dy;
-        lineX += dx;
-        lineY += dy;
-        tx = lineX;
-        ty = lineY;
+        tlm = multiplyMatrix([1, 0, 0, 1, dx, dy], tlm);
       }
     } else if (op === 'T*') {
-      lineY -= leading || (fontSize * 1.2);
-      tx = lineX;
-      ty = lineY;
+      const stepY = leading || (fontSize * 1.2);
+      tlm = multiplyMatrix([1, 0, 0, 1, 0, -stepY], tlm);
     } else if (op === 'Tj') {
       const s = stack[stack.length - 1];
       if (s?.type === 'str') pushText(currentDecoder(s.value));
@@ -1150,13 +1152,13 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
         pushText(joined);
       }
     } else if (op === "'") {
-      lineY -= leading || (fontSize * 1.2);
-      tx = lineX; ty = lineY;
+      const stepY = leading || (fontSize * 1.2);
+      tlm = multiplyMatrix([1, 0, 0, 1, 0, -stepY], tlm);
       const s = stack[stack.length - 1];
       if (s?.type === 'str') pushText(currentDecoder(s.value));
     } else if (op === '"') {
-      lineY -= leading || (fontSize * 1.2);
-      tx = lineX; ty = lineY;
+      const stepY = leading || (fontSize * 1.2);
+      tlm = multiplyMatrix([1, 0, 0, 1, 0, -stepY], tlm);
       const s = stack[stack.length - 1];
       if (s?.type === 'str') pushText(currentDecoder(s.value));
     } else if (op === 'Do') {
@@ -1479,7 +1481,16 @@ export async function extractPdfText(input) {
   for (let i = 0; i < pageEntries.length; i++) {
     const { obj, resources } = pageEntries[i];
     const contentsVal = extractDictValue(obj.dictText, 'Contents');
-    const contentRefs = parseRefList(contentsVal);
+    const rawRefs = parseRefList(contentsVal);
+    const contentRefs = [];
+    for (const refId of rawRefs) {
+      const cObj = objects.get(refId);
+      if (cObj && !cObj.streamBytes && cObj.bodyText?.startsWith('[')) {
+        contentRefs.push(...parseRefList(cObj.bodyText));
+      } else {
+        contentRefs.push(refId);
+      }
+    }
 
     const streamParts = [];
     for (const refId of contentRefs) {

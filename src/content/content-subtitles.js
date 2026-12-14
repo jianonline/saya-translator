@@ -158,13 +158,16 @@
     }
 
     cancelPendingCue();
+    let myReqId = null;
     try {
       const translated = await request('translate-text', { text: caption, stream: false }, {
         onStart: (id) => {
+          myReqId = id;
           activeReqId = id;
         },
       });
-      activeReqId = null;
+      if (myReqId !== null && activeReqId !== null && activeReqId !== myReqId) return;
+      if (activeReqId === myReqId) activeReqId = null;
       const out = String(translated || '').trim();
       if (out) {
         cacheSet(key, out);
@@ -175,7 +178,7 @@
         }
       }
     } catch (err) {
-      activeReqId = null;
+      if (activeReqId === myReqId) activeReqId = null;
       // MV3 Service Worker 休眠导致首次字幕断连时静默重连重试 1 次
       const isDisconnect = err?.name !== 'AbortError' && /断开|disconnect|connection|port/i.test(String(err?.message || ''));
       if (!retried && isDisconnect && readCaptionText() === caption) {
@@ -347,6 +350,10 @@
     applyNativeVisibility();
     updateToggleButton();
     attachCaptionObserver(player);
+    if (mountObserver) {
+      mountObserver.disconnect();
+      mountObserver = null;
+    }
     onCaptionMutation();
     return true;
   }
