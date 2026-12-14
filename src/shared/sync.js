@@ -118,7 +118,7 @@ export function parseImportedSettings(rawInput, currentSaved = {}) {
 
   let candidate = parsed;
   let includeKeys = false;
-  if (parsed.format === EXPORT_FORMAT && parsed.settings && typeof parsed.settings === 'object') {
+  if (parsed.format === EXPORT_FORMAT && parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)) {
     candidate = parsed.settings;
     includeKeys = parsed.includeKeys === true;
   } else if (!KNOWN_SETTING_KEYS.some((key) => Object.prototype.hasOwnProperty.call(parsed, key))) {
@@ -266,7 +266,8 @@ export function buildWebdavFileUrl(baseUrl, filename = DEFAULT_WEBDAV_FILENAME) 
   }
   if (/\.json$/i.test(parsed.pathname)) return raw;
   const cleanName = String(filename || '').trim().replace(/^\/+/, '') || DEFAULT_WEBDAV_FILENAME;
-  parsed.pathname = `${parsed.pathname.replace(/\/+$/, '')}/${cleanName}`;
+  const encodedName = cleanName.split('/').filter(Boolean).map(encodeURIComponent).join('/') || DEFAULT_WEBDAV_FILENAME;
+  parsed.pathname = `${parsed.pathname.replace(/\/+$/, '')}/${encodedName}`;
   return parsed.toString();
 }
 

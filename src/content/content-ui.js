@@ -514,6 +514,10 @@
     if (state.ui && event.target === state.ui.host) return;
 
     setTimeout(() => {
+      if (state.blocked || !state.settings.autoBubble) {
+        hideBubble();
+        return;
+      }
       const selection = window.getSelection();
       const text = selection?.toString().trim();
       if (!text || !selection.rangeCount) {

@@ -299,6 +299,7 @@ function runNodesTranslation(items, { bypassCache = false } = {}) {
           item.elDst.textContent = msg.message || t('cErrorGeneric');
         }
       }
+      updateProgress(0, 0);
       setStatus(msg.message || t('cErrorGeneric'), 'error');
       showToast(msg.message || t('cErrorGeneric'));
       updateButtons();
@@ -567,8 +568,10 @@ function renderDocument(title, parsed) {
 
     pageBtn.addEventListener('click', () => {
       const eligible = filterEligibleItems(pageItems);
-      const anyTranslated = eligible.some((x) => x.translation);
-      runNodesTranslation(eligible, { bypassCache: anyTranslated });
+      if (!eligible.length) return;
+      const allDone = eligible.every((x) => Boolean(x.translation));
+      const todo = allDone ? eligible : eligible.filter((x) => !x.translation);
+      runNodesTranslation(todo, { bypassCache: allDone });
     });
 
     pageExportBtn.addEventListener('click', () => {
@@ -675,10 +678,14 @@ async function restoreCachedTranslations(snapshot, { overwrite = false } = {}) {
   }
 }
 
-async function loadPdfBuffer(buffer, title, { autoTranslate = false } = {}) {
+let docLoadSeq = 0;
+
+async function loadPdfBuffer(buffer, title, { autoTranslate = false, loadSeq = ++docLoadSeq } = {}) {
+  if (loadSeq !== docLoadSeq) return;
   setStatus(t('pdfParsing'));
   try {
     const parsed = await extractPdfText(buffer);
+    if (loadSeq !== docLoadSeq) return;
     renderDocument(title, parsed);
     if (autoTranslate && docState?.paragraphs?.length) {
       runNodesTranslation(filterEligibleItems(docState.paragraphs));
@@ -686,6 +693,7 @@ async function loadPdfBuffer(buffer, title, { autoTranslate = false } = {}) {
       restoreCachedTranslations(docState);
     }
   } catch (err) {
+    if (loadSeq !== docLoadSeq) return;
     setStatus(t('pdfErrParse', [err?.message || String(err)]), 'error');
     showToast(err?.message || String(err));
   }
@@ -693,13 +701,16 @@ async function loadPdfBuffer(buffer, title, { autoTranslate = false } = {}) {
 
 async function loadPdfFromFile(file) {
   if (!file) return;
+  const loadSeq = ++docLoadSeq;
   const buf = await file.arrayBuffer();
-  await loadPdfBuffer(buf, file.name || 'document.pdf', { autoTranslate: false });
+  if (loadSeq !== docLoadSeq) return;
+  await loadPdfBuffer(buf, file.name || 'document.pdf', { autoTranslate: false, loadSeq });
 }
 
 async function loadPdfFromUrl(url, { autoTranslate = false } = {}) {
   const cleanUrl = String(url || '').trim();
   if (!cleanUrl) return;
+  const loadSeq = ++docLoadSeq;
   $('urlInput').value = cleanUrl;
   setStatus(t('pdfDownloading'));
 
@@ -707,15 +718,18 @@ async function loadPdfFromUrl(url, { autoTranslate = false } = {}) {
   try {
     res = await fetch(cleanUrl, { credentials: 'include' });
   } catch {
+    if (loadSeq !== docLoadSeq) return;
     try {
       res = await fetch(cleanUrl, { credentials: 'omit' });
     } catch (err) {
+      if (loadSeq !== docLoadSeq) return;
       const hint = /^file:/i.test(cleanUrl) ? t('pdfErrFileUrl') : (err?.message || String(err));
       setStatus(t('pdfErrFetch', [hint]), 'error');
       showToast(hint);
       return;
     }
   }
+  if (loadSeq !== docLoadSeq) return;
 
   if (!res.ok) {
     const msg = t('pdfErrHttp', [String(res.status)]);
@@ -733,7 +747,8 @@ async function loadPdfFromUrl(url, { autoTranslate = false } = {}) {
   }
 
   const buf = await res.arrayBuffer();
-  await loadPdfBuffer(buf, extractFilenameFromUrl(cleanUrl), { autoTranslate });
+  if (loadSeq !== docLoadSeq) return;
+  await loadPdfBuffer(buf, extractFilenameFromUrl(cleanUrl), { autoTranslate, loadSeq });
 }
 
 /* ------------------------------------------------------------------ */

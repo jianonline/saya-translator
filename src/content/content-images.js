@@ -54,7 +54,7 @@
 
       const style = getComputedStyle(img);
       if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
-      if ((img.naturalWidth && img.naturalWidth < minSide) || (img.naturalHeight && img.naturalHeight < minSide)) continue; // 1px 占位图或细分隔线
+      if (!img.complete || img.naturalWidth < minSide || img.naturalHeight < minSide) continue; // 跳过未加载/破图与 1px 占位图
 
       // 相同 URL 的多张图共用一次翻译请求，结果复用贴到所有元素上
       const existing = byKey.get(rawSrc);

@@ -98,6 +98,7 @@ async function load() {
           if (legacy && typeof legacy === 'object') {
             hasLegacyKey = true;
             for (const [k, v] of Object.entries(legacy)) {
+              if (!v || typeof v !== 'object' || typeof v.v !== 'string') continue;
               map.set(k, v);
               dirtyBuckets.add(bucketKeyOf(k));
             }
@@ -106,6 +107,7 @@ async function load() {
             const bucket = data?.[bKey];
             if (!bucket || typeof bucket !== 'object') continue;
             for (const [k, v] of Object.entries(bucket)) {
+              if (!v || typeof v !== 'object' || typeof v.v !== 'string') continue;
               map.set(k, v);
             }
           }

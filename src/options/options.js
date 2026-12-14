@@ -295,6 +295,11 @@ async function saveProvider() {
   if (!label) return setFormMsg('providerFormMsg', t('oErrProviderName'));
   if (!apiBaseUrl) return setFormMsg('providerFormMsg', t('oErrBaseUrl'));
   if (!/^https?:\/\/.+/i.test(apiBaseUrl)) return setFormMsg('providerFormMsg', t('oErrBaseUrlProtocol'));
+  try {
+    new URL(apiBaseUrl);
+  } catch {
+    return setFormMsg('providerFormMsg', t('oErrBaseUrlProtocol'));
+  }
 
   const providers = upsertProvider(settings.providers, {
     id: editingProviderId || newId('p'),

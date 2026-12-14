@@ -109,6 +109,7 @@ function renderStatus() {
     || (activeTab?.url && /^https?:/i.test(activeTab.url) && matchAnySite(settings.rules?.blockSites, activeTab.url))
   );
   if (siteBlocked) {
+    if (translateLabel) translateLabel.textContent = t('pTranslatePage');
     node.className = 'status warn';
     node.textContent = t('pStatusBlocked');
     return;

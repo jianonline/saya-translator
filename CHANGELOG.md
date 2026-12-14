@@ -2,6 +2,40 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.35 · 2026-12-13
+
+### 中文（Chinese）
+
+- **规则与同步工具边界修复**（`src/shared/rules.js`、`src/shared/sync.js`）：
+  - `normalizePattern` 剥离粘贴 URL 末尾的 `#fragment` 锚点，避免带锚点的网址规则无法匹配页面。
+  - `parseImportedSettings` 拒绝数组形式的 `settings` 载荷；`buildWebdavFileUrl` 按路径段编码文件名特殊字符。
+- **缓存冷加载损坏条目过滤**（`src/background/cache.js`）：
+  - `load()` 在读取旧版单键与 16 分片桶时跳过空值或非字符串译文条目，保证 `size()` 与 `stats()` 准确。
+- **图片采集与划词气泡竞态修复**（`src/content/content-images.js`、`src/content/content-ui.js`）：
+  - `collectImages` 跳过尚未加载完成或损坏的图片，避免将懒加载占位图或破图发送给视觉模型。
+  - `onMouseUp` 在延迟回调内重新校验站点禁用状态与自动气泡开关。
+- **PDF 阅读器加载竞态、按页翻译与出错进度条修复**（`src/pdf/pdf.js`）：
+  - 引入递增 `docLoadSeq` 序号校验，防止慢速远程 PDF 晚到覆写新打开的文档。
+  - 按页翻译按钮改用 `allDone` 逻辑，仅翻译未译段落而不再整页绕过缓存重译；批量出错时同步复位隐藏进度条。
+- **设置页 URL 校验与 Popup 屏蔽态文案修复**（`src/options/options.js`、`src/popup/popup.js`）：
+  - 供应商保存增加 `new URL(apiBaseUrl)` 合法性校验；屏蔽已翻译站点后同步将 Popup 主按钮文案复位为「翻译当前页面」。
+
+### English
+
+- **Site rules & sync edge-case fixes** (`src/shared/rules.js`, `src/shared/sync.js`):
+  - Stripped URL `#fragment` hashes in `normalizePattern` so anchored URLs match pages properly.
+  - Rejected array `settings` payloads in `parseImportedSettings` and segment-encoded filenames in `buildWebdavFileUrl`.
+- **Corrupted cache-entry filtering on cold load** (`src/background/cache.js`):
+  - Skipped null or non-string entries in `load()` across legacy and sharded storage buckets.
+- **Image collection & selection-bubble race fixes** (`src/content/content-images.js`, `src/content/content-ui.js`):
+  - Skipped unloaded or broken images in `collectImages` before sending to the vision API.
+  - Re-checked blocked-site and auto-bubble flags inside the `onMouseUp` timeout callback.
+- **PDF Reader load race, per-page cache reuse & error progress reset** (`src/pdf/pdf.js`):
+  - Added a `docLoadSeq` sequence guard so slow remote PDF downloads cannot overwrite newly opened files.
+  - Aligned per-page translation with `translateAll` (`allDone` check) and reset the progress bar on batch errors.
+- **Options URL validation & Popup blocked-site label reset** (`src/options/options.js`, `src/popup/popup.js`):
+  - Added `new URL()` validation in `saveProvider` and reset the Popup primary button label when `siteBlocked` is true.
+
 ## v1.0.34 · 2026-12-13
 
 ### 中文（Chinese）

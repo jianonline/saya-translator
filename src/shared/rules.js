@@ -29,12 +29,13 @@ export const EMPTY_RULES = {
   neverLangs: [],
 };
 
-/** 去掉协议、首尾空格、结尾斜杠，转小写 */
+/** 去掉协议、锚点、首尾空格、结尾斜杠，转小写 */
 export function normalizePattern(pattern) {
   return String(pattern || '')
     .trim()
     .toLowerCase()
     .replace(/^[a-z]+:\/\//, '')
+    .replace(/#[\s\S]*$/, '')
     .replace(/\/+$/, '');
 }
 
