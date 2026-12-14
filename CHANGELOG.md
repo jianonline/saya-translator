@@ -2,6 +2,46 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.33 · 2026-12-13
+
+### 中文（Chinese）
+
+- **后台管线与缓存健壮性加固**（`src/background/service-worker.js`、`src/background/cache.js`、`src/background/prompt.js`）：
+  - `handleWebdavTest` 在目录 `OPTIONS` 探测时保留原始 URL 查询参数（如 `?token=...`），避免带鉴权参数的 WebDAV 探测误报 401/403。
+  - `cache.js` 的 `prune()` 与 `get()` 增加损坏条目防护，避免本地存储中异常空值导致淘汰或读取抛异常。
+  - `prompt.js` 术语表格式化新增 `->` / `→` 优先级（高于 `:` / `：`），防止 `std::vector -> 动态数组` 或 URL 术语被误拆。
+- **整页还原、划词取消与禁用站点边界修复**（`src/content/content-page.js`、`src/content/content-ui.js`）：
+  - 直接替换模式还原整页时校验译文节点仍在原位，避免 SPA 已重绘节点后把旧 `originalFragment` 重复追加回去。
+  - 修复在禁用站点（Popup 一键禁用后）选中文本仍弹出划词气泡的问题；修复取消划词流式请求时 `AbortError` 清理分支因 `selectionRequestId` 已清零而跳过的问题，以及连续点击复制导致的提示计时器竞态。
+- **图片裁剪与 YouTube 字幕生命周期修复**（`src/content/content-images.js`、`src/content/content-core.js`、`src/content/content-subtitles.js`）：
+  - `getVisibleClipRect` 改为按 X/Y 轴独立裁剪，避免 `body { overflow-x: hidden }` 误裁纵向图片底板；`collectImages` 同步过滤高度不足阈值的 1px 细分隔线占位图。
+  - YouTube 广告播放（`.ad-showing`）期间主动清防抖、中止在途字幕请求并重置 `lastCaption`；切换模型/术语表/追加提示词时自动清空会话字幕缓存并触发重译。
+- **PDF 表单矩阵解析与阅读器交互竞态修复**（`src/shared/pdf-extract.js`、`src/pdf/pdf.js`、`tools/verify-unit.mjs`）：
+  - `Do` 算子解析 Form XObject 时合并其 `/Matrix` 变换矩阵到当前 CTM，修复嵌套表单文本坐标与字号偏移。
+  - PDF 阅读器新增 `cacheLookupSeq` 防止快速切语言/自动翻译与缓存预热竞态覆写；`Esc` 快捷键同时清空状态筛选；`storage.onChanged` 同步自定义目标语言下拉项。
+- **设置页与 Popup 交互修复**（`src/options/options.js`、`src/popup/popup.js`）：
+  - 统一设置页术语表统计与「整理去重」的分隔符优先级（`=` > `->`/`→` > `:`/`：`），不再破坏含冒号的原文词条。
+  - 修复 Popup 按钮连续点击导致 `flash()` 文案永久卡死在临时态、以及设置页 `flashSaved()` 计时器互相覆盖的问题。
+
+### English
+
+- **Background pipeline & cache resilience** (`src/background/service-worker.js`, `src/background/cache.js`, `src/background/prompt.js`):
+  - Preserved query parameters (e.g. `?token=...`) on `dirUrl` during WebDAV `OPTIONS` directory probing in `handleWebdavTest`.
+  - Guarded `cache.js` `prune()` and `get()` against corrupted/null storage entries.
+  - Prioritized `->` / `→` ahead of `:` / `：` in `prompt.js` `formatGlossary` so terms like `std::vector -> ...` or URLs are never split on colons.
+- **Page restore, selection abort & blocked-site bubble fixes** (`src/content/content-page.js`, `src/content/content-ui.js`):
+  - Checked that the replace-mode translation span is still attached before appending `originalFragment` in `restorePage()`, preventing duplicate content after SPA re-renders.
+  - Blocked `onMouseUp` from popping the selection bubble on newly blocked sites; fixed `translateSelection` `AbortError` cleanup being skipped after `abortRequest()` cleared `selectionRequestId`; fixed rapid Copy hint timer races.
+- **Image clipping & YouTube subtitle lifecycle fixes** (`src/content/content-images.js`, `src/content/content-core.js`, `src/content/content-subtitles.js`):
+  - Separated horizontal and vertical overflow clipping in `getVisibleClipRect` so `body { overflow-x: hidden }` never clips vertical overlays; filtered out thin `naturalHeight < minSide` spacer images.
+  - Cancelled pending subtitle debounces/requests and reset `lastCaption` during YouTube ads (`.ad-showing`); invalidated session `cueCache` when active model, glossary, or extra prompt changes.
+- **PDF Form XObject `/Matrix` & Reader race fixes** (`src/shared/pdf-extract.js`, `src/pdf/pdf.js`, `tools/verify-unit.mjs`):
+  - Composed Form XObject `/Matrix` into CTM on `Do` operators so embedded form text preserves coordinates and font sizes.
+  - Added `cacheLookupSeq` in PDF Reader to prevent cache-restore races with rapid language switches or auto-translate; made `Esc` clear status filters as well; synced custom target languages in `storage.onChanged`.
+- **Options & Popup UX fixes** (`src/options/options.js`, `src/popup/popup.js`):
+  - Unified glossary delimiter precedence (`=` > `->`/`→` > `:`/`：`) in Settings stats and cleanup.
+  - Fixed Popup `flash()` permanently sticking to temporary labels on rapid clicks and cleared overlapping `flashSaved()` timers in Settings.
+
 ## v1.0.32 · 2026-12-13
 
 ### 中文（Chinese）

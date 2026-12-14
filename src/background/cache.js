@@ -124,7 +124,7 @@ async function load() {
 function prune(map, max) {
   if (map.size <= max) return;
   const keep = Math.max(1, Math.floor(max * 0.9));
-  const entries = [...map.entries()].sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
+  const entries = [...map.entries()].sort((a, b) => (a[1]?.t || 0) - (b[1]?.t || 0));
   for (let i = 0; i < entries.length - keep; i++) {
     const key = entries[i][0];
     map.delete(key);
@@ -198,7 +198,7 @@ export async function flush() {
 export async function get(key) {
   const map = await load();
   const hit = map.get(key);
-  if (!hit) return null;
+  if (!hit || typeof hit !== 'object' || typeof hit.v !== 'string') return null;
   hit.t = Date.now();
   return hit.v;
 }

@@ -492,7 +492,10 @@ async function handleWebdavTest(msg) {
   if (res.ok) return { ok: true, exists: true };
   if (res.status === 401 || res.status === 403) return { ok: false, error: t('bgErrWebdavAuth') };
   if (res.status === 404 || res.status === 405) {
-    const dirUrl = new URL('./', fileUrl).toString();
+    const parsedFileUrl = new URL(fileUrl);
+    const dirObj = new URL('./', parsedFileUrl);
+    dirObj.search = parsedFileUrl.search;
+    const dirUrl = dirObj.toString();
     try {
       const dirRes = await fetch(dirUrl, {
         method: 'OPTIONS',

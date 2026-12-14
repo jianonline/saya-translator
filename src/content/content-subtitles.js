@@ -29,6 +29,7 @@
   let hideTimer = null;
   let lastCaption = '';
   let lastTargetLang = '';
+  let lastCacheSig = '';
   let activeReqId = null;
 
   function isShortsRoute() {
@@ -189,6 +190,9 @@
 
   function onCaptionMutation() {
     if (state.blocked || !state.settings.subtitleTranslate || isShortsRoute() || playerEl?.classList?.contains('ad-showing')) {
+      clearTimeout(debounceTimer);
+      cancelPendingCue();
+      lastCaption = '';
       hideOverlay();
       return;
     }
@@ -369,9 +373,13 @@
     }
     if (!ensurePlayerUi()) return;
     const curLang = state.settings.targetLang || '简体中文';
+    const curSig = state.settings.subtitleCacheSig || '';
+    const sigChanged = Boolean(lastCacheSig && lastCacheSig !== curSig);
+    if (sigChanged) cueCache.clear();
+    lastCacheSig = curSig;
     const langChanged = Boolean(lastTargetLang && lastTargetLang !== curLang);
     lastTargetLang = curLang;
-    if (langChanged && overlayEl?.classList.contains('visible')) {
+    if ((langChanged || sigChanged) && overlayEl?.classList.contains('visible')) {
       overlayEl.classList.add('loading');
     }
     lastCaption = '';

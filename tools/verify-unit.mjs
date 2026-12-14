@@ -394,6 +394,37 @@ check(await cache.size() === 0 && Object.keys(memStore).length === 0, '分片缓
     'PDF 缩放 Tm 后 Td 位移按文本行矩阵换算，段落不折叠',
     scaledParas
   );
+  // (c) Form XObject 携带 /Matrix 缩放与平移时正确参与坐标换算
+  const pageStream = 'q /Fm1 Do Q';
+  const formStream = 'BT /F1 12 Tf 0 0 Td (Form top line) Tj 0 -30 Td (Form second line) Tj ET';
+  const xobjPdf = makeSimplePdf([
+    { id: 1, body: '<< /Type /Catalog /Pages 2 0 R >>' },
+    { id: 2, body: '<< /Type /Pages /Kids [3 0 R] /Count 1 >>' },
+    { id: 3, body: '<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 5 0 R >> >> /Contents 4 0 R >>' },
+    { id: 4, body: `<< /Length ${pageStream.length} >>\nstream\n${pageStream}\nendstream` },
+    { id: 5, body: `<< /Type /XObject /Subtype /Form /Matrix [1 0 0 1 72 720] /Length ${formStream.length} >>\nstream\n${formStream}\nendstream` },
+  ]);
+  const xobjRes = await pdfExtract.extractPdfText(xobjPdf);
+  const xobjParas = xobjRes.pages[0]?.paragraphs || [];
+  check(
+    xobjParas.length === 2 && xobjParas[0] === 'Form top line' && xobjParas[1] === 'Form second line',
+    'PDF Form XObject /Matrix 正确合并到 CTM 并保持段落分离',
+    xobjParas
+  );
+}
+
+// 回归：prompt.js 术语表含箭头与冒号时优先按 -> 拆分，不破坏 std::vector / URL
+{
+  const promptMod = await import(pathToFileURL(path.join(tmp, 'src/background/prompt.mjs')));
+  const sys = promptMod.buildSystemPrompt({
+    targetLang: '简体中文',
+    glossary: 'std::vector -> 动态数组\nhttps://example.com -> 示例站点',
+  });
+  check(
+    sys.includes('- std::vector → 动态数组') && sys.includes('- https://example.com → 示例站点'),
+    'prompt 术语表优先按 -> 拆分，不误拆原文中的冒号',
+    sys.slice(-160)
+  );
 }
 
 console.log(failed === 0 ? '\n全部通过 ✓' : `\n${failed} 项失败 ✗`);

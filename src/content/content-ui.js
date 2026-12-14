@@ -311,7 +311,8 @@
         ta.remove();
         setHint(t('cCopied'));
       }
-      setTimeout(() => setHint(''), 1500);
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => setHint(''), 1500);
     });
 
     (document.fullscreenElement || document.documentElement).appendChild(host);
@@ -323,6 +324,7 @@
     return ui;
   }
 
+  let hintTimer = null;
   function setHint(text) {
     if (state.ui) state.ui.hint.textContent = text;
   }
@@ -486,7 +488,8 @@
       ui.copyBtn.disabled = !finalText;
       ui.retryBtn.disabled = false;
     } catch (err) {
-      if (state.selectionRequestId !== myRequestId) return;
+      const isSelfAbort = err?.name === 'AbortError' && state.selectionRequestId === null;
+      if (state.selectionRequestId !== myRequestId && !isSelfAbort) return;
       const ui = ensureUI();
       if (err?.name === 'AbortError') {
         // 用户自己关掉面板：保留已经流出来的部分，不弹错误
@@ -507,7 +510,7 @@
   }
 
   function onMouseUp(event) {
-    if (!state.settings.autoBubble) return;
+    if (state.blocked || !state.settings.autoBubble) return;
     if (state.ui && event.target === state.ui.host) return;
 
     setTimeout(() => {

@@ -172,10 +172,13 @@ async function sendToTab(type, extra = {}) {
 function flash(button, text) {
   // 优先只改按钮内的文字节点，避免破坏 <span class="ico"> 与 [data-i18n] 结构
   const target = button.querySelector('[data-i18n]') || button;
-  const original = target.textContent;
+  if (target.__sayaFlashOrig === undefined) target.__sayaFlashOrig = target.textContent;
+  clearTimeout(target.__sayaFlashTimer);
   target.textContent = text;
-  setTimeout(() => {
-    target.textContent = original;
+  target.__sayaFlashTimer = setTimeout(() => {
+    target.textContent = target.__sayaFlashOrig;
+    delete target.__sayaFlashOrig;
+    target.__sayaFlashTimer = null;
   }, 1200);
 }
 

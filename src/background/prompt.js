@@ -10,10 +10,15 @@ function formatGlossary(glossary) {
     .filter(Boolean);
   if (!lines.length) return '';
   return lines.map((line) => {
-    // 优先按 "=" 拆分，避免误把原文中的冒号（如 std::vector、URL）当成分隔符
-    const formatted = line.includes('=')
-      ? line.replace(/\s*=\s*/, ' → ')
-      : line.replace(/\s*[:：]\s*/, ' → ');
+    // 优先按 "=" 与 "->/→" 拆分，避免误把原文中的冒号（如 std::vector、URL）当成分隔符
+    let formatted;
+    if (line.includes('=')) {
+      formatted = line.replace(/\s*=\s*/, ' → ');
+    } else if (/\s*(?:->|→)\s*/.test(line)) {
+      formatted = line.replace(/\s*(?:->|→)\s*/, ' → ');
+    } else {
+      formatted = line.replace(/\s*[:：]\s*/, ' → ');
+    }
     return '- ' + formatted;
   }).join('\n');
 }

@@ -711,10 +711,9 @@
           }
         } else if (item.kind === 'block') {
           if (item.mode === 'replace') {
-            if (item.el?.isConnected) {
-              if (item.span?.isConnected && item.span.parentNode === item.el) {
-                item.el.removeChild(item.span);
-              }
+            // 仅当译文节点仍在原位时才还原 originalFragment，避免 SPA 已重绘节点时把旧内容重复追加回去
+            if (item.el?.isConnected && item.span?.isConnected && item.span.parentNode === item.el) {
+              item.el.removeChild(item.span);
               item.el.appendChild(item.originalFragment);
             }
           } else if (item.span?.isConnected && item.span.parentNode) {

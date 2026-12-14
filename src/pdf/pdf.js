@@ -611,7 +611,6 @@ function renderDocument(title, parsed) {
   document.title = `${title} · ${t('pdfPageTitle')}`;
   refreshIdleStatus();
   updateButtons();
-  restoreCachedTranslations(docState);
 }
 
 /** 空闲状态下按当前有效段落口径刷新顶部状态栏 */
@@ -627,9 +626,12 @@ function refreshIdleStatus() {
   }
 }
 
+let cacheLookupSeq = 0;
+
 /** 打开 PDF 或切换目标语言/模型时，静默回填 16 分片缓存中已有译文（零 API 消耗） */
 async function restoreCachedTranslations(snapshot, { overwrite = false } = {}) {
   if (!snapshot?.paragraphs?.length) return;
+  const mySeq = ++cacheLookupSeq;
   try {
     const res = await chrome.runtime.sendMessage({
       type: 'cache:lookup-batch',
@@ -637,7 +639,7 @@ async function restoreCachedTranslations(snapshot, { overwrite = false } = {}) {
       targetLang: settings?.targetLang,
     });
     if (!res?.ok || !Array.isArray(res.hits)) return;
-    if (docState !== snapshot) return;
+    if (mySeq !== cacheLookupSeq || docState !== snapshot || isTranslating) return;
     const hitMap = new Map(res.hits.map((h) => [h.index, h.text]));
     let restored = 0;
     snapshot.paragraphs.forEach((item, idx) => {
@@ -680,6 +682,8 @@ async function loadPdfBuffer(buffer, title, { autoTranslate = false } = {}) {
     renderDocument(title, parsed);
     if (autoTranslate && docState?.paragraphs?.length) {
       runNodesTranslation(filterEligibleItems(docState.paragraphs));
+    } else if (docState?.paragraphs?.length) {
+      restoreCachedTranslations(docState);
     }
   } catch (err) {
     setStatus(t('pdfErrParse', [err?.message || String(err)]), 'error');
@@ -1013,8 +1017,9 @@ async function init() {
       $('searchInput')?.focus();
       return;
     }
-    if (e.key === 'Escape' && $('searchInput')?.value) {
-      $('searchInput').value = '';
+    if (e.key === 'Escape' && isFilterActive()) {
+      if ($('searchInput')) $('searchInput').value = '';
+      if ($('statusFilter')) $('statusFilter').value = 'all';
       applySearchFilter();
       return;
     }
@@ -1060,9 +1065,13 @@ async function init() {
     if (area !== 'local' || !changes.settings) return;
     settings = migrateSettings(changes.settings.newValue || {});
     renderModelSelect();
-    if ([...langSelect.options].some((o) => o.value === settings.targetLang)) {
-      langSelect.value = settings.targetLang;
+    if (settings.targetLang && ![...langSelect.options].some((o) => o.value === settings.targetLang)) {
+      const opt = document.createElement('option');
+      opt.value = settings.targetLang;
+      opt.textContent = settings.targetLang;
+      langSelect.append(opt);
     }
+    if (settings.targetLang) langSelect.value = settings.targetLang;
     const statusEl = $('statusText');
     const cfg = resolveApiConfig(settings);
     if (statusEl?.classList.contains('warn') && cfg && isConfigReady(cfg)) {

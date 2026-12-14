@@ -54,7 +54,7 @@
 
       const style = getComputedStyle(img);
       if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
-      if (img.naturalWidth && img.naturalWidth < minSide) continue; // 1px 占位图
+      if ((img.naturalWidth && img.naturalWidth < minSide) || (img.naturalHeight && img.naturalHeight < minSide)) continue; // 1px 占位图或细分隔线
 
       // 相同 URL 的多张图共用一次翻译请求，结果复用贴到所有元素上
       const existing = byKey.get(rawSrc);
@@ -162,16 +162,18 @@
     let parent = img.parentElement;
     while (parent && parent !== document.documentElement) {
       const style = getComputedStyle(parent);
-      if (
-        CLIP_OVERFLOWS.has(style.overflow)
-        || CLIP_OVERFLOWS.has(style.overflowX)
-        || CLIP_OVERFLOWS.has(style.overflowY)
-      ) {
+      const clipX = CLIP_OVERFLOWS.has(style.overflowX);
+      const clipY = CLIP_OVERFLOWS.has(style.overflowY);
+      if (clipX || clipY) {
         const pr = parent.getBoundingClientRect();
-        left = Math.max(left, pr.left);
-        top = Math.max(top, pr.top);
-        right = Math.min(right, pr.right);
-        bottom = Math.min(bottom, pr.bottom);
+        if (clipX) {
+          left = Math.max(left, pr.left);
+          right = Math.min(right, pr.right);
+        }
+        if (clipY && !(parent === document.body && style.overflowY === 'clip')) {
+          top = Math.max(top, pr.top);
+          bottom = Math.min(bottom, pr.bottom);
+        }
         if (right <= left || bottom <= top) return null;
       }
       parent = parent.parentElement;

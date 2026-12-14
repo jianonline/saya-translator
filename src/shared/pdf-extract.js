@@ -1162,7 +1162,7 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
       const s = stack[stack.length - 1];
       if (s?.type === 'str') pushText(currentDecoder(s.value));
     } else if (op === 'Do') {
-      // 递归解析 Form XObject 中的文本，继承当前 CTM
+      // 递归解析 Form XObject 中的文本，合并 Form 自身的 /Matrix 与当前 CTM
       const nameTok = stack[stack.length - 1];
       if (nameTok?.type === 'name' && resources.xobjects.has(nameTok.value)) {
         const xRef = parseRef(resources.xobjects.get(nameTok.value));
@@ -1171,7 +1171,15 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
           try {
             const subBytes = await decodeStream(xObj);
             const subRes = mergeResourceMaps(resources, extractDictValue(xObj.dictText, 'Resources'), objects);
-            await extractRunsFromStream(bytesToLatin1(subBytes), subRes, objects, fontCache, runs, depth + 1, ctm);
+            let subCtm = ctm;
+            const matVal = extractDictValue(xObj.dictText, 'Matrix');
+            if (matVal && matVal.startsWith('[')) {
+              const nums = matVal.slice(1, -1).trim().split(/\s+/).map(Number);
+              if (nums.length >= 6 && nums.slice(0, 6).every(Number.isFinite)) {
+                subCtm = multiplyMatrix(nums.slice(0, 6), ctm);
+              }
+            }
+            await extractRunsFromStream(bytesToLatin1(subBytes), subRes, objects, fontCache, runs, depth + 1, subCtm);
           } catch {
             /* 忽略单个损坏的 XObject */
           }

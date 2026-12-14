@@ -713,6 +713,30 @@ function renderVisionModelSelect() {
 /* 普通设置项                                                          */
 /* ------------------------------------------------------------------ */
 
+/** 拆分单条术语行：严格按 = > ->/→ > :/： 优先级，避免含冒号原文（如 std::vector -> ...、URL）被误拆 */
+function splitGlossaryLine(line) {
+  const eq = line.indexOf('=');
+  if (eq > 0) {
+    const left = line.slice(0, eq).trim();
+    const right = line.slice(eq + 1).trim();
+    return left && right ? [left, right] : null;
+  }
+  const arrow = line.search(/->|→/);
+  if (arrow > 0) {
+    const step = line.slice(arrow, arrow + 2) === '->' ? 2 : 1;
+    const left = line.slice(0, arrow).trim();
+    const right = line.slice(arrow + step).trim();
+    return left && right ? [left, right] : null;
+  }
+  const colon = line.search(/[:：]/);
+  if (colon > 0) {
+    const left = line.slice(0, colon).trim();
+    const right = line.slice(colon + 1).trim();
+    return left && right ? [left, right] : null;
+  }
+  return null;
+}
+
 function updateGlossaryStats() {
   const out = $('glossaryStats');
   const input = $('glossary');
@@ -727,19 +751,12 @@ function updateGlossaryStats() {
   let dupes = 0;
   const seen = new Set();
   for (const line of lines) {
-    const eq = line.indexOf('=');
-    const sep = eq > 0 ? eq : line.search(/[:：]|->/);
-    if (sep <= 0) {
+    const pair = splitGlossaryLine(line);
+    if (!pair) {
       invalid++;
       continue;
     }
-    const left = line.slice(0, sep).trim();
-    const right = line.slice(sep + (line.slice(sep, sep + 2) === '->' ? 2 : 1)).trim();
-    if (!left || !right) {
-      invalid++;
-      continue;
-    }
-    const key = left.toLowerCase();
+    const key = pair[0].toLowerCase();
     if (seen.has(key)) dupes++;
     else seen.add(key);
     valid++;
@@ -760,18 +777,12 @@ function cleanGlossary() {
   const byKey = new Map();
   const keptRaw = [];
   for (const line of lines) {
-    const eq = line.indexOf('=');
-    const sep = eq > 0 ? eq : line.search(/[:：]|->/);
-    if (sep <= 0) {
+    const pair = splitGlossaryLine(line);
+    if (!pair) {
       keptRaw.push(line);
       continue;
     }
-    const left = line.slice(0, sep).trim();
-    const right = line.slice(sep + (line.slice(sep, sep + 2) === '->' ? 2 : 1)).trim();
-    if (!left || !right) {
-      keptRaw.push(line);
-      continue;
-    }
+    const [left, right] = pair;
     const key = left.toLowerCase();
     if (!byKey.has(key)) orderedKeys.push(key);
     byKey.set(key, `${left}=${right}`);
@@ -851,11 +862,14 @@ async function flushSave() {
   await persist(collectSimpleFields());
 }
 
-function flashSaved() {
+let savedTipTimer = null;
+function flashSaved(text = t('oSaved'), ms = 1600) {
   const tip = $('savedTip');
-  tip.textContent = t('oSaved');
+  if (!tip) return;
+  tip.textContent = text;
   tip.classList.add('show');
-  setTimeout(() => tip.classList.remove('show'), 1600);
+  clearTimeout(savedTipTimer);
+  savedTipTimer = setTimeout(() => tip.classList.remove('show'), ms);
 }
 
 /** 只关心供应商 / 模型 / 路由 / 视觉模型是否变了，避免自己存普通字段时也重绘列表 */
@@ -1146,12 +1160,7 @@ function bind() {
       $('cacheResult').className = 'result';
     }
     refreshCacheInfo();
-    const tip = $('savedTip');
-    if (tip) {
-      tip.textContent = t('oResetDefaultsDone');
-      tip.classList.add('show');
-      setTimeout(() => tip.classList.remove('show'), 1800);
-    }
+    flashSaved(t('oResetDefaultsDone'), 1800);
   });
 
   document.addEventListener('visibilitychange', () => {
