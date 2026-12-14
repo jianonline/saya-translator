@@ -236,6 +236,7 @@
 
   function updateToggleButton() {
     if (!toggleBtn) return;
+    toggleBtn.hidden = Boolean(state.blocked);
     const on = Boolean(state.settings.subtitleTranslate) && !state.blocked;
     const isReplace = on && state.settings.subtitleMode === 'replace';
     const modeLabel = isReplace ? t('pdfOnlyTranslation') : t('pBilingual');
@@ -246,6 +247,7 @@
   }
 
   async function toggleSubtitleMode() {
+    if (state.blocked) return;
     const nextMode = state.settings.subtitleMode === 'replace' ? 'bilingual' : 'replace';
     state.settings.subtitleMode = nextMode;
     const shouldEnable = !state.settings.subtitleTranslate;
@@ -315,6 +317,7 @@
       toggleBtn.className = 'ytp-button saya-yt-btn';
       toggleBtn.textContent = t('cBubbleLabel');
       toggleBtn.addEventListener('click', async (e) => {
+        if (state.blocked) return;
         if (e.altKey) {
           e.preventDefault();
           e.stopPropagation();

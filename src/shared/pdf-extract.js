@@ -287,14 +287,40 @@ function parseFilters(dictText) {
   return singleMatch ? [singleMatch[1]] : [];
 }
 
-async function decodeStream(obj) {
+function resolveDecodeParms(dictText, filterIndex, objects) {
+  const raw = extractDictValue(dictText, 'DecodeParms');
+  if (!raw) return '';
+  let target = raw;
+  if (raw.startsWith('[')) {
+    // /DecodeParms 数组与 /Filter 数组按位置一一对应
+    let pos = 1;
+    let idx = 0;
+    while (pos < raw.length) {
+      pos = skipWsAndComments(raw, pos);
+      if (pos >= raw.length || raw[pos] === ']') break;
+      const end = skipPdfValue(raw, pos);
+      if (idx === filterIndex) {
+        target = raw.slice(pos, end).trim();
+        break;
+      }
+      idx++;
+      pos = end;
+    }
+    if (idx !== filterIndex) return '';
+  }
+  if (!target || target === 'null') return '';
+  return objects ? resolveDict(target, objects) : target;
+}
+
+async function decodeStream(obj, objects = null) {
   if (!obj?.streamBytes) return new Uint8Array(0);
   const filters = parseFilters(obj.dictText);
   let data = obj.streamBytes;
-  for (const filter of filters) {
+  for (let i = 0; i < filters.length; i++) {
+    const filter = filters[i];
     if (filter === 'FlateDecode' || filter === 'Fl') {
       data = await flateDecode(data);
-      const parms = extractDictValue(obj.dictText, 'DecodeParms');
+      const parms = resolveDecodeParms(obj.dictText, i, objects);
       if (parms) data = applyPredictor(data, parms);
     } else if (filter === 'ASCIIHexDecode' || filter === 'AHx') {
       data = asciiHexDecode(data);
@@ -569,7 +595,7 @@ async function unpackObjectStreams(objects) {
       const firstVal = Number(extractDictValue(stm.dictText, 'First') || 0);
       if (!nVal || firstVal <= 0) continue;
 
-      const decoded = await decodeStream(stm);
+      const decoded = await decodeStream(stm, objects);
       const text = bytesToLatin1(decoded);
       if (firstVal > text.length) continue;
 
@@ -658,12 +684,15 @@ function parseToUnicodeCMap(cmapText) {
         const dstBaseHex = m[3];
         const dstStr = decodeUtf16BeHex(dstBaseHex);
         if (!dstStr) continue;
-        // 递增最后一个码点（遵循 PDF ToUnicode 规范）
-        const prefix = dstStr.slice(0, -1);
-        const lastUnit = dstStr.charCodeAt(dstStr.length - 1);
+        // 按完整 Unicode 码点递增最后一个字符，避免 UTF-16 代理对（如数学斜体/扩展汉字）溢出损坏
+        const chars = Array.from(dstStr);
+        const prefix = chars.slice(0, -1).join('');
+        const lastCp = chars[chars.length - 1].codePointAt(0);
         for (let offset = 0; offset <= span; offset++) {
+          const cp = lastCp + offset;
+          if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) continue;
           const key = (startCode + offset).toString(16).toUpperCase().padStart(hexLen, '0');
-          map.set(key, prefix + String.fromCharCode((lastUnit + offset) & 0xFFFF));
+          map.set(key, prefix + String.fromCodePoint(cp));
         }
       } else if (m[4] !== undefined) {
         const arr = [...m[4].matchAll(/<([0-9A-Fa-f]+)>/g)].map((x) => decodeUtf16BeHex(x[1]));
@@ -701,7 +730,7 @@ function parseDifferences(diffText) {
 
 async function buildFontDecoder(fontObj, objects, cache) {
   if (!fontObj) return null;
-  if (cache.has(fontObj.id)) return cache.get(fontObj.id);
+  if (fontObj.id != null && cache.has(fontObj.id)) return cache.get(fontObj.id);
 
   let cmap = null;
   let differences = null;
@@ -715,7 +744,7 @@ async function buildFontDecoder(fontObj, objects, cache) {
   const toUniRef = parseRef(extractDictValue(dict, 'ToUnicode'));
   if (toUniRef && objects.has(toUniRef)) {
     try {
-      const cmapBytes = await decodeStream(objects.get(toUniRef));
+      const cmapBytes = await decodeStream(objects.get(toUniRef), objects);
       const parsed = parseToUnicodeCMap(bytesToLatin1(cmapBytes));
       if (parsed.map.size > 0) cmap = parsed;
     } catch {
@@ -792,7 +821,7 @@ async function buildFontDecoder(fontObj, objects, cache) {
     return out;
   };
 
-  cache.set(fontObj.id, decoder);
+  if (fontObj.id != null) cache.set(fontObj.id, decoder);
   return decoder;
 }
 
@@ -989,6 +1018,26 @@ function tokenizeContentStream(text) {
         tokens.push({ type: 'num', value: Number(word) });
       } else if (word) {
         tokens.push({ type: 'op', value: word });
+        // 跳过内联图像二进制数据（BI ... ID <binary> EI），避免图像字节中的 '(' 或 '<' 吞掉后续文本
+        if (word === 'ID') {
+          if (pos < len && isWhitespace(text[pos])) pos++;
+          let search = pos;
+          let foundEnd = -1;
+          while (search < len) {
+            const ei = text.indexOf('EI', search);
+            if (ei === -1) break;
+            const beforeOk = ei === pos || isWhitespace(text[ei - 1]);
+            const afterCh = text[ei + 2];
+            const afterOk = ei + 2 >= len || isWhitespace(afterCh) || isDelimiter(afterCh);
+            if (beforeOk && afterOk) {
+              foundEnd = ei + 2;
+              break;
+            }
+            search = ei + 2;
+          }
+          pos = foundEnd !== -1 ? foundEnd : len;
+          tokens.push({ type: 'op', value: 'EI' });
+        }
       }
     }
   }
@@ -1019,11 +1068,11 @@ function multiplyMatrix(m1, m2) {
 async function extractRunsFromStream(streamText, resources, objects, fontCache, runs, depth = 0, initCtm = null) {
   if (!streamText || depth > 5) return;
 
-  // 预加载当前资源中用到的字体解码器
+  // 预加载当前资源中用到的字体解码器（兼容间接引用与内联字体字典）
   const decoders = new Map();
   for (const [fontName, rawRef] of resources.fonts.entries()) {
     const ref = parseRef(rawRef);
-    const fontObj = ref ? objects.get(ref) : null;
+    const fontObj = ref ? objects.get(ref) : (rawRef.startsWith('<<') ? { id: null, dictText: rawRef } : null);
     if (fontObj) {
       const dec = await buildFontDecoder(fontObj, objects, fontCache);
       if (dec) decoders.set(fontName, dec);
@@ -1169,7 +1218,7 @@ async function extractRunsFromStream(streamText, resources, objects, fontCache, 
         const xObj = xRef ? objects.get(xRef) : null;
         if (xObj?.streamBytes && /\/Subtype\s*\/Form\b/.test(xObj.dictText)) {
           try {
-            const subBytes = await decodeStream(xObj);
+            const subBytes = await decodeStream(xObj, objects);
             const subRes = mergeResourceMaps(resources, extractDictValue(xObj.dictText, 'Resources'), objects);
             let subCtm = ctm;
             const matVal = extractDictValue(xObj.dictText, 'Matrix');
@@ -1505,7 +1554,7 @@ export async function extractPdfText(input) {
       const cObj = objects.get(refId);
       if (!cObj?.streamBytes) continue;
       try {
-        const decoded = await decodeStream(cObj);
+        const decoded = await decodeStream(cObj, objects);
         streamParts.push(bytesToLatin1(decoded));
       } catch {
         /* 单段流损坏不中断整页 */

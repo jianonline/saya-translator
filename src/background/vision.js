@@ -419,10 +419,12 @@ function normalizeBox(box, imageWidth, imageHeight, { isTwoPoint = false } = {})
   }
 
   const before = [x, y, w, h];
+  const x2 = x + w;
+  const y2 = y + h;
   x = clamp01(x);
   y = clamp01(y);
-  w = Math.min(clamp01(w), 1 - x);
-  h = Math.min(clamp01(h), 1 - y);
+  w = clamp01(x2) - x;
+  h = clamp01(y2) - y;
   if (!(w > 0) || !(h > 0)) return null;
 
   if (before.some((value, index) => Math.abs(value - [x, y, w, h][index]) > 1e-9)) {

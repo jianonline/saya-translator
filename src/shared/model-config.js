@@ -58,7 +58,10 @@ export function migrateSettings(saved) {
     }
   } else {
     settings.providers = rawProviders.map((p) => ({ ...p }));
-    settings.models = rawModels.map((m) => ({ ...m }));
+    const providerIds = new Set(settings.providers.map((p) => p.id));
+    settings.models = rawModels
+      .filter((m) => providerIds.has(m.providerId))
+      .map((m) => ({ ...m }));
   }
 
   if (!settings.models.some((m) => m.id === settings.activeModelId)) {
@@ -71,6 +74,10 @@ export function migrateSettings(saved) {
   settings.imageModelId = settings.models.some((m) => m.id === rawImageModelId && m.vision)
     ? rawImageModelId
     : '';
+  const rawOpacity = Number(settings.imageOverlayOpacity);
+  settings.imageOverlayOpacity = Number.isFinite(rawOpacity)
+    ? Math.min(1, Math.max(0.3, rawOpacity))
+    : DEFAULT_SETTINGS.imageOverlayOpacity;
   return settings;
 }
 

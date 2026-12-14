@@ -50,10 +50,12 @@ function isQuoteWrapped(text) {
   return false;
 }
 
-/** 剥离推理模型输出的思考块：兼容成对 <think>...</think> 及模板前置导致的裸闭合 ...</think> */
+/** 剥离推理模型输出的思考块：兼容成对 <think>...</think>（含多段）及模板前置导致的裸闭合 ...</think> */
 function stripThink(text) {
   let out = String(text ?? '');
-  out = out.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i, '');
+  while (/^\s*<think>[\s\S]*?<\/think>/i.test(out)) {
+    out = out.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i, '');
+  }
   if (!/<think>/i.test(out) && /<\/think>/i.test(out)) {
     out = out.replace(/^[\s\S]*?<\/think>\s*/i, '');
   }

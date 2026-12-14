@@ -427,5 +427,93 @@ check(await cache.size() === 0 && Object.keys(memStore).length === 0, '分片缓
   );
 }
 
+// 回归（v1.0.34）：routing 数学比较符不被误当 HTML 标签、model-config 孤立模型过滤与透明度边界、多段 think、vision 负坐标框、PDF 内联图像/内联字体/非 BMP bfrange
+{
+  check(
+    routing.measureParagraphLength('a < b && c > d', 'chars') === 14,
+    'routing 保留数学比较表达式，不误当 HTML 标签剥离',
+    routing.measureParagraphLength('a < b && c > d', 'chars')
+  );
+
+  const cleanedCfg = modelConfig.migrateSettings({
+    providers: [{ id: 'p1', label: 'P1', apiBaseUrl: 'https://x', apiKey: 'k' }],
+    models: [
+      { id: 'm1', label: 'M1', providerId: 'p1', model: 'm1', vision: false },
+      { id: 'm-orphan', label: 'Orphan', providerId: 'p-missing', model: 'mx', vision: false },
+    ],
+    activeModelId: 'm-orphan',
+    imageOverlayOpacity: 5,
+  });
+  check(
+    cleanedCfg.models.length === 1 && cleanedCfg.models[0].id === 'm1' && cleanedCfg.activeModelId === 'm1',
+    'migrateSettings 过滤无对应供应商的孤立模型并回落 activeModelId',
+    { models: cleanedCfg.models.map((m) => m.id), active: cleanedCfg.activeModelId }
+  );
+  check(
+    cleanedCfg.imageOverlayOpacity === 1,
+    'migrateSettings 将越界 imageOverlayOpacity 钳制到 [0.3, 1]',
+    cleanedCfg.imageOverlayOpacity
+  );
+
+  check(
+    translator.cleanupOutput('<think>a</think>\n<think>b</think>\n真正译文', '') === '真正译文',
+    'cleanupOutput 完整剥离多段连续前置 think 块',
+    translator.cleanupOutput('<think>a</think>\n<think>b</think>\n真正译文', '')
+  );
+
+  const vision = await import(pathToFileURL(path.join(tmp, 'src/background/vision.mjs')));
+  const negPartial = vision.parseVisionResult('{"texts":[{"text":"A","translation":"甲","box":[-0.05,0.1,0.3,0.2]}]}');
+  check(
+    negPartial.items.length === 1
+      && negPartial.items[0].box.x === 0
+      && Math.abs(negPartial.items[0].box.w - 0.25) < 1e-6,
+    'vision 负起始坐标裁剪后保持右边界不变',
+    negPartial.items[0]?.box
+  );
+  const negOffscreen = vision.parseVisionResult('{"texts":[{"text":"B","translation":"乙","box":[-0.5,0.1,0.2,0.2]}]}');
+  check(
+    negOffscreen.items.length === 0,
+    'vision 完全位于画布左侧外的负坐标框被正确丢弃',
+    negOffscreen.items
+  );
+
+  const pdfExtract = await import(pathToFileURL(path.join(tmp, 'src/shared/pdf-extract.mjs')));
+  const makeSimplePdf = (objs) => {
+    const body = objs.map((o) => `${o.id} 0 obj\n${o.body}\nendobj`).join('\n');
+    return new TextEncoder().encode(`%PDF-1.4\n${body}\ntrailer\n<< /Root 1 0 R >>\n%%EOF`);
+  };
+  const inlineImgStream = 'BT /F1 12 Tf 72 720 Td (Before image) Tj ET\nBI /W 2 /H 2 /CS /G /BPC 8 ID (unclosed_paren<<\x00\x01 EI\nBT /F1 12 Tf 72 680 Td (After image) Tj ET';
+  const inlineImgPdf = makeSimplePdf([
+    { id: 1, body: '<< /Type /Catalog /Pages 2 0 R >>' },
+    { id: 2, body: '<< /Type /Pages /Kids [3 0 R] /Count 1 >>' },
+    { id: 3, body: '<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>' },
+    { id: 4, body: `<< /Length ${inlineImgStream.length} >>\nstream\n${inlineImgStream}\nendstream` },
+  ]);
+  const inlineImgRes = await pdfExtract.extractPdfText(inlineImgPdf);
+  const inlineImgParas = inlineImgRes.pages[0]?.paragraphs || [];
+  check(
+    inlineImgParas.length === 2 && inlineImgParas[0] === 'Before image' && inlineImgParas[1] === 'After image',
+    'PDF 内联图像 BI..ID..EI 中的未闭合括号不吞掉后续文本',
+    inlineImgParas
+  );
+
+  const cmapStream = '1 beginbfrange\n<0001> <0002> <D835DC4E>\nendbfrange';
+  const surrogateStream = 'BT /F1 12 Tf 72 720 Td <00010002> Tj ET';
+  const surrogatePdf = makeSimplePdf([
+    { id: 1, body: '<< /Type /Catalog /Pages 2 0 R >>' },
+    { id: 2, body: '<< /Type /Pages /Kids [3 0 R] /Count 1 >>' },
+    { id: 3, body: '<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 << /Type /Font /ToUnicode 5 0 R >> >> >> /Contents 4 0 R >>' },
+    { id: 4, body: `<< /Length ${surrogateStream.length} >>\nstream\n${surrogateStream}\nendstream` },
+    { id: 5, body: `<< /Length ${cmapStream.length} >>\nstream\n${cmapStream}\nendstream` },
+  ]);
+  const surrogateRes = await pdfExtract.extractPdfText(surrogatePdf);
+  const surrogateText = surrogateRes.pages[0]?.paragraphs?.[0] || '';
+  check(
+    surrogateText === '\u{1D44E}\u{1D44F}',
+    'PDF 内联字体字典与非 BMP UTF-16 代理对 bfrange 正确解码',
+    surrogateText
+  );
+}
+
 console.log(failed === 0 ? '\n全部通过 ✓' : `\n${failed} 项失败 ✗`);
 process.exit(failed === 0 ? 0 : 1);

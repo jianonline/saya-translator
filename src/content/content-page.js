@@ -838,10 +838,14 @@
     const epoch = ++state.pageEpoch;
     state.pageActive = true;
     const result = await runTranslationBatch(units, { silent: false, epoch, bypassCache: retranslate });
-    if (result.ok && epoch === state.pageEpoch) {
-      if (state.settings.dynamicTranslate) startDynamicObserver();
-      // 文本先落地，图片慢一点；开关关着就完全不动
-      if (state.settings.imageTranslate) translateImages().catch(() => {});
+    if (epoch === state.pageEpoch) {
+      if (result.ok) {
+        if (state.settings.dynamicTranslate) startDynamicObserver();
+        // 文本先落地，图片慢一点；开关关着就完全不动
+        if (state.settings.imageTranslate) translateImages().catch(() => {});
+      } else if (countConnectedApplied() === 0) {
+        state.pageActive = false;
+      }
     }
   }
 

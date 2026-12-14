@@ -70,16 +70,19 @@ export function localizeDom(root = document) {
     if (text && text !== el.getAttribute('data-i18n')) el.textContent = text;
   }
   for (const el of root.querySelectorAll('[data-i18n-title]')) {
-    const text = t(el.getAttribute('data-i18n-title'));
-    if (text) el.title = text;
+    const key = el.getAttribute('data-i18n-title');
+    const text = t(key);
+    if (text && text !== key) el.title = text;
   }
   for (const el of root.querySelectorAll('[data-i18n-placeholder]')) {
-    const text = t(el.getAttribute('data-i18n-placeholder'));
-    if (text) el.placeholder = text;
+    const key = el.getAttribute('data-i18n-placeholder');
+    const text = t(key);
+    if (text && text !== key) el.placeholder = text;
   }
   for (const el of root.querySelectorAll('[data-i18n-aria]')) {
-    const text = t(el.getAttribute('data-i18n-aria'));
-    if (text) el.setAttribute('aria-label', text);
+    const key = el.getAttribute('data-i18n-aria');
+    const text = t(key);
+    if (text && text !== key) el.setAttribute('aria-label', text);
   }
   try {
     document.documentElement.lang = browserLang().startsWith('zh') ? 'zh-CN' : 'en';

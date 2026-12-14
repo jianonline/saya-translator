@@ -2,6 +2,46 @@
 
 中英文双语。每一条都对应一次发布的完整内容。
 
+## v1.0.34 · 2026-12-13
+
+### 中文（Chinese）
+
+- **共享配置、路由与国际化边界修复**（`src/shared/routing.js`、`src/shared/model-config.js`、`src/shared/i18n.js`）：
+  - `measureParagraphLength` 仅剥离合法 HTML 标签（`</?[a-zA-Z][^>]*>`），不再把数学或代码比较表达式（如 `a < b && c > d`）误判为标签剥离。
+  - `migrateSettings` 过滤掉 `providerId` 缺失的孤立模型并钳制 `imageOverlayOpacity` 至 `[0.3, 1]`，防止异常导入数据残留失效项或越界不透明度。
+  - `localizeDom` 统一对 `data-i18n-title`、`data-i18n-placeholder` 与 `data-i18n-aria` 校验 `text !== key`，避免未命中翻译时用原始 key 覆写默认文案。
+- **视觉坐标几何裁剪与多段思考块剥离**（`src/background/vision.js`、`src/background/translator.js`）：
+  - `normalizeBox` 对负起始坐标按真实右/下边界裁剪并丢弃完全位于画布外的框，修复负坐标导致译文底板整体右移或出现幽灵框的问题。
+  - `stripThink` 支持剥离多段连续前置 `<think>...</think>` 思考块。
+- **PDF 文本提取器深度兼容修复**（`src/shared/pdf-extract.js`、`tools/verify-unit.mjs`）：
+  - `tokenizeContentStream` 识别并跳过内联图像二进制段（`BI ... ID <binary> EI`），防止图像字节中的未闭合 `(` 或 `<` 吞掉整页后续文本。
+  - `decodeStream` 支持间接引用及数组形式的 `/DecodeParms`（按 `/Filter` 索引一一对应）；`parseToUnicodeCMap` 按完整 Unicode 码点递增 `bfrange`，避免非 BMP 代理对（如数学斜体/扩展汉字）溢出损坏；支持解析内联字体字典。
+- **Popup 隐藏行失效与 PDF 打印留白修复**（`src/popup/popup.css`、`src/pdf/pdf.css`）：
+  - 修复 `.row { display: flex }` 覆盖 `[hidden]` 导致非 YouTube 站点 Popup 中视频字幕设置行始终无法隐藏的问题，并优化深色模式下状态栏链接对比度。
+  - 修复 PDF 阅读器在「仅看译文」与「左右对照」模式下打印/导出 PDF 时译文右侧残留 64px 空白边距的问题。
+- **整页状态复位与 YouTube 禁用站点按钮防护**（`src/content/content-page.js`、`src/content/content-subtitles.js`）：
+  - 首轮整页翻译失败且页面未落任何译文时自动复位 `state.pageActive = false`。
+  - 禁用 YouTube 站点时同步隐藏播放器内「译」字幕开关按钮并拦截点击/右键事件，防止禁用态下误操作改写设置。
+
+### English
+
+- **Shared routing, config migration & i18n fixes** (`src/shared/routing.js`, `src/shared/model-config.js`, `src/shared/i18n.js`):
+  - Restricted `measureParagraphLength` tag stripping to valid HTML tags (`</?[a-zA-Z][^>]*>`) so math/code expressions like `a < b && c > d` are not stripped.
+  - Filtered orphaned models with missing `providerId` and clamped `imageOverlayOpacity` to `[0.3, 1]` inside `migrateSettings`.
+  - Added `text !== key` guards for `data-i18n-title`, `data-i18n-placeholder`, and `data-i18n-aria` in `localizeDom`.
+- **Vision box geometry & multi-block `<think>` stripping** (`src/background/vision.js`, `src/background/translator.js`):
+  - Fixed `normalizeBox` to clamp right/bottom edges (`x2`/`y2`) on negative origins and discard completely off-screen boxes instead of shifting them on-screen.
+  - Updated `stripThink` to strip multiple consecutive leading `<think>...</think>` blocks.
+- **PDF extractor parser hardening** (`src/shared/pdf-extract.js`, `tools/verify-unit.mjs`):
+  - Handled inline images (`BI ... ID <binary> EI`) in `tokenizeContentStream` so binary bytes containing `(` or `<` never swallow subsequent page text.
+  - Added indirect and array `/DecodeParms` resolution in `decodeStream`, code-point-safe `bfrange` incrementing for non-BMP surrogate pairs in `parseToUnicodeCMap`, and inline font dictionary support.
+- **Popup hidden-row & PDF print margin CSS fixes** (`src/popup/popup.css`, `src/pdf/pdf.css`):
+  - Added `.row[hidden] { display: none; }` so YouTube subtitle rows actually hide on non-YouTube tabs, and improved dark-mode `.status a` contrast.
+  - Reset right padding on `.para-dst` in `mode-translation` and `mode-side` under `@media print`.
+- **Page active-state reset & YouTube blocked-site button guard** (`src/content/content-page.js`, `src/content/content-subtitles.js`):
+  - Reset `state.pageActive = false` when an initial page translation fails with zero applied segments.
+  - Hid the YouTube player subtitle toggle button and blocked its click/contextmenu handlers when the site is disabled.
+
 ## v1.0.33 · 2026-12-13
 
 ### 中文（Chinese）

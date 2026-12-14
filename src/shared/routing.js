@@ -62,7 +62,7 @@ export function normalizeModelRouting(input, validModelIds) {
  */
 export function measureParagraphLength(text, metric = 'weighted_chars') {
   const cleaned = String(text ?? '')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
     .replace(/\{\{\d+\}\}/g, '')
     .replace(/\s+/g, ' ')
     .trim();

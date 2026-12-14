@@ -170,6 +170,10 @@ button:disabled {
   border-bottom: 1px dashed rgba(0, 0, 0, 0.05);
 }
 
+.row[hidden] {
+  display: none;
+}
+
 .row:last-child {
   border-bottom: 0;
 }
@@ -378,6 +382,10 @@ input[type="checkbox"]:checked::after {
   .status.warn {
     color: #f3c16a;
     background: #2e2516;
+  }
+
+  .status a {
+    color: #a99cff;
   }
 
   .row {

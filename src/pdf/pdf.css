@@ -386,7 +386,7 @@ input[type="url"]:focus {
   color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
-  padding-right: 32px;
+  padding-right: 64px;
 }
 
 .para-dst {
@@ -447,9 +447,6 @@ input[type="url"]:focus {
   border-color: var(--dst-border);
 }
 
-.para-src {
-  padding-right: 64px;
-}
 
 .doc.skip-noise .para-row.is-noise {
   opacity: 0.45;
@@ -708,7 +705,10 @@ body.layout-side .stage {
     color: #111111 !important;
   }
 
-  .para-dst {
+  .para-dst,
+  .doc.mode-translation .para-row.has-translation .para-dst,
+  .doc.mode-side .para-dst {
+    padding-right: 8pt !important;
     background: #f5f5f8 !important;
     color: #111111 !important;
     border-left: 2pt solid #7c5cff !important;
